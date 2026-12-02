@@ -381,6 +381,16 @@ language sql stable security definer set search_path = public as $$
          (select count(*)::int from public.registrations r where r.session_id = s.id and public.reg_live(r))
   from public.sessions s where s.class_id = p_class order by s.date, s.id
 $$;
+-- 所有還沒結束的社課（有任何一個場次在今天以後）的剩餘名額：網頁開頁時一次查完，不用先知道有哪些社課
+create or replace function public.seat_counts_upcoming()
+returns table (session_id text, capacity int, taken int)
+language sql stable security definer set search_path = public as $$
+  select s.id, s.capacity,
+         (select count(*)::int from public.registrations r where r.session_id = s.id and public.reg_live(r))
+  from public.sessions s
+  where s.class_id in (select class_id from public.sessions where date >= public.today_tw())
+  order by s.date, s.id
+$$;
 
 -- =========================================================
 -- 候補
@@ -734,7 +744,7 @@ revoke all on function public.register_session, public.complete_registration, pu
 grant execute on function public.register_session, public.complete_registration, public.join_waitlist, public.lottery_enter, public.staff_promote_waitlist, public.staff_run_lottery to authenticated;
 revoke all on function public.submit_application, public.my_application, public.staff_publish_results, public.staff_set_decision, public.staff_finalize_round, public.submit_semester_fee from public;
 grant execute on function public.submit_application, public.my_application, public.staff_publish_results, public.staff_set_decision, public.staff_finalize_round, public.submit_semester_fee to authenticated;
-grant execute on function public.seat_counts, public.server_now to anon, authenticated;
+grant execute on function public.seat_counts, public.seat_counts_upcoming, public.server_now to anon, authenticated;
 grant execute on function public.expire_holds to authenticated;
 
 -- 相簿張數：列表頁只拿封面時用（網頁用 select=photo_count 讀）

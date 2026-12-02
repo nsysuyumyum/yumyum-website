@@ -13,12 +13,14 @@
 const Backend = (function () {
   const SUPABASE_URL = "https://atmnhnndhzpeseapbkxc.supabase.co";
   const SUPABASE_KEY = "sb_publishable_83XZ7qPl6ttUPTjMCbgFiw_QrhK8Bpa";   // 公開金鑰（publishable／anon），可以放在網頁上
-  const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+  // 固定版本：網址不用轉址、瀏覽器可以長期記住；HTML 的 <head> 會先開始下載（build_pages.py 的 preload，版本要一致）
+  const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
   const live = /\.github\.io$/i.test(location.hostname) || /[?&]live=1\b/.test(location.search);
   const BUCKET = "media";   // Supabase Storage 的空間名稱（schema.sql 會建立）
   const AUTH_KEY = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;   // supabase-js 在瀏覽器存登入狀態的位置
   const CACHE_KEY = "ym-cache-v1:";
   const MOVED_KEY = "ym-media-moved-v1";
+  const STAFF_KEY = "ym-staff";   // 上次在這台瀏覽器登入的是幹部（只用來決定要不要提早發請求，權限一律由資料庫判斷）
 
   let client = null, session = null, profileMissing = false;
   let clientReady = null;   // SDK 載入、確認登入狀態之後才能呼叫資料庫
@@ -107,6 +109,32 @@ const Backend = (function () {
     news: [], blog: [], recipes: [], albums: [], settings: { apply: null, about: null } };
 
   async function q(promise) { const { data, error } = await promise; if (error) throw error; return data; }
+
+  // 讀資料直接打 REST（不用等 SDK 下載完）：登入的人用瀏覽器裡存的登入憑證，沒登入用公開金鑰
+  // 寫入、登入、報名等動作還是走 SDK（會自動更新憑證）
+  let sdkSettled = false;   // SDK 確認完登入狀態之前，先用瀏覽器存的憑證（不等 SDK）
+  // SDK 好了之後，憑證更新（TOKEN_REFRESHED 等）會透過 onAuthStateChange 寫回 session
+  async function currentToken() { return session ? session.access_token : null; }
+  async function rest(path, body) {
+    const token = await currentToken();
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token || SUPABASE_KEY}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw Object.assign(new Error((j && j.message) || `HTTP ${r.status}`), j || {});
+    return j;
+  }
+  const sel = cols => `select=${encodeURIComponent(cols)}`;
+  // 瀏覽器裡存的登入狀態（supabase-js 存的）：憑證還有效就直接用，過期了要等 SDK 更新
+  function storedSession() {
+    try {
+      const s = JSON.parse(localStorage.getItem(AUTH_KEY));
+      if (!s || !s.user || !s.access_token) return null;
+      return { user: s.user, access_token: s.access_token, valid: (s.expires_at || 0) * 1000 > Date.now() + 60e3 };
+    } catch { return null; }
+  }
   const isStaffNow = () => { const u = session && db.users.find(x => x.id === session.user.id); return !!(u && u.role === "staff"); };
 
   function remember(t, rows) {   // rows：網頁物件
@@ -154,20 +182,20 @@ const Backend = (function () {
   async function selectRows(t, mode) {
     const table = MAP[t].table, col = HEAVY[t];
     if (mode === "one" && pageId()) {
-      try { const rows = await q(client.from(table).select("*").eq("id", pageId())); if (rows.length) return { rows, mode: "one" }; }
+      try { const rows = await rest(`${table}?select=*&id=eq.${encodeURIComponent(pageId())}`); if (rows.length) return { rows, mode: "one" }; }
       catch (e) { console.warn(e); }
     }
     if (mode === "list") {
       try {
-        const rows = await q(client.from(table).select(`${LIST_COLS[t]},cover:${col}->0`));
+        const rows = await rest(`${table}?${sel(`${LIST_COLS[t]},cover:${col}->0`)}`);
         return { rows: rows.map(({ cover, ...r }) => ({ ...r, [col]: cover ? [cover] : [] })), mode: "list" };
       } catch (e) { console.warn(`${table}：改成讀整張表`, e); }   // 資料庫還沒更新（例如還沒有 photo_count）就退回整張表
     }
-    return { rows: await q(client.from(table).select("*")), mode: "full" };
+    return { rows: await rest(`${table}?select=*`), mode: "full" };
   }
   async function fetchTable(t, mode = "full") {
     if (t === "classes") {
-      const [{ rows: cs, mode: m }, ss] = await Promise.all([selectRows("classes", mode), q(client.from("sessions").select("*"))]);
+      const [{ rows: cs, mode: m }, ss] = await Promise.all([selectRows("classes", mode), rest("sessions?select=*")]);
       const list = cs.map(MAP.classes.from);
       ss.map(MAP.sessions.from).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
         .forEach(s => { const c = list.find(x => x.id === s.classId); if (c) { const { classId, ...rest } = s; c.sessions.push(rest); } });
@@ -177,38 +205,51 @@ const Backend = (function () {
     return { rows: rows.map(MAP[t].from), mode: m };
   }
   async function fetchSettings() {
-    const [rounds, sets] = await Promise.all([
-      q(client.from("application_rounds").select("*").order("created_at", { ascending: false }).limit(1)),
-      q(client.from("settings").select("*")),
-    ]);
+    const [rounds, sets] = await Promise.all([rest("application_rounds?select=*&order=created_at.desc&limit=1"), rest("settings?select=*")]);
     const about = sets.find(s => s.key === "about");
     return { apply: rounds[0] ? ROUND.from(rounds[0]) : null, about: about ? about.value : null };
   }
-  async function fetchSeats(classIds) {
+  async function fetchSeats(classIds) {   // 指定社課的剩餘名額（報名後更新用）
     const seats = {};
     await Promise.all(classIds.map(async id => {
-      try { (await q(client.rpc("seat_counts", { p_class: id }))).forEach(r => { seats[r.session_id] = r.taken; }); } catch (e) { console.warn(e); }
+      try { (await rest("rpc/seat_counts", { p_class: id })).forEach(r => { seats[r.session_id] = r.taken; }); } catch (e) { console.warn(e); }
     }));
     return seats;
   }
   async function loadSeats(classIds) { Object.assign(seatMap, await fetchSeats(classIds)); }
+  // 所有還沒結束的社課的剩餘名額：一次問完，不用先知道有哪些社課（資料庫還沒有這個函式就退回逐堂問）
+  async function fetchUpcomingSeats() {
+    try {
+      const seats = {};
+      (await rest("rpc/seat_counts_upcoming", {})).forEach(r => { seats[r.session_id] = r.taken; });
+      return seats;
+    } catch (e) { console.warn("seat_counts_upcoming：改成逐堂查詢", e); return null; }
+  }
 
-  // 讀這一頁要的全部資料。第一趟：所有表和伺服器時間同時發；第二趟：剩餘名額（要先知道有哪些社課）
-  // 幹部另外先把逾期的保留名額取消，有取消才重讀報名
+  // 讀這一頁要的全部資料：所有表、剩餘名額、伺服器時間同時發，一趟讀完
+  // 幹部另外把逾期的保留名額取消，有取消才重讀報名
   async function fetchAll() {
     const data = { modes: {}, tables: {}, settings: null, seats: {} };
     const put = t => r => { data.tables[t] = r.rows; data.modes[t] = r.mode; };
+    let seats = null, expired = null;
+    // 上次在這台瀏覽器是幹部：取消逾期保留名額跟其他請求一起發（有取消才重讀報名）
+    const staffHint = !!session && (() => { try { return localStorage.getItem(STAFF_KEY) === session.user.id; } catch { return false; } })();
     await Promise.all([
-      q(client.rpc("server_now")).then(t => { serverOffset = new Date(t).getTime() - Date.now(); }).catch(() => {}),
+      rest("rpc/server_now", {}).then(t => { serverOffset = new Date(t).getTime() - Date.now(); }).catch(() => {}),
       fetchSettings().then(s => { data.settings = s; }),
+      plan.classes && fetchUpcomingSeats().then(s => { seats = s; }),
+      staffHint && rest("rpc/expire_holds", {}).catch(() => 0).then(n => { expired = n; }),
       ...CONTENT.filter(t => plan[t]).map(t => fetchTable(t, plan[t]).then(put(t))),
       ...(session ? PRIVATE : []).map(t => fetchTable(t).then(put(t))),
     ]);
-    const me = session && data.tables.users.find(u => u.id === session.user.id);
+    const me = session && data.tables.users.find(u => u.id === session.user.id), isStaff = !!(me && me.role === "staff");
+    try { if (isStaff) localStorage.setItem(STAFF_KEY, me.id); else localStorage.removeItem(STAFF_KEY); } catch {}
     await Promise.all([
-      me && me.role === "staff" && q(client.rpc("expire_holds")).catch(() => 0).then(n => n ? fetchTable("registrations").then(put("registrations")) : null),
-      data.tables.classes && fetchSeats(data.tables.classes.filter(isUpcoming).map(c => c.id)).then(s => { data.seats = s; }),
+      isStaff && (staffHint ? Promise.resolve(expired) : rest("rpc/expire_holds", {}).catch(() => 0))
+        .then(n => n ? fetchTable("registrations").then(put("registrations")) : null),
+      data.tables.classes && !seats && fetchSeats(data.tables.classes.filter(isUpcoming).map(c => c.id)).then(s => { seats = s; }),
     ]);
+    data.seats = seats || {};
     return data;
   }
   function applyTable(t, rows, mode) {
@@ -278,6 +319,7 @@ const Backend = (function () {
   }
   // 舊資料搬家：幹部開網頁時在背景把資料庫裡的圖片逐筆搬到檔案空間（每台瀏覽器搬完一次就不再檢查）
   async function migrateMedia() {
+    await ready();
     let moved = 0;
     for (const [t, col] of Object.entries(HEAVY)) {
       const table = MAP[t].table;
@@ -313,6 +355,7 @@ const Backend = (function () {
   }
   function writeCache(json) {
     const key = cacheKey();
+    if (!CACHE_PAGES.has(document.body.dataset.page)) return;
     try {
       if (isStaffNow()) return localStorage.removeItem(key);   // 幹部不存（會員名單等個資不留在瀏覽器）
       localStorage.setItem(key, JSON.stringify({ uid: session ? session.user.id : "", user: session ? { id: session.user.id, email: session.user.email } : null, at: Date.now(), data: json }));
@@ -416,44 +459,65 @@ const Backend = (function () {
     if (window.supabase && window.supabase.createClient) return Promise.resolve();
     return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = SDK; s.onload = ok; s.onerror = () => fail(new Error("無法載入 Supabase")); document.head.appendChild(s); });
   }
-  // 有存上次內容的頁面：init 馬上回來讓頁面先畫出來，refreshed 等最新資料讀完（有變才回傳 true，頁面要重畫）
-  let refreshed = null;
-  async function init() {
-    if (!live) return;
-    document.documentElement.classList.add("live");
+  // 一執行到這個檔案就開始讀資料（不等頁面載完、不等 SDK）：SDK 同時在背景下載，只有寫入和登入才需要
+  // 例外：登入頁（Google 登入回來要先換憑證）、瀏覽器存的憑證過期了，要等 SDK 處理好登入狀態再讀
+  let early = null, refreshed = null;
+  function start() {
     const page = document.body.dataset.page;
     plan = PAGE_PLAN[page] || Object.fromEntries(CONTENT.map(t => [t, "full"]));
     clientReady = (async () => {
       await loadSdk();
       client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } });
-      ({ data: { session } } = await client.auth.getSession());
+      const s = (await client.auth.getSession()).data.session;
+      sdkSettled = true;
+      client.auth.onAuthStateChange((_event, next) => { if (sdkSettled && next) session = next; });
+      return s;
     })();
-    chain = clientReady.catch(() => {});   // 存檔要等連上資料庫
-    const hooks = { save, flush, live: true };
-    const cached = CACHE_PAGES.has(page) ? readCache() : null;
-    if (cached) {
-      session = cached.user ? { user: cached.user } : null;   // 暫時用上次的登入身分，連上之後換成真的
-      applyAll(JSON.parse(cached.data));
-      Store.attach(db, hooks);
-      refreshed = refresh(cached);
-      return;
-    }
-    await clientReady;
+    chain = clientReady.catch(() => {});   // 存檔要等 SDK 好了
+    const stored = storedSession();
+    session = stored;   // 先用瀏覽器記得的登入身分，SDK 好了再確認
+    const needSdk = page === "login" || /[?&]code=/.test(location.search) || (stored && !stored.valid);
+    early = (async () => { if (needSdk) session = await clientReady; return fetchAll(); })();
+    early.catch(() => {});   // 錯誤由 init 處理
+  }
+  // SDK 確認的登入身分跟一開始用的不一樣（例如在別的分頁登出了）就重讀；回傳 true 表示頁面要重畫
+  async function verifySession() {
+    let real;
+    try { real = await clientReady; } catch (e) { console.warn(e); return false; }
+    const was = session ? session.user.id : "";
+    session = real;
+    if ((real ? real.user.id : "") === was || touched) return false;
     const data = await fetchAll(), json = JSON.stringify(data);
     applyAll(data);
-    Store.attach(db, hooks);
-    if (CACHE_PAGES.has(page)) writeCache(json);
-    if (isStaffNow()) startMigration();
-  }
-  async function refresh(cached) {
-    await clientReady;
-    const data = await fetchAll(), json = JSON.stringify(data);
-    const same = json === cached.data && (session ? session.user.id : "") === cached.uid;
-    if (!same && touched) return false;   // 讀取期間已經開始改資料：不覆蓋，下次開網頁再更新
-    if (!same) applyAll(data);
     writeCache(json);
-    if (isStaffNow()) startMigration();
-    return !same;
+    return true;
+  }
+  // 有存上次內容的頁面：init 馬上回來讓頁面先畫出來；refreshed 等最新資料讀完（有變才回傳 true，頁面要重畫）
+  async function init() {
+    if (!live) return;
+    document.documentElement.classList.add("live");
+    if (!early) start();
+    const hooks = { save, flush, live: true };
+    const cached = CACHE_PAGES.has(document.body.dataset.page) ? readCache() : null;
+    if (cached) {
+      applyAll(JSON.parse(cached.data));
+      Store.attach(db, hooks);
+      refreshed = (async () => {
+        const data = await early, json = JSON.stringify(data);
+        let changed = json !== cached.data;
+        if (changed && touched) changed = false;   // 讀取期間已經開始改資料：不覆蓋，下次開網頁再更新
+        else { if (changed) applyAll(data); writeCache(json); }
+        const again = await verifySession();
+        if (isStaffNow()) startMigration();
+        return changed || again;
+      })();
+      return;
+    }
+    const data = await early, json = JSON.stringify(data);
+    applyAll(data);
+    Store.attach(db, hooks);
+    writeCache(json);
+    refreshed = verifySession().then(again => { if (isStaffNow()) startMigration(); return again; });
   }
 
   /* ---------- 登入 ---------- */
@@ -514,6 +578,7 @@ const Backend = (function () {
     staffRunLottery: classId => rpc("staff_run_lottery", { p_class: classId }, ["registrations", "lottery"]),
   };
 
+  if (live && document.body) start();
   return { live, init, auth, api, reload, acceptLocal, seats: seatMap, get client() { return client; }, get refreshed() { return refreshed; }, migrateMedia };
 })();
 

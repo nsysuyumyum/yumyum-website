@@ -68,9 +68,12 @@ HEAD = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{title}</title>
 {seo}
+<link rel="preconnect" href="https://atmnhnndhzpeseapbkxc.supabase.co" crossorigin>
+<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-page="{page}">
@@ -276,8 +279,8 @@ pages["members"] = (f"社員管理｜{SITE}", "members", page_hero("MEMBERS", "�
   <div id="members"></div>
 </section>""")
 
-XLSX_JS = '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>'
-EXTRA_SCRIPTS = {"members": XLSX_JS, "event-detail": XLSX_JS, "membership": XLSX_JS}
+# Excel 匯出用的 xlsx 函式庫改成按下匯出時才下載（staff.js 的 loadXlsx），不放在頁面裡拖慢開頁
+EXTRA_SCRIPTS = {}
 
 ART_HOOK ="""<script>document.querySelectorAll('[data-art]').forEach(el=>el.innerHTML=art(el.dataset.art));</script>"""
 

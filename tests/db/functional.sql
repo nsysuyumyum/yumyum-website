@@ -278,4 +278,10 @@ select pg_temp.check((select role from profiles where email = 'u902@t') = 'gener
 insert into public.albums (id, title, photos) values ('t-count', '測試相簿', '[{"src": "a"}, {"src": "b"}]');
 select pg_temp.check((select public.photo_count(a) from public.albums a where id = 't-count') = 2, '相簿張數 photo_count');
 delete from public.albums where id = 't-count';
+-- 40. 一次查所有還沒結束社課的剩餘名額，結果要跟逐堂查詢一樣
+select pg_temp.check(not exists (
+  select 1 from public.seat_counts_upcoming() u
+  join public.sessions s on s.id = u.session_id
+  join lateral public.seat_counts(s.class_id) c on c.session_id = u.session_id
+  where c.taken <> u.taken or c.capacity <> u.capacity), 'seat_counts_upcoming 和 seat_counts 一致');
 select '🎉 功能測試全部通過' as result;

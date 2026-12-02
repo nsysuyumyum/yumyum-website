@@ -32,8 +32,20 @@ function alertBox(lines) { toast(lines.join("；")); }
 function saved() { toast(Store.save() ? "已儲存" : "儲存失敗：瀏覽器空間不足（預覽版限制，正式版會存在雲端）"); }
 
 function exportRows(cols, rows) { return [cols.map(c => c.label), ...rows.map(r => cols.map(c => (c.text ? c.text(r) : r[c.key]) ?? ""))]; }
-function downloadSheet(filename, cols, rows) {
+// Excel 匯出用的函式庫很大（約 200 KB），按下匯出時才下載；下載失敗就改匯出 CSV
+const XLSX_SRC = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+let xlsxLoading = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return xlsxLoading || (xlsxLoading = new Promise(ok => {
+    const s = document.createElement("script");
+    s.src = XLSX_SRC; s.onload = ok; s.onerror = () => { xlsxLoading = null; ok(); };
+    document.head.appendChild(s);
+  }));
+}
+async function downloadSheet(filename, cols, rows) {
   const data = exportRows(cols, rows);
+  await loadXlsx();
   try {
     if (window.XLSX) {
       const ws = XLSX.utils.aoa_to_sheet(data), wb = XLSX.utils.book_new();
