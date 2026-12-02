@@ -321,7 +321,7 @@ function bindMembershipStaff(box, r, rerender) {
 PAGES.membership = async function () {
   const r = currentRound();
   const user = currentUser();
-  const app = r ? await Api.myApplication(r.id) : null;
+  const app = r && user ? await Api.myApplication(r.id) : null;   // 沒登入就沒有自己的申請，不用查
   $("#membership-status").innerHTML = membershipStatusHTML(r, user, app);
   $("#membership-system").innerHTML = membershipSystemHTML();
 

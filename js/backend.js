@@ -105,6 +105,7 @@ const Backend = (function () {
 
   /* ---------- 讀資料 ---------- */
   let snap = {};   // 上次同步時每張表每一筆的資料庫欄位（JSON），用來找出改了什麼
+  let prefetchedApp = null;   // 開頁時一起讀好的「自己的學期社員申請結果」{ round, value }
   const db = { users: [], classes: [], registrations: [], waitlist: [], lottery: [], applications: [], decisions: [],
     news: [], blog: [], recipes: [], albums: [], settings: { apply: null, about: null } };
 
@@ -234,9 +235,16 @@ const Backend = (function () {
     let seats = null, expired = null;
     // 上次在這台瀏覽器是幹部：取消逾期保留名額跟其他請求一起發（有取消才重讀報名）
     const staffHint = !!session && (() => { try { return localStorage.getItem(STAFF_KEY) === session.user.id; } catch { return false; } })();
+    const settingsP = fetchSettings();
+    // 「成為社員」頁要的自己的申請結果也一起發（不指定輪次＝最新一輪；資料庫還沒更新就等輪次資料再查）
+    const wantApp = !!session && document.body.dataset.page === "membership";
     await Promise.all([
       rest("rpc/server_now", {}).then(t => { serverOffset = new Date(t).getTime() - Date.now(); }).catch(() => {}),
-      fetchSettings().then(s => { data.settings = s; }),
+      settingsP.then(s => { data.settings = s; }),
+      wantApp && rest("rpc/my_application", {})
+        .catch(() => settingsP.then(s => s.apply ? rest("rpc/my_application", { p_round: s.apply.id }) : null))
+        .then(value => settingsP.then(s => { prefetchedApp = { round: s.apply ? s.apply.id : null, value }; }))
+        .catch(e => console.warn(e)),
       plan.classes && fetchUpcomingSeats().then(s => { seats = s; }),
       staffHint && rest("rpc/expire_holds", {}).catch(() => 0).then(n => { expired = n; }),
       ...CONTENT.filter(t => plan[t]).map(t => fetchTable(t, plan[t]).then(put(t))),
@@ -565,7 +573,10 @@ const Backend = (function () {
     joinWaitlist: sessionId => rpc("join_waitlist", { p_session: sessionId }, ["waitlist"]),
     lotteryEnter: (sessionId, requestId) => rpc("lottery_enter", { p_session: sessionId, p_request: requestId || null }, ["lottery"]),
     submitApplication: (roundId, phone, answers) => rpc("submit_application", { p_round: roundId, p_phone: phone || "", p_answers: answers || {} }, isStaffNow() ? ["applications"] : []),
-    async myApplication(roundId) { await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { console.error(e); return null; } },
+    async myApplication(roundId) {
+      // 開頁時已經一起讀好的就直接用（只用一次；送出申請後重畫會重新查）
+      if (prefetchedApp && prefetchedApp.round === roundId) { const v = prefetchedApp.value; prefetchedApp = null; return v; }
+      await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { console.error(e); return null; } },
     submitSemesterFee: (last5, transferAt) => rpc("submit_semester_fee", { p_last5: last5, p_transfer_at: transferAt || "" }, ["users"]),
     staffPublish: roundId => rpc("staff_publish_results", { p_round: roundId }, ["users", "settings", "decisions", "applications"]),
     staffSetDecision: (roundId, sid, decision) => rpc("staff_set_decision", { p_round: roundId, p_sid: sid, p_decision: decision }, ["users", "decisions"]),

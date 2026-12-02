@@ -525,7 +525,8 @@ begin
 end $$;
 
 -- 自己的申請與結果（公布前看不到結果）
-create or replace function public.my_application(p_round uuid)
+-- 沒指定輪次就查最新一輪（網頁開「成為社員」頁時不用先等輪次資料，跟其他請求一起發）
+create or replace function public.my_application(p_round uuid default null)
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select case when a.id is null then null else jsonb_build_object('id', a.id, 'created_at', a.created_at,
@@ -534,7 +535,7 @@ language sql stable security definer set search_path = public as $$
   from public.application_rounds r
   left join public.applications a on a.round_id = r.id and a.user_id = auth.uid()
   left join public.application_decisions d on d.round_id = r.id and upper(d.sid) = upper(a.sid)
-  where r.id = p_round
+  where r.id = coalesce(p_round, (select id from public.application_rounds order by created_at desc limit 1))
 $$;
 
 -- 幹部：公布結果 → 進入社費對帳（身分組先不動）
