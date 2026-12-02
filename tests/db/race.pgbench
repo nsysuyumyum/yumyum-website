@@ -1,0 +1,6 @@
+\set u random(1, 500)
+BEGIN;
+SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email = 'u' || :u || '@t'), true);
+SET LOCAL ROLE authenticated;
+SELECT public.register_session('race1', gen_random_uuid());
+COMMIT;

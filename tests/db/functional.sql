@@ -1,0 +1,260 @@
+-- 功能測試：每一項不符合預期就會中斷並顯示錯誤
+\set ON_ERROR_STOP on
+create or replace function pg_temp.as_user(n int) returns void language sql as $$ select public.test_set_user(n) $$;
+create or replace function pg_temp.check(ok boolean, label text) returns text language plpgsql as $$
+begin if not ok then raise exception '❌ %', label; end if; return '✅ ' || label; end $$;
+
+-- 1. 防重送：同一個請求編號送兩次只寫一筆
+select pg_temp.as_user(2);
+set role authenticated;
+select public.register_session('cls1', '11111111-1111-1111-1111-111111111111') ->> 'code' as first_try;
+select public.register_session('cls1', '11111111-1111-1111-1111-111111111111') ->> 'code' as retry;
+reset role;
+select pg_temp.check((select count(*) from registrations where request_id = '11111111-1111-1111-1111-111111111111') = 1, '同一請求重送只寫一筆');
+
+-- 1b. 幹部不報名、不佔名額：報名、候補、抽籤都會被擋下
+select pg_temp.as_user(1); set role authenticated;
+select pg_temp.check(public.register_session('cls1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能報名社課');
+select pg_temp.check(public.register_session('race1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能報名活動');
+select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'staff_no_signup', '幹部不能候補');
+select pg_temp.check(public.lottery_enter('lot1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能登記抽籤');
+reset role;
+select pg_temp.check((select count(*) from registrations r join profiles p on p.id = r.user_id where p.role = 'staff') = 0, '幹部不會算進名額');
+
+-- 1c. 沒有報名截止、保留名額 24 小時：逾期自動取消並釋出名額，要重新報名
+select pg_temp.as_user(300); set role authenticated;
+select pg_temp.check(public.register_session('hold1', gen_random_uuid()) ->> 'code' = 'registered', '保留名額（名額 1 位）');
+select pg_temp.as_user(301);
+select pg_temp.check(public.register_session('hold1', gen_random_uuid()) ->> 'code' = 'full', '名額被保留時額滿');
+reset role;
+update registrations set created_at = now() - interval '25 hour' where session_id = 'hold1' and sid = 'B000000300';
+select pg_temp.check((select taken from public.seat_counts('hold') where session_id = 'hold1') = 0, '保留超過 24 小時不再佔名額');
+select pg_temp.as_user(301); set role authenticated;
+select pg_temp.check(public.register_session('hold1', gen_random_uuid()) ->> 'code' = 'registered', '逾期的名額釋出給下一個人');
+select pg_temp.as_user(300);
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'hold1' and sid = 'B000000300'), '', '12345') ->> 'code' = 'expired', '逾期後不能再完成報名');
+reset role;
+select pg_temp.check((select status || '/' || cancel_reason from registrations where session_id = 'hold1' and sid = 'B000000300') = 'cancelled/expired', '逾期的報名標成自動取消');
+select pg_temp.as_user(302); set role authenticated;
+select pg_temp.check(public.register_session('hold2s', gen_random_uuid()) ->> 'code' = 'registered', '保留名額');
+reset role;
+update registrations set created_at = now() - interval '25 hour' where session_id = 'hold2s' and sid = 'B000000302';
+select pg_temp.as_user(302); set role authenticated;
+select pg_temp.check(public.register_session('hold2s', gen_random_uuid()) ->> 'code' = 'registered', '逾期後同一人可以重新報名');
+select pg_temp.check(public.register_session('past1', gen_random_uuid()) ->> 'code' = 'session_over', '已經上過的場次不能報');
+select pg_temp.check(public.register_session('past2', gen_random_uuid()) ->> 'code' = 'registered', '沒有報名截止：還沒上的場次都能報');
+reset role;
+
+-- 1d. 費用只有一個；學期社員預設免費，勾 member_pays 才收同樣金額
+select pg_temp.check(public.fee_for((select c from classes c where id = 'cls'), 'single') = 300 and public.fee_for((select c from classes c where id = 'cls'), 'general') = 300, '單堂社員、非社員同一個費用');
+select pg_temp.check(public.fee_for((select c from classes c where id = 'cls'), 'member') = 0, '學期社員預設免費');
+select pg_temp.as_user(5); set role authenticated;
+select pg_temp.check((public.register_session('paid1', gen_random_uuid()) ->> 'fee')::int = 200, '勾學期社員收費：學期社員付同樣金額');
+reset role;
+select pg_temp.as_user(5); set role authenticated;
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'paid1' and sid = 'B000000005'), '', '') ->> 'code' = 'last5_required', '收費的學期社員要填末五碼');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'paid1' and sid = 'B000000005'), '', '24680') ->> 'code' = 'transfer_at_required', '收費的學期社員要填匯款時間');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'paid1' and sid = 'B000000005'), '', '24680', to_char(now() at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) ->> 'status' = 'reviewing', '收費的學期社員送出後待對帳');
+reset role;
+
+-- 2. 同一人同一堂課不能報兩次（換場次也不行）
+select pg_temp.as_user(2); set role authenticated;
+select pg_temp.check(public.register_session('cls2', gen_random_uuid()) ->> 'code' = 'already_registered', '同一堂課不能重複報名');
+reset role;
+
+-- 3. 兩步報名：選場次先保留名額；學期社員填共同參與人送出就成功
+select pg_temp.check((select status from registrations where request_id = '11111111-1111-1111-1111-111111111111') = 'held', '選場次送出先保留名額');
+select pg_temp.as_user(2); set role authenticated;
+select pg_temp.check(public.complete_registration((select id from registrations where request_id = '11111111-1111-1111-1111-111111111111'), '測試3', '') ->> 'status' = 'confirmed', '學期社員填共同參與人送出就報名成功');
+select pg_temp.as_user(3);
+select pg_temp.check(public.complete_registration((select id from registrations where request_id = '11111111-1111-1111-1111-111111111111'), '', '') ->> 'code' = 'not_found', '不能完成別人的報名');
+reset role;
+select pg_temp.check((select friends from registrations where request_id = '11111111-1111-1111-1111-111111111111') = '測試3', '共同參與人有存下來');
+
+-- 4. 依身分順序：單堂社員、非社員還沒到時間
+select pg_temp.as_user(40); set role authenticated;
+select pg_temp.check(public.register_session('cls1', gen_random_uuid()) ->> 'code' = 'not_open', '單堂社員還沒開放');
+select pg_temp.as_user(200);
+select pg_temp.check(public.register_session('cls1', gen_random_uuid()) ->> 'code' = 'not_open', '非社員還沒開放');
+reset role;
+
+-- 5. 社員限定：非社員不能報、名額滿就額滿
+select pg_temp.as_user(200); set role authenticated;
+select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'code' = 'members_only', '社員限定活動拒絕非社員');
+select pg_temp.as_user(3);
+select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'ok' = 'true', '學期社員報名社員限定活動');
+select pg_temp.as_user(4);
+select public.register_session('vip1', gen_random_uuid());
+select pg_temp.as_user(40);
+select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'code' = 'full', '社員限定活動額滿');
+
+-- 6. 候補：額滿可以候補；幹部釋出名額後手動遞補
+select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'waiting', '額滿後加入候補');
+select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'already_waiting', '不能重複候補');
+select pg_temp.check(public.staff_promote_waitlist('vip1') ->> 'code' = 'forbidden', '非幹部不能遞補');
+reset role;
+update registrations set status = 'cancelled' where session_id = 'vip1' and sid = 'B000000004';  -- 幹部手動釋出
+select pg_temp.as_user(1); set role authenticated;
+select pg_temp.check(public.staff_promote_waitlist('vip1') ->> 'code' = 'promoted', '幹部遞補候補第一位');
+reset role;
+select pg_temp.check((select status from registrations where session_id = 'vip1' and sid = 'B000000040') = 'held', '遞補的人先保留名額');
+-- 付費的人：沒填末五碼不能送出；填了變成待對帳；幹部對帳後才成功
+select pg_temp.as_user(40); set role authenticated;
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '', '') ->> 'code' = 'last5_required', '付費報名沒填末五碼不能送出');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', to_char(now() at time zone 'Asia/Taipei' + interval '1 day', 'YYYY-MM-DD HH24:MI')) ->> 'code' = 'transfer_at_required', '匯款時間不能是未來');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-02-30 10:00') ->> 'code' = 'transfer_at_required', '匯款時間日期不合法');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 9:05') ->> 'code' = 'transfer_at_required', '匯款時間要 24 小時制兩位數');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 21:05') ->> 'status' = 'reviewing', '匯款後送出變成待對帳');
+select pg_temp.check((select transfer_at from registrations where session_id = 'vip1' and sid = 'B000000040') = '2026-11-30 21:05'::timestamp, '記下使用者填的匯款時間');
+reset role;
+update registrations set status = 'confirmed' where session_id = 'vip1' and sid = 'B000000040';  -- 幹部對帳完成
+select pg_temp.check((select status from registrations where session_id = 'vip1' and sid = 'B000000040') = 'confirmed', '幹部對帳後報名成功');
+select pg_temp.check((select count(*) from registrations where session_id = 'vip1' and status <> 'cancelled') = 2, '遞補後沒有超過名額');
+
+-- 7. 抽籤：登記 → 幹部抽籤 → 不超過名額、依身分優先
+do $$ declare n int; begin
+  for n in 2..120 loop
+    perform public.test_set_user(n);
+    perform public.lottery_enter('lot1', gen_random_uuid());
+  end loop;
+end $$;
+select pg_temp.as_user(5); set role authenticated;
+select pg_temp.check(public.lottery_enter('lot1', gen_random_uuid()) ->> 'code' = 'already_entered', '抽籤不能重複登記');
+select pg_temp.check(public.register_session('lot1', gen_random_uuid()) ->> 'code' = 'use_lottery', '抽籤模式不能直接搶');
+select pg_temp.as_user(1);
+select public.staff_run_lottery('lot') as lottery_result;
+reset role;
+select pg_temp.check((select count(*) from registrations where session_id = 'lot1' and status <> 'cancelled') = 10, '抽籤剛好抽滿 10 位');
+select pg_temp.check((select bool_and(p.role = 'member') from registrations r join profiles p on p.id = r.user_id where r.session_id = 'lot1'), '抽籤依身分優先（學期社員先）');
+
+-- 9. 學期社員申請：申請期間大家都是非社員 → 匯入結果 → 公布 → 身分組更新 → 學期社費
+reset role;
+insert into application_rounds (id, semester, open_at, close_at, semester_fee) values ('22222222-2222-2222-2222-222222222222', '115-2', now() - interval '1 hour', now() + interval '1 day', 2000);
+select pg_temp.as_user(3); set role authenticated;
+select pg_temp.check(public.register_session('cls2', gen_random_uuid()) ->> 'code' = 'not_open', '申請期間學期社員暫時變非社員（還不能報名）');
+select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222', '0912', '{}') ->> 'code' = 'applied', '送出申請');
+select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222', '0912', '{}') ->> 'code' = 'already_applied', '不能重複申請');
+select pg_temp.check(public.my_application('22222222-2222-2222-2222-222222222222') ->> 'result' is null, '公布前看不到結果');
+select pg_temp.as_user(40);
+select public.submit_application('22222222-2222-2222-2222-222222222222', '', '{}');
+select pg_temp.as_user(200);
+select public.submit_application('22222222-2222-2222-2222-222222222222', '', '{}');
+select pg_temp.check((select count(*) from public.applications) = 0, '一般人看不到申請名單');
+select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222') ->> 'code' = 'forbidden', '非幹部不能公布');
+select pg_temp.as_user(1);
+select pg_temp.check((select count(*) from public.applications) = 3, '幹部看得到申請名單');
+reset role;
+insert into application_decisions (round_id, sid, decision) values ('22222222-2222-2222-2222-222222222222', 'B000000200', 'member'), ('22222222-2222-2222-2222-222222222222', 'B000000003', 'single');
+create temp table before_roles as select sid, role from profiles;
+select pg_temp.as_user(1); set role authenticated;
+select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222') ->> 'ok' = 'true', '公布結果');
+reset role;
+select pg_temp.check(not exists (select 1 from profiles p join before_roles b using (sid) where p.role <> b.role), '公布後身分組先不動');
+select pg_temp.as_user(40); set role authenticated;
+select pg_temp.check(public.my_application('22222222-2222-2222-2222-222222222222') ->> 'result' = 'none', '公布後看到自己的結果（未錄取）');
+select pg_temp.check(public.submit_semester_fee('54321') ->> 'code' = 'not_member', '沒中選不能繳學期社費');
+select pg_temp.check(public.staff_finalize_round('22222222-2222-2222-2222-222222222222') ->> 'code' = 'forbidden', '非幹部不能定案');
+select pg_temp.as_user(200);
+select pg_temp.check(public.my_application('22222222-2222-2222-2222-222222222222') ->> 'result' = 'member', '公布後看到自己的結果（中選）');
+select pg_temp.check(public.submit_semester_fee('123') ->> 'code' = 'last5_required', '學期社費沒填末五碼不能送出');
+select pg_temp.check(public.submit_semester_fee('54321') ->> 'code' = 'transfer_at_required', '學期社費沒填匯款時間不能送出');
+select pg_temp.check(public.submit_semester_fee('54321', '2026-12-01 08:30') ->> 'code' = 'submitted', '中選者送出學期社費末五碼和匯款時間');
+reset role;
+select pg_temp.check((select fee_status from profiles where sid = 'B000000200') = 'reviewing', '學期社費變成待對帳');
+select pg_temp.check((select fee_transfer_at from profiles where sid = 'B000000200') = '2026-12-01 08:30'::timestamp, '記下學期社費匯款時間');
+select pg_temp.as_user(1); set role authenticated;
+select pg_temp.check(public.staff_finalize_round('22222222-2222-2222-2222-222222222222') ->> 'code' = 'unpaid', '有人未繳清不能定案');
+select pg_temp.check(public.staff_set_decision('22222222-2222-2222-2222-222222222222', 'B000000200', 'single') ->> 'ok' = 'true', '手動改為單堂社員');
+select pg_temp.check(public.staff_finalize_round('22222222-2222-2222-2222-222222222222') ->> 'code' = 'empty', '0 人不能定案');
+select pg_temp.check(public.staff_set_decision('22222222-2222-2222-2222-222222222222', 'B000000003', 'member') ->> 'ok' = 'true', '手動遞補候補');
+reset role;
+update profiles set fee_paid = true, fee_status = 'paid' where sid = 'B000000003';
+select pg_temp.as_user(1); set role authenticated;
+select pg_temp.check(public.staff_finalize_round('22222222-2222-2222-2222-222222222222') ->> 'ok' = 'true', '全部繳清後定案');
+reset role;
+select pg_temp.check((select role from profiles where sid = 'B000000003') = 'member', '定案後遞補者是學期社員');
+select pg_temp.check((select role from profiles where sid = 'B000000200') = 'single', '定案後未繳費者是單堂社員');
+select pg_temp.check((select role from profiles where sid = 'B000000010') = 'general', '沒在名單的舊社員變非社員');
+select pg_temp.check((select role from profiles where sid = 'B000000001') = 'staff', '幹部身分不受影響');
+
+-- 8. 權限：一般人不能直接寫報名、不能改自己的身分組
+select pg_temp.as_user(300); set role authenticated;
+do $$ begin
+  begin
+    insert into public.registrations (class_id, session_id, user_id, kind, status) values ('race', 'race1', auth.uid(), 'guest', 'confirmed');
+    raise exception '❌ 竟然可以直接寫入報名';
+  exception when insufficient_privilege then raise notice '✅ 一般人不能直接寫入報名資料';
+  end;
+  begin
+    update public.profiles set role = 'staff' where id = auth.uid();
+    raise exception '❌ 竟然可以改自己的身分組';
+  exception when raise_exception then
+    if sqlerrm like '❌%' then raise; end if;
+    raise notice '✅ 一般人不能改自己的身分組';
+  end;
+end $$;
+select pg_temp.check((select count(*) from public.registrations) = (select count(*) from public.registrations where user_id = auth.uid()), '只看得到自己的報名');
+reset role;
+
+-- 9. 刪除帳號防呆：幹部只能刪非社員；學期社員、單堂社員、幹部（含自己）都刪不掉；一般人不能刪別人
+select pg_temp.as_user(1); set role authenticated;
+delete from public.profiles where sid = 'B000000003';   -- 學期社員
+delete from public.profiles where sid = 'B000000200';   -- 單堂社員
+delete from public.profiles where sid = 'B000000001';   -- 幹部自己
+delete from public.profiles where sid = 'B000000010';   -- 非社員
+reset role;
+select pg_temp.check((select count(*) from profiles where sid in ('B000000003', 'B000000200', 'B000000001')) = 3, '幹部不能刪學期社員、單堂社員、幹部');
+select pg_temp.check(not exists (select 1 from profiles where sid = 'B000000010'), '幹部可以刪非社員');
+select pg_temp.as_user(300); set role authenticated;
+delete from public.profiles where sid = 'B000000400';
+reset role;
+select pg_temp.check(exists (select 1 from profiles where sid = 'B000000400'), '一般人不能刪別人的帳號');
+-- 10. 建立會員資料：夾帶的欄位會被蓋掉；學號格式（1 個大寫英文字母＋9 位數字）、不分大小寫唯一；填過之後只有幹部能改
+insert into auth.users (email) values ('u901@t'), ('u902@t');
+select pg_temp.as_user(901); set role authenticated;
+insert into public.profiles (id, email, name, sid, dept, role, staff_title, fee_paid, fee_status, fee_last5, fee_transfer_at)
+values (auth.uid(), 'u901@t', '夾帶測試', ' b900000901 ', '資管116', 'general', '社長', true, 'paid', '99999', '2026-12-01 10:00');
+reset role;
+select pg_temp.check((select staff_title is null and not fee_paid and fee_status = 'unpaid' and fee_last5 is null and fee_transfer_at is null and role = 'general'
+  from profiles where email = 'u901@t'), '建立會員資料時夾帶的職稱、社費欄位被蓋回預設值');
+select pg_temp.check((select sid from profiles where email = 'u901@t') = 'B900000901', '學號自動轉大寫、去空白');
+select pg_temp.as_user(902); set role authenticated;
+do $$ begin
+  begin
+    insert into public.profiles (id, email, name, sid) values (auth.uid(), 'u902@t', '冒用', 'b000000003');
+    raise exception '❌ 竟然可以用小寫冒用別人的學號';
+  exception when unique_violation then raise notice '✅ 學號不分大小寫不能重複';
+  end;
+end $$;
+do $$ declare x text; begin
+  foreach x in array array['B12402000', 'B1240200000', '1124020000', 'BB24020000', 'B12402000A', 'Ｂ124020000'] loop
+    begin
+      insert into public.profiles (id, email, name, sid) values (auth.uid(), 'u902@t', '格式', x);
+      raise exception '❌ 格式不對的學號 % 竟然可以存', x;
+    exception when check_violation then null;
+    end;
+  end loop;
+  raise notice '✅ 學號格式不對（位數、開頭不是英文、全形）都存不進去';
+end $$;
+insert into public.profiles (id, email, name) values (auth.uid(), 'u902@t', '先不填學號');
+update public.profiles set sid = 'B900000902' where id = auth.uid();
+reset role;
+select pg_temp.check((select sid from profiles where email = 'u902@t') = 'B900000902', '學號空白時可以第一次填入');
+select pg_temp.as_user(902); set role authenticated;
+do $$ begin
+  begin
+    update public.profiles set sid = 'B900000999' where id = auth.uid();
+    raise exception '❌ 竟然可以自己改學號';
+  exception when raise_exception then
+    if sqlerrm like '❌%' then raise; end if;
+    raise notice '✅ 學號填過之後自己不能改';
+  end;
+end $$;
+update public.profiles set name = '改名可以' where id = auth.uid();
+reset role;
+select pg_temp.check((select name from profiles where email = 'u902@t') = '改名可以', '學號鎖住後姓名等其他資料仍可自己改');
+select pg_temp.as_user(1); set role authenticated;
+update public.profiles set sid = 'B900000999' where email = 'u902@t';
+reset role;
+select pg_temp.check((select sid from profiles where email = 'u902@t') = 'B900000999', '幹部可以改別人的學號');
+select '🎉 功能測試全部通過' as result;

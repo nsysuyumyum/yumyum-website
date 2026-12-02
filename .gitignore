@@ -1,0 +1,4 @@
+# 金鑰和本機設定不要傳上 GitHub（前台用的 anon key 可以公開，service key 絕對不行）
+.env
+.env.*
+*.local

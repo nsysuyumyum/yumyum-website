@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club</title>
+<meta name="description" content="中山大學甜點研究社（NSYSU Baking Club／YUMYUM）官方網站。每週甜點社課、社展活動、社課食譜與入社申請。">
+<link rel="canonical" href="https://b124020042.github.io/yumyum-website/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="中山大學 甜點研究社 YUMYUM">
+<meta property="og:title" content="中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club">
+<meta property="og:description" content="中山大學甜點研究社（NSYSU Baking Club／YUMYUM）官方網站。每週甜點社課、社展活動、社課食譜與入社申請。">
+<meta property="og:url" content="https://b124020042.github.io/yumyum-website/">
+<meta property="og:locale" content="zh_TW">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "中山大學 甜點研究社", "alternateName": ["YUMYUM", "NSYSU Baking Club", "中山甜點社"], "url": "https://b124020042.github.io/yumyum-website/", "sameAs": ["https://www.instagram.com/nsysu_yumyum/"], "parentOrganization": {"@type": "CollegeOrUniversity", "name": "國立中山大學"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="home">
+<div id="site-header"></div>
+<main>
+
+<section class="hero container">
+  <div class="slide s-cream hero-card">
+    <div>
+      <span class="slide-tag">YUMYUM</span>
+      <h2>中山大學<br>甜點研究社</h2>
+      <a href="login.html" class="btn" id="hero-login">用 Google 登入 →</a>
+    </div>
+    <div class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title"><span class="en">NEWS</span><span class="zh">最新公告</span></h2>
+      <a class="view-more" href="news.html">VIEW MORE →</a>
+    </div>
+    <ul class="news-list" id="home-news"></ul>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期社課・活動</span></h2>
+      <a class="view-more" href="event.html">VIEW MORE →</a>
+    </div>
+    <div class="event-list" id="home-events"></div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title"><span class="en">GALLERY</span><span class="zh">活動相簿</span></h2>
+      <a class="view-more" href="gallery.html">VIEW MORE →</a>
+    </div>
+    <div class="grid grid-4" id="home-gallery"></div>
+  </div>
+</section>
+
+
+</main>
+<div id="site-footer"></div>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/media.js"></script>
+<script src="js/main.js"></script>
+<script src="js/member.js"></script>
+<script src="js/api.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/grouping.js"></script>
+<script src="js/staff.js"></script>
+<script src="js/membership.js"></script>
+
+<script>document.querySelectorAll('[data-art]').forEach(el=>el.innerHTML=art(el.dataset.art));</script>
+</body>
+</html>

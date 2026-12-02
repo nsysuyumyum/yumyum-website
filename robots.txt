@@ -1,0 +1,6 @@
+# 注意：搜尋引擎只會讀網域根目錄的 robots.txt。
+# 網站放在 github.io/yumyum-website/ 底下時，這個檔案不會生效；改用自己的網域後才會生效。
+User-agent: *
+Allow: /
+
+Sitemap: https://b124020042.github.io/yumyum-website/sitemap.xml

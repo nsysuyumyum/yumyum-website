@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>社課分組工具｜中山大學 甜點研究社 YUMYUM</title>
+<meta name="description" content="中山大學甜點研究社 YUMYUM 官方網站：社課資訊、活動報名、甜點作品與食譜。">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://b124020042.github.io/yumyum-website/grouping.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="中山大學 甜點研究社 YUMYUM">
+<meta property="og:title" content="社課分組工具｜中山大學 甜點研究社 YUMYUM">
+<meta property="og:description" content="中山大學甜點研究社 YUMYUM 官方網站：社課資訊、活動報名、甜點作品與食譜。">
+<meta property="og:url" content="https://b124020042.github.io/yumyum-website/grouping.html">
+<meta property="og:locale" content="zh_TW">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="grouping">
+<div id="site-header"></div>
+<main>
+<section class="page-hero container">
+  <h1 class="en">GROUPING</h1>
+  <p class="zh">社課分組工具（幹部用）</p>
+  <p class="breadcrumb"><a href="index.html">HOME</a> ／ GROUPING</p>
+</section>
+<section class="container" style="max-width:900px">
+  <div class="form-card" style="max-width:none">
+    <div class="form-row">
+      <label for="g-input">報名名單</label>
+      <textarea id="g-input" rows="9" placeholder="場次	學號	姓名	想同組的人"></textarea>
+      <span class="form-hint">直接從 Excel 或 Google 試算表複製貼上，欄位依序是：場次、學號、姓名、想同組的人（填姓名或學號，多人用頓號隔開）。第一列是標題的話會自動略過。</span>
+    </div>
+    <div class="form-row two">
+      <div><label for="g-size">每組人數上限</label><input id="g-size" type="number" min="2" max="20" value="4"></div>
+      <div style="align-self:end;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="g-run" type="button">產生分組 →</button>
+        <button class="btn outline" id="g-sample" type="button">填入範例</button>
+      </div>
+    </div>
+  </div>
+  <div id="g-output" style="margin-top:30px"></div>
+</section>
+</main>
+<div id="site-footer"></div>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/media.js"></script>
+<script src="js/main.js"></script>
+<script src="js/member.js"></script>
+<script src="js/api.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/grouping.js"></script>
+<script src="js/staff.js"></script>
+<script src="js/membership.js"></script>
+
+<script>document.querySelectorAll('[data-art]').forEach(el=>el.innerHTML=art(el.dataset.art));</script>
+</body>
+</html>

@@ -1,0 +1,733 @@
+-- =========================================================
+-- YUMYUM 甜點研究社：Supabase 資料庫結構
+-- 在 Supabase 後台 SQL Editor 整份貼上執行即可。
+--
+-- 搶名額的核心原則：
+--   1. 名額只在資料庫判斷：register_session() 先鎖住場次，再數人數、寫入，同一瞬間只有一個人能操作同一場次
+--   2. 唯一限制：同一個人同一堂課只能有一筆有效報名；同一個請求編號只會寫入一次（防連點、斷線重送）
+--   3. 開放時間用伺服器時間 now() 判斷，依身分組順序：學期社員 → 單堂社員 → 非社員（幹部不報名）
+--   4. RLS：一般使用者不能直接寫報名資料，只能透過函式
+--   5. 沒有報名截止時間，額滿為止；保留名額 24 小時內沒完成自動取消（cancel_reason = expired），需要重新報名
+--
+-- 報名分兩步：
+--   ① register_session()：只選場次 → 立刻保留名額（status = held）
+--   ② complete_registration()：
+--        免費（學期社員社課）：填共同參與人送出 → confirmed（報名成功，寄確認信）
+--        付費（單堂社員、非社員、收費活動）：看繳費資訊、匯款後填共同參與人＋末五碼送出 → reviewing（待對帳）
+--        → 幹部對帳後改成 confirmed（報名成功，寄確認信）
+-- =========================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------- 會員資料（對應 Supabase Auth 的使用者） ----------
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users (id) on delete cascade,
+  email       text,
+  name        text,
+  sid         text unique,                 -- 學號
+  dept        text,                        -- 系級
+  role        text not null default 'general' check (role in ('staff', 'member', 'single', 'general')),
+  staff_title text,
+  fee_paid    boolean not null default false,  -- 學期社費已對帳
+  fee_status  text not null default 'unpaid' check (fee_status in ('unpaid', 'reviewing', 'paid')),
+  fee_last5   text,                            -- 學期社費匯款末五碼
+  last5       text,
+  created_at  timestamptz not null default now()
+);
+
+-- ---------- 社課與活動 ----------
+create table if not exists public.classes (
+  id           text primary key,
+  type         text not null default 'class' check (type in ('class', 'event')),
+  title        text not null,
+  description  text,
+  signup       boolean not null default true,     -- 活動是否需要報名（社課一律要）
+  members_only boolean not null default false,    -- 社員限定（不開放非社員）
+  mode         text not null default 'first' check (mode in ('first', 'lottery')),  -- 先搶先贏／登記後抽籤
+  member_open  timestamptz,
+  single_open  timestamptz,
+  public_open  timestamptz,
+  fee          int not null default 0,            -- 非社員
+  member_pays  boolean not null default false,    -- 學期社員也收同樣費用（預設免費）
+  media        jsonb not null default '[]',
+  art          text, tone text,
+  created_at   timestamptz not null default now()
+);
+
+create table if not exists public.sessions (
+  id        text primary key,
+  class_id  text not null references public.classes (id) on delete cascade,
+  date      date not null,
+  time      text,
+  place     text,
+  capacity  int not null default 24 check (capacity >= 0)
+);
+create index if not exists sessions_class_idx on public.sessions (class_id);
+
+-- ---------- 報名 ----------
+create table if not exists public.registrations (
+  id          uuid primary key default gen_random_uuid(),
+  class_id    text not null references public.classes (id) on delete cascade,
+  session_id  text not null references public.sessions (id) on delete cascade,
+  user_id     uuid references public.profiles (id) on delete set null,  -- 內定人選可以沒有帳號
+  name        text, sid text, dept text, email text,
+  kind        text not null check (kind in ('member', 'single', 'guest', 'reserved')),  -- 幹部不報名、不佔名額
+  friends     text,
+  last5       text,
+  status      text not null check (status in ('held', 'reviewing', 'confirmed', 'cancelled')),
+  fee         int not null default 0,             -- 報名時應繳金額
+  paid_at     timestamptz,                        -- 送出匯款資料的時間
+  grp         text,                               -- 組別
+  cancel_reason text,                             -- expired：保留名額超過 24 小時自動取消
+  request_id  uuid unique,                        -- 防重送
+  created_at  timestamptz not null default now()
+);
+-- 沒有報名截止（額滿為止）；保留名額 24 小時內沒完成自動取消
+alter table public.classes drop column if exists pay_deadline;
+-- 費用只有一個 fee（單堂社員、非社員同價）；學期社員看 member_pays
+alter table public.classes drop column if exists single_fee;
+alter table public.classes drop column if exists member_fee;
+alter table public.classes add column if not exists member_pays boolean not null default false;
+alter table public.registrations add column if not exists cancel_reason text;
+-- 使用者自己填的匯款時間（台灣時間，到分鐘）；paid_at 是按送出的時間
+alter table public.registrations add column if not exists transfer_at timestamp;
+alter table public.profiles add column if not exists fee_transfer_at timestamp;   -- 學期社費的匯款時間
+-- 學號格式：1 個大寫英文字母＋9 位數字（例：B124020000）；寫入前會先轉大寫、去空白，所以大小寫不同也算同一個學號（sid 本身是 unique）
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'profiles_sid_format') then
+    alter table public.profiles add constraint profiles_sid_format check (sid is null or sid ~ '^[A-Z][0-9]{9}$');
+  end if;
+end $$;
+create index if not exists reg_session_active_idx on public.registrations (session_id) where status <> 'cancelled';
+-- 同一個人同一堂課只能有一筆有效報名
+create unique index if not exists reg_one_per_user on public.registrations (class_id, user_id)
+  where status <> 'cancelled' and user_id is not null;
+
+-- ---------- 候補（額滿後排隊，由幹部手動遞補） ----------
+create table if not exists public.waitlist (
+  id          uuid primary key default gen_random_uuid(),
+  class_id    text not null references public.classes (id) on delete cascade,
+  session_id  text not null references public.sessions (id) on delete cascade,
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  friends     text, last5 text,
+  status      text not null default 'waiting' check (status in ('waiting', 'promoted', 'left')),
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists waitlist_one on public.waitlist (class_id, user_id) where status = 'waiting';
+
+-- ---------- 抽籤登記 ----------
+create table if not exists public.lottery_entries (
+  id          uuid primary key default gen_random_uuid(),
+  class_id    text not null references public.classes (id) on delete cascade,
+  session_id  text not null references public.sessions (id) on delete cascade,
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  friends     text, last5 text,
+  result      text not null default 'pending' check (result in ('pending', 'won', 'lost')),
+  request_id  uuid unique,
+  created_at  timestamptz not null default now(),
+  unique (class_id, user_id)
+);
+
+-- ---------- 學期社員申請 ----------
+-- 一學期一輪：open_at 開放 → close_at 截止 → 幹部匯入結果 → 公布（published）
+-- 申請期間（open_at 之後、公布之前）幹部以外的人一律視為「非社員」，公布後才換成新身分組
+create table if not exists public.application_rounds (
+  id           uuid primary key default gen_random_uuid(),
+  semester     text not null,
+  open_at      timestamptz not null,
+  close_at     timestamptz not null,
+  publish_at   timestamptz,                 -- 預計公布時間（顯示用）
+  published    boolean not null default false,
+  published_at timestamptz,
+  semester_fee int not null default 0,
+  intro        text,
+  questions    jsonb not null default '[]', -- 幹部自訂的問題
+  next_open    text,                        -- 非申請期間顯示的「下次開放時間」說明
+  created_at   timestamptz not null default now()
+);
+alter table public.application_rounds add column if not exists fee_due date;                                -- 社費繳費期限
+alter table public.application_rounds add column if not exists finalized boolean not null default false;     -- 最終名單已定案
+alter table public.application_rounds add column if not exists finalized_at timestamptz;
+create table if not exists public.applications (
+  id uuid primary key default gen_random_uuid(),
+  round_id uuid references public.application_rounds (id) on delete cascade,
+  user_id uuid references public.profiles (id) on delete set null,
+  name text, sid text, dept text, email text, phone text,
+  answers jsonb not null default '{}',
+  result text check (result in ('member', 'single', 'none')),   -- 公布後才寫入
+  created_at timestamptz not null default now(),
+  unique (round_id, user_id)
+);
+-- 幹部匯入的結果（公布前只有幹部看得到）
+create table if not exists public.application_decisions (
+  round_id uuid references public.application_rounds (id) on delete cascade,
+  sid      text not null,
+  decision text not null check (decision in ('member', 'single')),
+  primary key (round_id, sid)
+);
+alter table public.application_decisions add column if not exists demoted boolean not null default false;   -- 逾期未繳，幹部手動移到候補
+
+create table if not exists public.news    (id text primary key default gen_random_uuid()::text, date date, type text, title text, body text, media jsonb default '[]', created_at timestamptz default now());
+create table if not exists public.blog    (id text primary key default gen_random_uuid()::text, date date, author text, title text, body text, media jsonb default '[]', art text, tone text, created_at timestamptz default now());
+create table if not exists public.recipes (id text primary key default gen_random_uuid()::text, title text, media jsonb default '[]', art text, tone text, created_at timestamptz default now());  -- 食譜只有名稱和 PDF（media）
+create table if not exists public.albums  (id text primary key default gen_random_uuid()::text, title text, date date, photos jsonb default '[]', art text, tone text, link text, created_at timestamptz default now());  -- 相簿：名稱、日期、雲端資料夾連結＋照片
+alter table public.albums add column if not exists link text;
+create table if not exists public.settings (key text primary key, value jsonb not null);
+
+-- =========================================================
+-- 共用函式
+-- =========================================================
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select role from public.profiles where id = auth.uid()
+$$;
+
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role = 'staff' from public.profiles where id = auth.uid()), false)
+$$;
+
+-- 實際生效的身分組：申請開放到最終名單定案之前，幹部以外一律是非社員
+create or replace function public.effective_role(p public.profiles) returns text
+language sql stable security definer set search_path = public as $$
+  select case when p.role <> 'staff' and exists (
+      select 1 from public.application_rounds r where r.open_at <= now() and not r.finalized)
+    then 'general' else p.role end
+$$;
+
+create or replace function public.tier_rank(p_role text) returns int
+language sql immutable as $$
+  select case p_role when 'staff' then 0 when 'member' then 1 when 'single' then 2 when 'general' then 3 else 99 end
+$$;
+
+-- 某身分組的開放時間（沒填就沿用前一級）；幹部不報名，沒有開放時間
+create or replace function public.open_at(c public.classes, p_role text) returns timestamptz
+language sql immutable as $$
+  select case p_role
+    when 'member'  then c.member_open
+    when 'single'  then coalesce(c.single_open, c.member_open)
+    when 'general' then coalesce(c.public_open, c.single_open, c.member_open)
+  end
+$$;
+
+create or replace function public.fee_for(c public.classes, p_role text) returns int
+language sql immutable as $$
+  select case p_role
+    when 'single'  then c.fee
+    when 'general' then c.fee
+    when 'member'  then case when c.member_pays then c.fee else 0 end
+    else 0 end
+$$;
+
+-- 伺服器時間（前端倒數用）
+create or replace function public.server_now() returns timestamptz
+language sql stable as $$ select now() $$;
+
+-- 保留名額的期限：送出後 24 小時內要完成（付費的匯款並送出末五碼），超過自動取消、需要重新報名
+create or replace function public.hold_window() returns interval language sql immutable as $$ select interval '24 hours' $$;
+create or replace function public.today_tw() returns date language sql stable as $$ select (now() at time zone 'Asia/Taipei')::date $$;
+-- 還佔著名額的報名（已取消、或保留超過 24 小時的不算）
+create or replace function public.reg_live(r public.registrations) returns boolean language sql stable as $$
+  select r.status <> 'cancelled' and not (r.status = 'held' and r.created_at <= now() - public.hold_window())
+$$;
+-- 把逾期的保留名額改成已取消（報名、遞補、抽籤前都會先做；幹部看名單前也可以呼叫）
+create or replace function public.expire_holds(p_class text default null) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.registrations set status = 'cancelled', cancel_reason = 'expired'
+   where status = 'held' and created_at <= now() - public.hold_window() and (p_class is null or class_id = p_class);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- 檢查能不能報名（不寫入）；回傳 null 表示可以，否則回傳原因
+create or replace function public.check_eligible(c public.classes, p public.profiles) returns jsonb
+language plpgsql stable as $$
+declare t timestamptz;
+begin
+  if p.role = 'staff' then return jsonb_build_object('ok', false, 'code', 'staff_no_signup'); end if;  -- 幹部不報名、不佔名額
+  if p.sid is null or p.sid = '' then return jsonb_build_object('ok', false, 'code', 'profile_incomplete'); end if;
+  if c.type = 'event' and not c.signup then return jsonb_build_object('ok', false, 'code', 'no_signup'); end if;
+  if c.members_only and p.role = 'general' then return jsonb_build_object('ok', false, 'code', 'members_only'); end if;
+  t := public.open_at(c, p.role);
+  if t is null or now() < t then return jsonb_build_object('ok', false, 'code', 'not_open', 'open_at', t); end if;
+  return null;
+end $$;
+
+-- =========================================================
+-- 報名（先搶先贏）：整個網站最重要的函式
+-- =========================================================
+create or replace function public.register_session(p_session text, p_request uuid default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  p public.profiles;
+  s public.sessions;
+  c public.classes;
+  err jsonb;
+  cnt int;
+  fee int;
+  guaranteed boolean;
+  r public.registrations;
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
+
+  -- 同一個請求重送：直接回傳上次的結果
+  if p_request is not null then
+    select * into r from public.registrations where request_id = p_request;
+    if found then return jsonb_build_object('ok', true, 'code', 'duplicate_request', 'status', r.status, 'id', r.id); end if;
+  end if;
+
+  select * into p from public.profiles where id = uid;
+  if not found then return jsonb_build_object('ok', false, 'code', 'profile_incomplete'); end if;
+  p.role := public.effective_role(p);
+
+  -- 快速檢查（不上鎖）：已經額滿的就直接回覆，不用排隊等鎖，搶名額尖峰時大幅減少等待
+  select * into s from public.sessions where id = p_session;
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  if not (p.role = 'member' and (select type from public.classes where id = s.class_id) = 'class')
+     and (select count(*) from public.registrations x where x.session_id = s.id and public.reg_live(x)) >= s.capacity then
+    return jsonb_build_object('ok', false, 'code', 'full');
+  end if;
+
+  -- 鎖住這個場次：同一時間只有一個人能幫這個場次「數人數＋寫入」（真正的判斷在這裡）
+  select * into s from public.sessions where id = p_session for update;
+  select * into c from public.classes where id = s.class_id;
+
+  err := public.check_eligible(c, p);
+  if err is not null then return err; end if;
+  if s.date < public.today_tw() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
+  if c.mode = 'lottery' then return jsonb_build_object('ok', false, 'code', 'use_lottery'); end if;
+  perform public.expire_holds(c.id);   -- 先取消這堂課逾期的保留名額（釋出名額，也讓本人能重新報名）
+
+  if exists (select 1 from public.registrations where class_id = c.id and user_id = uid and status <> 'cancelled') then
+    return jsonb_build_object('ok', false, 'code', 'already_registered');
+  end if;
+
+  select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
+  guaranteed := p.role = 'member' and c.type = 'class';   -- 學期社員社課保證名額
+  if not guaranteed and cnt >= s.capacity then
+    return jsonb_build_object('ok', false, 'code', 'full', 'others', (
+      select coalesce(jsonb_agg(jsonb_build_object('session_id', x.id, 'left', x.capacity - (
+        select count(*) from public.registrations y where y.session_id = x.id and y.status <> 'cancelled'))), '[]')
+      from public.sessions x where x.class_id = c.id and x.id <> s.id));
+  end if;
+
+  fee := public.fee_for(c, p.role);
+  begin
+    insert into public.registrations (class_id, session_id, user_id, name, sid, dept, email, kind, status, fee, request_id)
+    values (c.id, s.id, uid, p.name, p.sid, p.dept, p.email,
+            case when p.role = 'general' then 'guest' else p.role end, 'held', fee, p_request)
+    returning * into r;
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'code', 'already_registered');
+  end;
+  -- 已經取得名額的人就不用再候補
+  update public.waitlist set status = 'left' where class_id = c.id and user_id = uid and status = 'waiting';
+
+  return jsonb_build_object('ok', true, 'code', 'registered', 'status', r.status, 'fee', fee, 'id', r.id,
+                            'left', s.capacity - cnt - 1);
+end $$;
+
+-- 第二步：完成報名（只能完成自己的、還在保留中的報名）
+-- 匯款時間：'YYYY-MM-DD HH:MM'（24 小時制、台灣時間），必填、不能是未來
+create or replace function public.parse_transfer_at(p text) returns timestamp
+language plpgsql stable as $$
+declare t timestamp;
+begin
+  if coalesce(p, '') !~ '^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d$' then return null; end if;
+  begin t := p::timestamp; exception when others then return null; end;
+  if t > (now() at time zone 'Asia/Taipei') + interval '5 minutes' then return null; end if;
+  return t;
+end $$;
+
+drop function if exists public.complete_registration(uuid, text, text);
+create or replace function public.complete_registration(p_reg uuid, p_friends text default '', p_last5 text default '', p_transfer_at text default '')
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r public.registrations; c public.classes; t timestamp;
+begin
+  if auth.uid() is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
+  select * into r from public.registrations where id = p_reg and user_id = auth.uid() for update;
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  if r.status = 'cancelled' then
+    return jsonb_build_object('ok', false, 'code', case when r.cancel_reason = 'expired' then 'expired' else 'cancelled' end);
+  end if;
+  if r.status <> 'held' then return jsonb_build_object('ok', true, 'code', 'already_done', 'status', r.status); end if;
+  if r.created_at <= now() - public.hold_window() then   -- 超過 24 小時：取消，需要重新報名
+    update public.registrations set status = 'cancelled', cancel_reason = 'expired' where id = r.id;
+    return jsonb_build_object('ok', false, 'code', 'expired');
+  end if;
+  select * into c from public.classes where id = r.class_id;
+  if r.fee > 0 then
+    if coalesce(p_last5, '') !~ '^[0-9]{5}$' then return jsonb_build_object('ok', false, 'code', 'last5_required'); end if;
+    t := public.parse_transfer_at(p_transfer_at);
+    if t is null then return jsonb_build_object('ok', false, 'code', 'transfer_at_required'); end if;
+    update public.registrations set friends = left(coalesce(p_friends, ''), 200), last5 = p_last5, transfer_at = t, status = 'reviewing', paid_at = now()
+      where id = r.id returning * into r;
+  else
+    update public.registrations set friends = left(coalesce(p_friends, ''), 200), status = 'confirmed' where id = r.id returning * into r;
+  end if;
+  return jsonb_build_object('ok', true, 'code', 'completed', 'status', r.status);
+end $$;
+
+-- 剩餘名額（所有人都可以查，前端每 15～30 秒查一次）
+create or replace function public.seat_counts(p_class text)
+returns table (session_id text, capacity int, taken int)
+language sql stable security definer set search_path = public as $$
+  select s.id, s.capacity,
+         (select count(*)::int from public.registrations r where r.session_id = s.id and public.reg_live(r))
+  from public.sessions s where s.class_id = p_class order by s.date, s.id
+$$;
+
+-- =========================================================
+-- 候補
+-- =========================================================
+create or replace function public.join_waitlist(p_session text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); p public.profiles; s public.sessions; c public.classes; err jsonb; pos int;
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
+  select * into p from public.profiles where id = uid;
+  p.role := public.effective_role(p);
+  select * into s from public.sessions where id = p_session;
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  select * into c from public.classes where id = s.class_id;
+  err := public.check_eligible(c, p);
+  if err is not null then return err; end if;
+  if exists (select 1 from public.registrations r where r.class_id = c.id and r.user_id = uid and public.reg_live(r)) then
+    return jsonb_build_object('ok', false, 'code', 'already_registered');
+  end if;
+  begin
+    insert into public.waitlist (class_id, session_id, user_id) values (c.id, s.id, uid);
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'code', 'already_waiting');
+  end;
+  select count(*) into pos from public.waitlist where session_id = s.id and status = 'waiting';
+  return jsonb_build_object('ok', true, 'code', 'waiting', 'position', pos);
+end $$;
+
+-- 幹部：遞補下一位（依身分順序，再依排隊先後）
+create or replace function public.staff_promote_waitlist(p_session text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s public.sessions; c public.classes; w public.waitlist; p public.profiles; cnt int; fee int;
+begin
+  if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
+  select * into s from public.sessions where id = p_session for update;
+  select * into c from public.classes where id = s.class_id;
+  perform public.expire_holds(c.id);
+  select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
+  if cnt >= s.capacity then return jsonb_build_object('ok', false, 'code', 'full'); end if;
+  select w2.* into w from public.waitlist w2 join public.profiles p2 on p2.id = w2.user_id
+    where w2.session_id = s.id and w2.status = 'waiting'
+    order by public.tier_rank(p2.role), w2.created_at limit 1 for update of w2;
+  if not found then return jsonb_build_object('ok', false, 'code', 'empty'); end if;
+  select * into p from public.profiles where id = w.user_id;
+  p.role := public.effective_role(p);
+  fee := public.fee_for(c, p.role);
+  insert into public.registrations (class_id, session_id, user_id, name, sid, dept, email, kind, status, fee)
+  values (c.id, s.id, p.id, p.name, p.sid, p.dept, p.email, case when p.role = 'general' then 'guest' else p.role end, 'held', fee);
+  update public.waitlist set status = 'promoted' where id = w.id;
+  return jsonb_build_object('ok', true, 'code', 'promoted', 'name', p.name);
+end $$;
+
+-- =========================================================
+-- 抽籤模式：開放期間登記，截止後幹部按「執行抽籤」
+-- =========================================================
+create or replace function public.lottery_enter(p_session text, p_request uuid default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); p public.profiles; s public.sessions; c public.classes; err jsonb;
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
+  select * into p from public.profiles where id = uid;
+  p.role := public.effective_role(p);
+  select * into s from public.sessions where id = p_session;
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  select * into c from public.classes where id = s.class_id;
+  if c.mode <> 'lottery' then return jsonb_build_object('ok', false, 'code', 'not_lottery'); end if;
+  err := public.check_eligible(c, p);
+  if err is not null then return err; end if;
+  begin
+    insert into public.lottery_entries (class_id, session_id, user_id, request_id) values (c.id, s.id, uid, p_request);
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'code', 'already_entered');
+  end;
+  return jsonb_build_object('ok', true, 'code', 'entered');
+end $$;
+
+-- 幹部：執行抽籤。每個場次依身分順序（學期社員 → 單堂社員 → 非社員），同一級隨機，抽到名額滿為止
+create or replace function public.staff_run_lottery(p_class text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c public.classes; s public.sessions; e record; cnt int; fee int; won int := 0; lost int := 0;
+begin
+  if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
+  select * into c from public.classes where id = p_class;
+  perform public.expire_holds(p_class);
+  for s in select * from public.sessions where class_id = p_class for update loop
+    select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
+    for e in select le.*, p.role, p.name, p.sid, p.dept, p.email from public.lottery_entries le join public.profiles p on p.id = le.user_id
+             where le.session_id = s.id and le.result = 'pending'
+             order by public.tier_rank(p.role), random() loop
+      if cnt < s.capacity or (e.role = 'member' and c.type = 'class') then
+        fee := public.fee_for(c, e.role);
+        insert into public.registrations (class_id, session_id, user_id, name, sid, dept, email, kind, status, fee)
+        values (c.id, s.id, e.user_id, e.name, e.sid, e.dept, e.email, case when e.role = 'general' then 'guest' else e.role end, 'held', fee)
+        on conflict do nothing;
+        update public.lottery_entries set result = 'won' where id = e.id;
+        cnt := cnt + 1; won := won + 1;
+      else
+        update public.lottery_entries set result = 'lost' where id = e.id;
+        lost := lost + 1;
+      end if;
+    end loop;
+  end loop;
+  return jsonb_build_object('ok', true, 'won', won, 'lost', lost);
+end $$;
+
+-- =========================================================
+-- 學期社員申請、公布結果、學期社費
+-- =========================================================
+create or replace function public.submit_application(p_round uuid, p_phone text default '', p_answers jsonb default '{}')
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); p public.profiles; r public.application_rounds;
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
+  select * into p from public.profiles where id = uid;
+  if p.sid is null then return jsonb_build_object('ok', false, 'code', 'profile_incomplete'); end if;
+  select * into r from public.application_rounds where id = p_round;
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  if now() < r.open_at then return jsonb_build_object('ok', false, 'code', 'not_open'); end if;
+  if now() > r.close_at or r.published then return jsonb_build_object('ok', false, 'code', 'closed'); end if;
+  begin
+    insert into public.applications (round_id, user_id, name, sid, dept, email, phone, answers)
+    values (r.id, uid, p.name, p.sid, p.dept, p.email, left(coalesce(p_phone, ''), 30), coalesce(p_answers, '{}'));
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'code', 'already_applied');
+  end;
+  return jsonb_build_object('ok', true, 'code', 'applied');
+end $$;
+
+-- 自己的申請與結果（公布前看不到結果）
+create or replace function public.my_application(p_round uuid)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when a.id is null then null else jsonb_build_object('id', a.id, 'created_at', a.created_at,
+    'result', case when r.finalized then coalesce(a.result, 'none') when r.published then coalesce(d.decision, 'none') end,
+    'demoted', coalesce(d.demoted, false)) end
+  from public.application_rounds r
+  left join public.applications a on a.round_id = r.id and a.user_id = auth.uid()
+  left join public.application_decisions d on d.round_id = r.id and upper(d.sid) = upper(a.sid)
+  where r.id = p_round
+$$;
+
+-- 幹部：公布結果 → 進入社費對帳（身分組先不動）
+create or replace function public.staff_publish_results(p_round uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare m int; sg int;
+begin
+  if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
+  perform 1 from public.application_rounds where id = p_round and not published for update;
+  if not found then return jsonb_build_object('ok', false, 'code', 'already_published'); end if;
+  select count(*) filter (where decision = 'member'), count(*) filter (where decision = 'single') into m, sg
+    from public.application_decisions where round_id = p_round;
+  if m = 0 then return jsonb_build_object('ok', false, 'code', 'empty'); end if;
+  if exists (select 1 from public.application_decisions d where d.round_id = p_round
+      and not exists (select 1 from public.profiles p where upper(p.sid) = upper(d.sid) and p.role <> 'staff')) then
+    return jsonb_build_object('ok', false, 'code', 'unknown_sid');
+  end if;
+  update public.profiles p set fee_paid = false, fee_status = 'unpaid', fee_last5 = null, fee_transfer_at = null
+    where p.role <> 'staff' and exists (select 1 from public.application_decisions d where d.round_id = p_round and upper(d.sid) = upper(p.sid));
+  update public.application_rounds set published = true, published_at = now() where id = p_round;
+  return jsonb_build_object('ok', true, 'member', m, 'single', sg);
+end $$;
+
+-- 幹部：對帳期間手動移出中選名單（single）或從候補遞補（member）
+create or replace function public.staff_set_decision(p_round uuid, p_sid text, p_decision text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
+  if p_decision not in ('member', 'single') then return jsonb_build_object('ok', false, 'code', 'bad_request'); end if;
+  perform 1 from public.application_rounds where id = p_round and published and not finalized for update;
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_reconciling'); end if;
+  if p_decision = 'single' and exists (select 1 from public.profiles where upper(sid) = upper(p_sid) and fee_status = 'paid') then
+    return jsonb_build_object('ok', false, 'code', 'already_paid');
+  end if;
+  update public.application_decisions set decision = p_decision, demoted = (p_decision = 'single')
+    where round_id = p_round and upper(sid) = upper(p_sid);
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  if p_decision = 'member' then
+    update public.profiles set fee_paid = false, fee_status = 'unpaid', fee_last5 = null, fee_transfer_at = null where upper(sid) = upper(p_sid);
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 幹部：結束對帳 → 中選者全部繳清才能定案，這時才更新身分組（候補變單堂社員，其他非幹部變非社員）
+-- 最終學期社員名單 = 定案輪次中 decision = 'member' 的人
+create or replace function public.staff_finalize_round(p_round uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare m int; unpaid int;
+begin
+  if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
+  perform 1 from public.application_rounds where id = p_round and published and not finalized for update;
+  if not found then return jsonb_build_object('ok', false, 'code', 'not_reconciling'); end if;
+  select count(*), count(*) filter (where p.fee_status <> 'paid') into m, unpaid
+    from public.profiles p join public.application_decisions d on upper(d.sid) = upper(p.sid)
+    where d.round_id = p_round and d.decision = 'member' and p.role <> 'staff';
+  if m = 0 then return jsonb_build_object('ok', false, 'code', 'empty'); end if;
+  if unpaid > 0 then return jsonb_build_object('ok', false, 'code', 'unpaid', 'count', unpaid); end if;
+  update public.applications a set result = coalesce((select d.decision from public.application_decisions d where d.round_id = p_round and upper(d.sid) = upper(a.sid)), 'none')
+    where a.round_id = p_round;
+  update public.profiles p set
+    role = coalesce((select d.decision from public.application_decisions d where d.round_id = p_round and upper(d.sid) = upper(p.sid)), 'general')
+    where p.role <> 'staff';
+  update public.profiles set fee_paid = false, fee_status = 'unpaid', fee_last5 = null, fee_transfer_at = null where role not in ('staff', 'member');
+  update public.application_rounds set finalized = true, finalized_at = now() where id = p_round;
+  return jsonb_build_object('ok', true, 'member', m);
+end $$;
+
+-- 學期社員：匯款後送出末五碼 → 待對帳；幹部對帳後把 fee_paid 設為 true、fee_status 設為 paid
+drop function if exists public.submit_semester_fee(text);
+create or replace function public.submit_semester_fee(p_last5 text, p_transfer_at text default '')
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; t timestamp;
+begin
+  select * into p from public.profiles where id = auth.uid() for update;
+  if not found then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
+  -- 對帳期間中選者可以繳費（這時生效身分還是非社員）
+  if public.effective_role(p) <> 'member' and not exists (
+      select 1 from public.application_decisions d join public.application_rounds r on r.id = d.round_id
+      where r.published and not r.finalized and d.decision = 'member' and upper(d.sid) = upper(p.sid)) then
+    return jsonb_build_object('ok', false, 'code', 'not_member');
+  end if;
+  if coalesce(p_last5, '') !~ '^[0-9]{5}$' then return jsonb_build_object('ok', false, 'code', 'last5_required'); end if;
+  t := public.parse_transfer_at(p_transfer_at);
+  if t is null then return jsonb_build_object('ok', false, 'code', 'transfer_at_required'); end if;
+  if p.fee_status = 'paid' then return jsonb_build_object('ok', true, 'code', 'already_paid'); end if;
+  perform set_config('app.fee_submit', 'on', true);
+  update public.profiles set fee_last5 = p_last5, fee_transfer_at = t, fee_status = 'reviewing' where id = p.id;
+  perform set_config('app.fee_submit', 'off', true);
+  return jsonb_build_object('ok', true, 'code', 'submitted');
+end $$;
+
+-- =========================================================
+-- 權限（RLS）
+-- =========================================================
+alter table public.profiles        enable row level security;
+alter table public.classes         enable row level security;
+alter table public.sessions        enable row level security;
+alter table public.registrations   enable row level security;
+alter table public.waitlist        enable row level security;
+alter table public.lottery_entries enable row level security;
+alter table public.applications    enable row level security;
+alter table public.application_rounds enable row level security;
+alter table public.application_decisions enable row level security;
+alter table public.news            enable row level security;
+alter table public.blog            enable row level security;
+alter table public.recipes         enable row level security;
+alter table public.albums          enable row level security;
+alter table public.settings        enable row level security;
+
+-- 會員資料：自己看／改自己的；幹部全部
+drop policy if exists profiles_self on public.profiles;
+create policy profiles_self on public.profiles for select using (id = auth.uid() or public.is_staff());
+drop policy if exists profiles_insert on public.profiles;
+create policy profiles_insert on public.profiles for insert with check (id = auth.uid() and role = 'general');
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles for update using (id = auth.uid() or public.is_staff());
+-- 刪除帳號：只有幹部能刪，而且只能刪「非社員」（以名單上的身分組為準）；其他身分要先改成非社員
+drop policy if exists profiles_delete on public.profiles;
+create policy profiles_delete on public.profiles for delete using (public.is_staff() and role = 'general');
+
+-- 一般人不能改自己的身分組和社費狀態
+create or replace function public.protect_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- submit_semester_fee() 會暫時開放修改學期社費欄位（只在那個函式裡、只限這次交易）
+  if current_setting('app.fee_submit', true) = 'on' and new.role is not distinct from old.role and new.fee_paid is not distinct from old.fee_paid then
+    return new;
+  end if;
+  if not public.is_staff() and (new.role is distinct from old.role or new.fee_paid is distinct from old.fee_paid or new.staff_title is distinct from old.staff_title
+      or new.fee_status is distinct from old.fee_status or new.fee_last5 is distinct from old.fee_last5
+      or new.fee_transfer_at is distinct from old.fee_transfer_at) then
+    raise exception '只有幹部可以修改身分組與社費';
+  end if;
+  -- 學號填過之後只有幹部能改（第一次從空白填入可以）
+  if not public.is_staff() and old.sid is not null and new.sid is distinct from old.sid then
+    raise exception '學號填過之後只有幹部可以修改，請聯絡幹部';
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_profile on public.profiles;
+create trigger protect_profile before update on public.profiles for each row execute function public.protect_profile();
+
+-- 學號一律轉大寫、去空白（新增和修改都適用），再交給上面的格式檢查
+create or replace function public.normalize_sid() returns trigger
+language plpgsql as $$
+begin
+  if new.sid is not null then new.sid := nullif(upper(btrim(new.sid)), ''); end if;
+  return new;
+end $$;
+drop trigger if exists a_normalize_sid on public.profiles;
+create trigger a_normalize_sid before insert or update of sid on public.profiles for each row execute function public.normalize_sid();
+
+-- 建立會員資料（第一次登入）：一般人只能填姓名、學號、系級、信箱，其他欄位一律強制用預設值（夾帶的值會被蓋掉）
+-- （不用 security definer：要用 current_user 判斷是不是從網站來的一般請求）
+create or replace function public.protect_profile_insert() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user in ('anon', 'authenticated') and not public.is_staff() then
+    new.role := 'general'; new.staff_title := null;
+    new.fee_paid := false; new.fee_status := 'unpaid'; new.fee_last5 := null; new.fee_transfer_at := null; new.last5 := null;
+    new.created_at := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_profile_insert on public.profiles;
+create trigger protect_profile_insert before insert on public.profiles for each row execute function public.protect_profile_insert();
+
+-- 公開內容：大家都能看，幹部可以改
+do $$ declare t text; begin
+  foreach t in array array['classes', 'sessions', 'news', 'blog', 'recipes', 'albums', 'settings', 'application_rounds'] loop
+    execute format('drop policy if exists %1$s_read on public.%1$s', t);
+    execute format('create policy %1$s_read on public.%1$s for select using (true)', t);
+    execute format('drop policy if exists %1$s_staff on public.%1$s', t);
+    execute format('create policy %1$s_staff on public.%1$s for all using (public.is_staff()) with check (public.is_staff())', t);
+  end loop;
+end $$;
+
+-- 報名、候補、抽籤：自己看自己的，幹部可以看和改全部；一般人不能直接新增（只能透過函式）
+do $$ declare t text; begin
+  foreach t in array array['registrations', 'waitlist', 'lottery_entries'] loop
+    execute format('drop policy if exists %1$s_read on public.%1$s', t);
+    execute format('create policy %1$s_read on public.%1$s for select using (user_id = auth.uid() or public.is_staff())', t);
+    execute format('drop policy if exists %1$s_staff on public.%1$s', t);
+    execute format('create policy %1$s_staff on public.%1$s for all using (public.is_staff()) with check (public.is_staff())', t);
+  end loop;
+end $$;
+
+-- 學期社員申請：只能透過 submit_application 送出；只有幹部能直接看名單（自己的結果用 my_application 查）
+drop policy if exists applications_read on public.applications;
+create policy applications_read on public.applications for select using (public.is_staff());
+drop policy if exists decisions_staff on public.application_decisions;
+create policy decisions_staff on public.application_decisions for all using (public.is_staff()) with check (public.is_staff());
+drop policy if exists applications_staff on public.applications;
+create policy applications_staff on public.applications for all using (public.is_staff()) with check (public.is_staff());
+
+-- 函式權限
+revoke all on function public.register_session, public.complete_registration, public.join_waitlist, public.lottery_enter, public.staff_promote_waitlist, public.staff_run_lottery from public;
+grant execute on function public.register_session, public.complete_registration, public.join_waitlist, public.lottery_enter, public.staff_promote_waitlist, public.staff_run_lottery to authenticated;
+revoke all on function public.submit_application, public.my_application, public.staff_publish_results, public.staff_set_decision, public.staff_finalize_round, public.submit_semester_fee from public;
+grant execute on function public.submit_application, public.my_application, public.staff_publish_results, public.staff_set_decision, public.staff_finalize_round, public.submit_semester_fee to authenticated;
+grant execute on function public.seat_counts, public.server_now to anon, authenticated;
+grant execute on function public.expire_holds to authenticated;
