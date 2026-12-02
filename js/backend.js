@@ -194,26 +194,35 @@ const Backend = (function () {
     const about = db.settings.about, ajs = about ? JSON.stringify(about) : null;
     if (ajs && ajs !== snap.about) { await q(client.from("settings").upsert({ key: "about", value: about })); snap.about = ajs; }
   }
-  let chain = Promise.resolve(), scheduled = false;
+  // 送回資料庫是非同步的：頁面要重新整理或換頁前，先用 flush() 等送完（不然會被中斷、沒存到）
+  let chain = Promise.resolve(), scheduled = false, pending = 0, lastOk = true;
   function save() {
     if (scheduled) return true;
-    scheduled = true;
+    scheduled = true; pending++;
     queueMicrotask(() => {
       scheduled = false;
       chain = chain.then(async () => {
         try {
           for (const t of ORDER) if (MAP[t]) await pushTable(t);
           await pushSettings();
+          lastOk = true;
         } catch (e) {
+          lastOk = false;
           console.error(e);
           (typeof toast === "function" ? toast : alert)(`儲存失敗：${errorText(e)}`);
           await reload([...ORDER.filter(t => t !== "sessions"), "settings"]).catch(() => {});
           if (typeof PAGES === "object" && PAGES[document.body.dataset.page]) PAGES[document.body.dataset.page]();
-        }
+        } finally { pending--; }
       });
     });
     return true;
   }
+  async function flush() {
+    await new Promise(r => setTimeout(r, 0));   // 讓已排進去的 save 先開始
+    await chain;
+    return lastOk;
+  }
+  window.addEventListener("beforeunload", e => { if (pending > 0) { e.preventDefault(); e.returnValue = ""; } });
   const errorText = e => {
     const m = (e && (e.message || e.details)) || String(e);
     if (/profiles_sid_format/.test(m)) return "學號格式不對（1 個大寫英文字母＋9 位數字）";
@@ -245,7 +254,7 @@ const Backend = (function () {
     if (session && !profileMissing) await Promise.all(["registrations", "waitlist", "lottery", "applications", "decisions"].map(load));
     deriveFinal();
     await loadSeats(db.classes.filter(c => !c.sessions.length || c.sessions.some(s => s.date >= TODAY)).map(c => c.id));
-    Store.attach(db, { save, live: true });
+    Store.attach(db, { save, flush, live: true });
   }
 
   /* ---------- 登入 ---------- */

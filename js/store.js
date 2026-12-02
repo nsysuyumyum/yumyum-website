@@ -100,6 +100,8 @@ const Store = (function () {
     update(t, id, patch) { const r = this.get(t, id); if (r) { Object.assign(r, patch); save(); } return r; },
     remove(t, id) { const d = load(); d[t] = d[t].filter(r => String(r.id) !== String(id)); save(); },
     save,
+    // 等資料送回資料庫（正式版）；預覽版存在瀏覽器、馬上完成。回傳是否成功
+    flush() { return hooks && hooks.flush ? hooks.flush() : Promise.resolve(true); },
     // 預覽切換身分用的預設帳號（會員名單裡不能改身分組、不能刪）
     isDemoUser(u) { const m = /^u-(\w+)$/.exec(String(u && u.id)); return !!(m && typeof DEMO_USERS !== "undefined" && DEMO_USERS[m[1]]); },
     reset() { if (hooks) return location.reload(); try { localStorage.removeItem(KEY); } catch {} db = null; load(); },

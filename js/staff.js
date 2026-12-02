@@ -222,8 +222,9 @@ function staffBar(html, where, position = "beforebegin") {
   if (!target) return;
   target.insertAdjacentHTML(position, `<div class="staff-bar">${html}</div>`);
 }
-const reload = () => location.reload();
-const go = href => { location.href = href; };
+// 正式版要等資料送回資料庫才重新整理／換頁；儲存失敗就留在原頁（錯誤訊息由 Backend 顯示）
+const reload = async () => { if (await Store.flush()) location.reload(); };
+const go = async href => { if (await Store.flush()) location.href = href; };
 
 /* =========================================================
    各頁的編輯功能
