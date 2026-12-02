@@ -736,3 +736,24 @@ revoke all on function public.submit_application, public.my_application, public.
 grant execute on function public.submit_application, public.my_application, public.staff_publish_results, public.staff_set_decision, public.staff_finalize_round, public.submit_semester_fee to authenticated;
 grant execute on function public.seat_counts, public.server_now to anon, authenticated;
 grant execute on function public.expire_holds to authenticated;
+
+-- 相簿張數：列表頁只拿封面時用（網頁用 select=photo_count 讀）
+create or replace function public.photo_count(a public.albums) returns int
+language sql stable as $$ select coalesce(jsonb_array_length(a.photos), 0) $$;
+grant execute on function public.photo_count(public.albums) to anon, authenticated;
+
+-- 照片和 PDF 頁面：存在 Supabase Storage 的 media 空間，資料庫只記網址
+-- 大家都能看（公開網址）；只有幹部能上傳、修改、刪除；只收圖片，一張最多 10 MB
+-- （本機測試用的 PostgreSQL 沒有 Storage，會跳過這段）
+do $$ begin
+  if to_regclass('storage.buckets') is null then return; end if;
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('media', 'media', true, 10485760, array['image/webp', 'image/jpeg', 'image/png', 'image/gif'])
+    on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+  execute 'drop policy if exists media_staff_insert on storage.objects';
+  execute $p$create policy media_staff_insert on storage.objects for insert to authenticated with check (bucket_id = 'media' and public.is_staff())$p$;
+  execute 'drop policy if exists media_staff_update on storage.objects';
+  execute $p$create policy media_staff_update on storage.objects for update to authenticated using (bucket_id = 'media' and public.is_staff()) with check (bucket_id = 'media' and public.is_staff())$p$;
+  execute 'drop policy if exists media_staff_delete on storage.objects';
+  execute $p$create policy media_staff_delete on storage.objects for delete to authenticated using (bucket_id = 'media' and public.is_staff())$p$;
+end $$;

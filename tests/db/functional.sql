@@ -274,4 +274,8 @@ do $$ begin
 end $$;
 reset role;
 select pg_temp.check((select role from profiles where email = 'u902@t') = 'general', '身分組維持非社員');
+-- 39. 相簿張數（列表頁只拿封面時用）
+insert into public.albums (id, title, photos) values ('t-count', '測試相簿', '[{"src": "a"}, {"src": "b"}]');
+select pg_temp.check((select public.photo_count(a) from public.albums a where id = 't-count') = 2, '相簿張數 photo_count');
+delete from public.albums where id = 't-count';
 select '🎉 功能測試全部通過' as result;

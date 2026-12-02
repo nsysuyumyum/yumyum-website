@@ -118,7 +118,7 @@ function newsItem(n) {
 
 function albumCard(a) {
   return `<a class="card" href="gallery-detail.html?id=${esc(a.id)}">
-    <div class="card-cover">${coverHTML(a)}${a.photos && a.photos.length ? `<span class="photo-count">${a.photos.length} 張</span>` : ""}</div>
+    <div class="card-cover">${coverHTML(a)}${(n => n ? `<span class="photo-count">${n} 張</span>` : "")(a.photoCount ?? (a.photos || []).length)}</div>
     <div class="card-body">
       <div class="card-meta"><span>${esc(a.date)}</span></div>
       <h3 class="card-title">${esc(a.title)}</h3>
@@ -323,4 +323,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof renderDemoBar === "function") renderDemoBar();
   const p = PAGES[document.body.dataset.page];
   if (p) p();
+  // 正式版：先顯示的是上次看過的內容，最新資料讀完有變化就重畫
+  if (typeof Backend !== "undefined" && Backend.live && Backend.refreshed) {
+    Backend.refreshed.then(changed => { if (changed) { renderHeader(); if (p) p(); } }).catch(e => console.warn("更新資料失敗", e));
+  }
 });
