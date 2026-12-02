@@ -367,7 +367,16 @@ PAGES.membership = async function () {
   });
 
   const staffBox = $("#membership-staff");
-  if (isStaff() && r) {
+  if (isStaff() && !r) {
+    // 資料庫還沒有任何一輪申請（正式版剛開始時）：只顯示建立第一輪的按鈕
+    const fresh = staffBox.cloneNode(false); staffBox.replaceWith(fresh);
+    fresh.innerHTML = `<div class="staff-panel">
+      <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>學期社員申請</h3></div>
+      <p class="form-hint">還沒有建立任何一輪申請。建立後可以設定開放／截止時間、學期社費、申請表問題，以及非申請期間顯示的「下次申請開放」。</p>
+      <p style="margin-top:12px"><button class="btn-sm dark" data-new-round type="button">＋ 建立第一輪申請</button></p>
+    </div>`;
+    bindMembershipStaff(fresh, null, () => PAGES.membership());
+  } else if (isStaff() && r) {
     const fresh = staffBox.cloneNode(false); staffBox.replaceWith(fresh);   // 重新綁定事件
     const rerender = () => PAGES.membership();
     const opened = [...staffBox.querySelectorAll("details[open]")].map(d => d.dataset.stage);   // 重畫後保持展開
