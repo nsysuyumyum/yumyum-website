@@ -650,9 +650,14 @@ drop policy if exists profiles_delete on public.profiles;
 create policy profiles_delete on public.profiles for delete using (public.is_staff() and role = 'general');
 
 -- 一般人不能改自己的身分組和社費狀態
+-- 只擋從網站來的一般請求（anon／authenticated）；Supabase 後台 SQL Editor 和資料庫函式（security definer）不受限
+-- （不用 security definer：要用 current_user 判斷請求來源）
 create or replace function public.protect_profile() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql set search_path = public as $$
 begin
+  if current_user not in ('anon', 'authenticated') then
+    return new;
+  end if;
   -- submit_semester_fee() 會暫時開放修改學期社費欄位（只在那個函式裡、只限這次交易）
   if current_setting('app.fee_submit', true) = 'on' and new.role is not distinct from old.role and new.fee_paid is not distinct from old.fee_paid then
     return new;

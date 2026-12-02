@@ -257,4 +257,21 @@ select pg_temp.as_user(1); set role authenticated;
 update public.profiles set sid = 'B900000999' where email = 'u902@t';
 reset role;
 select pg_temp.check((select sid from profiles where email = 'u902@t') = 'B900000999', '幹部可以改別人的學號');
+-- 38. 後台（Supabase SQL Editor，沒有登入的使用者）可以直接設定幹部；從網站來的一般人仍然不行
+select set_config('request.jwt.claim.sub', '', false);
+update public.profiles set role = 'staff', staff_title = '社長' where email = 'u902@t';
+select pg_temp.check((select role = 'staff' and staff_title = '社長' from profiles where email = 'u902@t'), '後台 SQL Editor 可以設定第一個幹部');
+update public.profiles set role = 'general', staff_title = null where email = 'u902@t';
+select pg_temp.as_user(902); set role authenticated;
+do $$ begin
+  begin
+    update public.profiles set role = 'staff' where id = auth.uid();
+    raise exception '❌ 一般人竟然可以把自己改成幹部';
+  exception when raise_exception then
+    if sqlerrm like '❌%' then raise; end if;
+    raise notice '✅ 修正後一般人仍不能把自己改成幹部';
+  end;
+end $$;
+reset role;
+select pg_temp.check((select role from profiles where email = 'u902@t') = 'general', '身分組維持非社員');
 select '🎉 功能測試全部通過' as result;
