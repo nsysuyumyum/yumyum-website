@@ -3,4 +3,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://b124020042.github.io/yumyum-website/sitemap.xml
+Sitemap: https://nsysuyumyum.github.io/yumyum-website/sitemap.xml

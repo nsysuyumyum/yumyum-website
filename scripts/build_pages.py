@@ -9,7 +9,7 @@ import sys, pathlib, json
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 
 # 正式網址（之後若換成自己的網域，改這裡）
-BASE_URL = "https://b124020042.github.io/yumyum-website/"
+BASE_URL = "https://nsysuyumyum.github.io/yumyum-website/"
 # Google Search Console 驗證碼：選「HTML 標記」驗證方式，把 content="..." 裡的值貼在這裡
 GOOGLE_VERIFICATION = ""
 

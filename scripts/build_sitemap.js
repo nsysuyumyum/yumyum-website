@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const BASE_URL = "https://b124020042.github.io/yumyum-website/"; // 換網域時改這裡（和 build_pages.py 一致）
+const BASE_URL = "https://nsysuyumyum.github.io/yumyum-website/"; // 換網域時改這裡（和 build_pages.py 一致）
 const root = path.join(__dirname, "..");
 
 // 讀取 data.js 裡的資料
