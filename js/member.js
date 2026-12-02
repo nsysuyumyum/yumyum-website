@@ -185,34 +185,6 @@ function classCard(c) {
 }
 
 /* ---------- 社課詳細頁 ---------- */
-// 只顯示「這個人」的時程：自己的開放時間、費用、截止、上課日
-function myTimeline(c, user) {
-  const classDays = c.sessions.map(s => fmtDate(s.date, false)).join("、") || "未定";
-  if (!user) {
-    return `<div class="my-schedule"><p>登入後會顯示你這個身分的報名時間和費用。</p>
-      <p style="margin-top:10px"><a class="btn" href="login.html">用 Google 登入 →</a></p></div>`;
-  }
-  const role = user.role;
-  if (role === "staff") return `<div class="my-schedule"><p>${STAFF_NO_SIGNUP}</p><p class="form-hint" style="margin-top:6px">上課／活動日：${classDays}</p></div>`;
-  if (c.membersOnly && role === "general") {
-    return `<div class="my-schedule"><p>這是<b>社員限定活動</b>，非社員不開放報名。</p><p class="form-hint" style="margin-top:6px">上課／活動日：${classDays}</p></div>`;
-  }
-  const at = openDate(c, tierIndex(role)), fee = feeFor(c, role);
-  const guaranteed = role === "member" && c.type === "class";
-  const opened = at <= NOW(), done = lastDate(c) < TODAY;
-  const steps = [
-    { title: "開始報名", date: `${fmtDate(at)} 起，額滿為止`, state: opened ? "past" : "now" },
-    { title: fee ? "保留名額後匯款" : "保留名額後完成報名", date: `${HOLD_HOURS} 小時內，逾期自動取消`, state: opened ? "now" : "" },
-    { title: c.type === "class" ? "上課" : "活動", date: classDays, state: done ? "past" : "" },
-  ];
-  const lottery = c.mode === "lottery";
-  return `<div class="my-schedule">
-    <div class="my-schedule-head"><span class="badge role-${ROLE[role].cls}">${ROLE[role].label}</span>
-      <span>${fee ? `NT$${fee}・保留名額後匯款` : guaranteed ? "免費・社課保證名額" : "免費"}${lottery ? "・登記後抽籤" : ""}</span></div>
-    <ol class="timeline">${steps.map(s => `<li class="${s.state}"><strong>${s.title}</strong><span>${s.date}</span></li>`).join("")}</ol>
-  </div>`;
-}
-
 function sessionTable(c, showRemain) {
   return `<div class="session-list">${c.sessions.map(s => `
     <div class="session-row">
@@ -586,7 +558,6 @@ Object.assign(PAGES, {
         <div>${c.desc ? `<p>${esc(c.desc)}</p>` : ""}${c.fee && hasSignup(c) ? `<p class="form-hint" style="margin-top:8px">${feeLine(c)}</p>` : ""}</div>
       </div>
       ${c.media && c.media.length ? `<h3 class="sub-h">海報與附件</h3>${Media.gallery(c.media)}` : ""}
-      ${hasSignup(c) && ph !== "done" ? `<h3 class="sub-h">你的報名時程</h3>${myTimeline(c, user)}` : ""}
       <h3 class="sub-h">場次</h3>${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}
       <h3 class="sub-h">報名</h3><div class="action-box" id="action-box">${actionBox(c, user)}</div>
       <div id="staff-class"></div>`;
