@@ -37,7 +37,7 @@ function updateAccount() {
 
 /* ---------- 共用元件 ---------- */
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const paras = body => (Array.isArray(body) ? body : String(body || "").split(/\n+/)).filter(x => String(x).trim()).map(p => `<p>${esc(p)}</p>`).join("");
+const paras = body => `<p class="long-text">${esc(Array.isArray(body) ? body.join("\n") : body || "")}</p>`;
 const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date));
 const db = t => (typeof Store !== "undefined" ? Store.all(t) : []);
 
@@ -122,7 +122,7 @@ function aboutHTML(text) {
   String(text || "").split("\n").map(l => l.trim()).forEach(l => {
     const item = l.match(/^[-•]\s*(.+)$/);
     if (!!item !== list) { out += item ? "<ul>" : "</ul>"; list = !!item; }
-    if (!l) return;
+    if (!l) { out += "<br>"; return; }
     const h = l.match(/^(##?)\s*(.+)$/);
     out += item ? `<li>${inline(item[1])}</li>` : h ? (h[1] === "#" ? `<h1>${inline(h[2])}</h1>` : `<h3>${inline(h[2])}</h3>`) : `<p>${inline(l)}</p>`;
   });

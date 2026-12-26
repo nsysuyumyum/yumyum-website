@@ -212,7 +212,7 @@ const Backend = (function () {
     if (t === "classes") {
       const [{ rows: cs, mode: m }, ss] = await Promise.all([selectRows("classes", mode), rest("sessions?select=*")]);
       const list = cs.map(MAP.classes.from);
-      ss.map(MAP.sessions.from).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+      ss.map(MAP.sessions.from).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.id.localeCompare(b.id))
         .forEach(s => { const c = list.find(x => x.id === s.classId); if (c) { const { classId, ...rest } = s; c.sessions.push(rest); } });
       return { rows: list, mode: m };
     }

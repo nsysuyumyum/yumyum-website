@@ -218,7 +218,7 @@ function appCols(r, decOf) {
     { key: "createdAt", label: "申請時間", type: "view", text: a => new Date(a.createdAt).toLocaleString("zh-TW", { hour12: false }).slice(0, 16) },
     { key: "name", label: "姓名", type: "view" }, { key: "sid", label: "學號", type: "view" }, { key: "dept", label: "系級", type: "view" },
     { key: "email", label: "Email", type: "view" }, { key: "phone", label: "手機", type: "view" },
-    ...qs.map((q, i) => ({ key: `q${i}`, label: q.length > 8 ? q.slice(0, 8) + "…" : q, type: "view", text: a => (a.answers || {})[`q${i}`] || "" })),
+    ...qs.map((q, i) => ({ key: `q${i}`, label: q.length > 8 ? q.slice(0, 8) + "…" : q, type: "view", multiline: true, text: a => (a.answers || {})[`q${i}`] || "" })),
     { key: "_dec", label: r && r.published ? "結果" : "匯入的結果", type: "view", text: a => r && r.published ? RESULT_LABEL[a.result || "none"] : (RESULT_LABEL[decOf(a.sid)] || "—") },
   ];
 }
@@ -343,7 +343,7 @@ PAGES.membership = async function () {
     const btn = $("#apply-submit");
     btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> 送出中…`;
     const answers = {};
-    (r.questions || []).forEach((q, i) => { answers[`q${i}`] = form[`q${i}`].value.trim(); });
+    (r.questions || []).forEach((q, i) => { answers[`q${i}`] = form[`q${i}`].value; });
     let res;
     try { res = await callWithRetry(() => Api.submitApplication(r.id, form.phone.value.trim(), answers)); }
     catch { btn.disabled = false; btn.textContent = "送出申請 →"; $("#apply-msg").textContent = "網路不穩，沒有送出，請再試一次"; return; }

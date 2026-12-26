@@ -14,7 +14,7 @@ const STATUS_OPTS = [["held", "保留名額・待完成"], ["reviewing", "已匯
 const ART_OPTS = [["cupcake", "杯子蛋糕"], ["cookie", "餅乾"], ["puff", "泡芙"], ["tiramisu", "提拉米蘇"], ["tart", "水果塔"], ["eggtart", "蛋塔"], ["basque", "巴斯克"], ["brownie", "布朗尼"], ["ball", "巧克力球"], ["whisk", "打蛋器"]];
 const TONE_OPTS = [["t-cream", "奶油色"], ["t-choco", "巧克力"], ["t-caramel", "焦糖"], ["t-lemon", "檸檬"], ["t-pistachio", "開心果"]];
 const optLabel = (opts, v) => (opts.find(o => o[0] === v) || [, v])[1];
-const sessLabel = s => `${fmtDate(s.date)} ${s.time || ""}`.trim();
+const sessLabel = s => [fmtDate(s.date), s.time, s.place].filter(Boolean).join(" · ");
 const dotDate = iso => String(iso || "").replace(/-/g, ".");
 const isoDate = dot => String(dot || "").replace(/\./g, "-");
 
@@ -78,7 +78,10 @@ function editableTable(table, cols, rows, opts = {}) {
     const lock = c.locked && c.locked(r);
     if (c.type === "select") return `<select data-k="${c.key}" ${lock ? `disabled title="${esc(lock)}"` : ""}>${c.options.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     if (c.type === "check") return `<input type="checkbox" data-k="${c.key}" ${v ? "checked" : ""} aria-label="${esc(c.label)}">`;
-    if (c.type === "view") return esc(c.text ? c.text(r) : v);
+    if (c.type === "view") {
+      const text = esc(c.text ? c.text(r) : v);
+      return c.multiline ? `<div class="long-text answer-text">${text}</div>` : text;
+    }
     const type = c.type === "date" || c.type === "number" ? c.type : "text";
     return `<input type="${type}" data-k="${c.key}" value="${esc(v)}" ${c.width ? `style="width:${c.width}"` : ""} aria-label="${esc(c.label)}">`;
   };
@@ -132,7 +135,8 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
   wrap.className = "modal";
   const input = f => {
     const v = value[f.key] ?? "";
-    if (f.type === "textarea") return `<textarea name="${f.key}" rows="${f.rows || 5}" ${f.required ? "required" : ""}>${esc(v)}</textarea>`;
+    if (f.type === "sessions") return '<div class="schedule-editor"><div data-slots></div><button class="btn-sm" type="button" data-more-slot>＋ 新增時間與地點</button></div>';
+    if (f.type === "textarea") return `<textarea name="${f.key}" rows="${f.rows || 5}" ${f.required ? "required" : ""}>\n${esc(v)}</textarea>`;
     if (f.type === "select") return `<select name="${f.key}">${f.options.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     if (f.type === "check") return `<label class="check-line"><input type="checkbox" name="${f.key}" ${v ? "checked" : ""}> ${esc(f.checkLabel || "")}</label>`;
     if (f.type === "media") return `<div class="media-field" data-media="${f.key}"></div>`;
@@ -159,6 +163,8 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     }
   });
   const mediaState = {};
+  const slots = wrap.querySelector("[data-slots]");
+  const readSlots = slots && setupSlots(slots, value.sessions || []);
   fields.filter(f => f.type === "media").forEach(f => {
     mediaState[f.key] = (value[f.key] || []).slice();
     mediaWidget(wrap.querySelector(`[data-media="${f.key}"]`), mediaState[f.key], f.frame || "card", { pdfOnly: f.pdfOnly });
@@ -168,10 +174,15 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     if (!e.target.reportValidity()) return;
     if (wrap.querySelector(".media-field.busy")) { toast("檔案還在處理中，請稍等"); return; }
     const out = {};
+    if (readSlots) {
+      out.sessions = readSlots();
+      if (!out.sessions) return;
+    }
     fields.forEach(f => {
+      if (f.type === "sessions") return;
       if (f.type === "media") { out[f.key] = mediaState[f.key]; return; }
       const el = e.target.elements[f.key];
-      out[f.key] = f.type === "check" ? el.checked : f.type === "number" ? +el.value : el.value.trim();
+      out[f.key] = f.type === "check" ? el.checked : f.type === "number" ? +el.value : f.type === "textarea" ? el.value : el.value.trim();
     });
     if (onSave(out) !== false) close();
   });
@@ -245,7 +256,7 @@ const NEWS_FIELDS = [
   { key: "date", label: "日期", type: "date", required: true },
   { key: "type", label: "分類", type: "select", options: Object.entries(NEWS_TYPE) },
   { key: "title", label: "標題", required: true },
-  { key: "body", label: "內容", type: "textarea", rows: 8, hint: "每一行會是一個段落" },
+  { key: "body", label: "內容", type: "textarea", rows: 8, hint: "保留換行與空白行" },
   { key: "media", label: "海報、圖片或 PDF", type: "media" },
   { key: "notify", label: "通知", type: "check", checkLabel: "同時寄信通知全部會員（正式版才會真的寄出）" },
 ];
@@ -253,7 +264,7 @@ const BLOG_FIELDS = [
   { key: "date", label: "日期", type: "date", required: true },
   { key: "author", label: "作者", required: true },
   { key: "title", label: "標題", required: true },
-  { key: "body", label: "內容", type: "textarea", rows: 10, hint: "每一行會是一個段落" },
+  { key: "body", label: "內容", type: "textarea", rows: 10, hint: "保留換行與空白行" },
   { key: "media", label: "照片或檔案（第一張當封面）", type: "media" },
   { key: "art", label: "沒有照片時的插圖", type: "select", options: ART_OPTS },
   { key: "tone", label: "封面顏色", type: "select", options: TONE_OPTS },
@@ -384,7 +395,7 @@ const STAFF_HOOKS = {
       onSave: v => {
         const id = `c${Date.now().toString(36)}`;
         // 類型、報名方式、插圖不再讓幹部選：新增的一律是社課、先搶先贏、預設插圖
-        Store.all("classes").push({ id, type: "class", mode: "first", art: "cupcake", tone: "t-cream", ...v, sessions: [{ id: `s${id}`, date: inDays(7), time: "17:30–20:30", place: "CM1037", capacity: 24 }] });  // 場次日期之後在社課管理裡改
+        Store.all("classes").push({ id, type: "class", mode: "first", art: "cupcake", tone: "t-cream", ...v });
         Store.save(); go(`event-detail.html?id=${id}`);
       },
     }));
@@ -396,8 +407,63 @@ const STAFF_HOOKS = {
 };
 
 /* ---------- 社課頁的幹部區 ---------- */
+// 既有場次沿用原 ID，刪除仍走場次管理的報名檢查。新增列只在送出時寫入。
+function setupSlots(container, existing) {
+  const refresh = () => [...container.children].forEach((row, i) => {
+    row.querySelector("legend").textContent = `場次 ${i + 1}`;
+    const remove = row.querySelector("[data-remove-slot]");
+    if (remove) remove.hidden = container.children.length < 2;
+  });
+  const clearErrors = () => container.querySelectorAll("input").forEach(input => input.setCustomValidity(""));
+  container.addEventListener("input", clearErrors);
+  function append(s = {}) {
+    const row = document.createElement("fieldset");
+    row.className = "schedule-slot";
+    row.dataset.id = s.id || "";
+    const range = s.time?.match(/^([01]\d|2[0-3]):([0-5]\d)\s*[-–—~～]\s*([01]\d|2[0-3]):([0-5]\d)$/);
+    const times = s.id && !range
+      ? `<label class="legacy-time">時間<input data-time value="${esc(s.time || "")}" placeholder="17:30–20:30"></label>`
+      : `<label>開始<input data-start type="time" required value="${range ? range[1]+":"+range[2] : "17:30"}"></label>
+         <label>結束<input data-end type="time" required value="${range ? range[3]+":"+range[4] : "20:30"}"></label>`;
+    row.innerHTML = `<legend></legend><div class="slot-fields">
+      <label class="slot-date">日期<input data-date type="date" required value="${esc(s.date || inDays(7))}"></label>
+      ${times}
+      <label class="slot-place">地點<input data-place placeholder="例：CM1037" value="${esc(s.place || "")}" ${s.id && !s.place ? "" : "required"}></label>
+      <label>名額<input data-capacity type="number" required min="0" max="2147483647" value="${esc(s.capacity ?? 24)}"></label>
+      </div>${s.id ? "" : '<button class="view-more" type="button" data-remove-slot>移除此場次</button>'}`;
+    row.querySelector("[data-remove-slot]")?.addEventListener("click", () => {
+      if (container.children.length > 1) { row.remove(); clearErrors(); refresh(); }
+    });
+    container.append(row);
+    refresh();
+    return row;
+  }
+  if (existing.length) existing.forEach(append); else append();
+  container.parentElement.querySelector("[data-more-slot]").onclick = () => {
+    const last = container.lastElementChild;
+    const row = append({ date: last.querySelector("[data-date]").value, capacity: last.querySelector("[data-capacity]").value || 24 });
+    row.querySelector("[data-date]").focus();
+  };
+  return () => {
+    const sessions = [];
+    for (const row of container.children) {
+      const field = key => row.querySelector("[data-" + key + "]");
+      const invalid = (input, msg) => { input.setCustomValidity(msg); input.reportValidity(); return null; };
+      const date = field("date").value, place = field("place").value.trim();
+      const start = field("start")?.value, end = field("end")?.value;
+      if (start && end <= start) return invalid(field("end"), "結束時間須晚於開始時間");
+      if (field("place").required && !place) return invalid(field("place"), "請填寫場次地點");
+      const time = start ? start + "–" + end : field("time").value.trim();
+      if (sessions.some(s => s.date === date && s.time === time && s.place === place))
+        return invalid(field("place"), "這組日期、時間與地點已新增");
+      sessions.push({ id: row.dataset.id || "s" + crypto.randomUUID(), date, time, place, capacity: +field("capacity").value });
+    }
+    return sessions.sort((a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  };
+}
 const CLASS_FIELDS = [
   { key: "title", label: "名稱", required: true },
+  { key: "sessions", label: "時間與地點", type: "sessions", hint: "每組為一個獨立報名場次，時間採台灣時間。" },
   { key: "desc", label: "介紹", type: "textarea", rows: 3 },
   { key: "memberOpen", label: "① 學期社員開始報名", type: "datetime-local", required: true },
   { key: "singleOpen", label: "② 單堂社員開始報名", type: "datetime-local", required: true },
@@ -522,7 +588,7 @@ function renderClassStaff() {
   const rerender = () => PAGES["event-detail"]();
   if (!hasSignup(c)) {
     box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・活動管理</h3><span class="spacer"></span><button class="btn-sm" data-edit type="button">✎ 編輯活動資訊</button>
-      <span class="form-hint">在編輯裡勾選「活動需要報名」，就會出現報名與名單管理</span></div></div>`;
+      <span class="form-hint">在編輯裡勾選「活動需要報名」，就會出現報名與名單管理</span></div>${sessionTable(c, false)}${paras(c.desc)}</div>`;
     box.querySelector("[data-edit]").addEventListener("click", () => openEditor({ title: "編輯活動", fields: CLASS_FIELDS, value: c, onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); } }));
     return;
   }
@@ -556,6 +622,7 @@ function renderClassStaff() {
     <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・${c.type === "class" ? "社課" : "活動"}管理${c.membersOnly ? "（社員限定）" : ""}</h3><span class="spacer"></span>
       <button class="btn-sm" data-edit type="button">✎ 編輯${c.type === "class" ? "社課" : "活動"}資訊</button></div>
 
+    ${paras(c.desc)}
     <p class="form-hint" style="margin-top:8px">各身分開放：${tiersFor(c).map((t, i) => `${t.label} ${fmtDate(openDate(c, i))}`).join("　→　")}　｜　額滿為止；保留名額後 ${HOLD_HOURS} 小時內沒完成會自動取消</p>
 
     <h4 class="staff-h">場次與名額</h4>
@@ -621,9 +688,8 @@ function renderClassStaff() {
     },
   }));
   box.querySelector("[data-add-session]").addEventListener("click", () => {
-    const last = c.sessions[c.sessions.length - 1] || {};
-    c.sessions.push({ id: `s${Date.now().toString(36)}`, date: last.date || TODAY, time: last.time || "17:30–20:30", place: last.place || "CM1037", capacity: last.capacity || 24 });
-    Store.save(); rerender();
+    box.querySelector("[data-edit]").click();
+    if (c.sessions.length) document.querySelector(".modal [data-more-slot]").click();
   });
   box.addEventListener("change", e => {
     if (e.target.dataset.f === "session") { rosterState.session = e.target.value; rerender(); }
