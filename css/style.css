@@ -67,7 +67,17 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
 .btn-pill.solid:hover { background: var(--cream); border-color: var(--cream); color: var(--choco); }
 
 /* 電腦版：上下兩半之間不要有線（也往上蓋 1px，避免縮放時露出底色的細縫）；手機版下拉選單保留分隔線 */
-@media (min-width: 781px) { .main-nav { margin-top: -1px; } }
+@media (min-width: 781px) {
+  .main-nav { margin-top: -1px; }
+  .main-nav.peek, .main-nav:has(a:focus-visible) {
+    position: sticky;
+    top: calc(var(--bar-h, 74px) - 1px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .main-nav.reveal, #site-header:has(.main-nav.reveal) > .drip { animation: reveal-nav .16s ease-out; }
+}
+@keyframes reveal-nav { from { transform: translateY(-8px); } to { transform: translateY(0); } }
 @media (max-width: 780px) { .main-nav { border-top: 1px solid rgba(247, 239, 227, .15); } }
 .main-nav ul { display: flex; list-style: none; justify-content: center; gap: 4px; }
 .main-nav a {
@@ -88,6 +98,15 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
 
 /* Chocolate drip under header */
 .drip { display: block; width: 100%; height: 26px; color: var(--choco); margin-top: -1px; }
+#site-header > .drip {
+  position: sticky;
+  top: calc(var(--bar-h, 74px) - 1px);
+  z-index: 48;
+  pointer-events: none;
+}
+#site-header:has(.main-nav:is(.open, .peek), .main-nav a:focus-visible) > .drip {
+  top: calc(var(--bar-h, 74px) + var(--nav-h, 0px) - 2px);
+}
 
 /* ---------- Hero（首頁主畫面） ---------- */
 .hero { padding: 10px 0 40px; }
@@ -291,7 +310,7 @@ body[data-page="home"] .site-footer { margin-top: 0; }  /* 首頁最後一塊是
   .menu-toggle { display: grid; place-items: center; }
   .account-links .btn-pill { padding: 6px 12px; font-size: .75rem; }
   .main-nav { display: none; }
-  .main-nav.open { display: block; position: fixed; top: var(--bar-h, 70px); left: 0; right: 0; max-height: calc(100vh - var(--bar-h, 70px)); overflow-y: auto; box-shadow: 0 10px 20px rgba(0,0,0,.2); }
+  .main-nav.open, .main-nav.peek { display: block; position: fixed; top: var(--bar-h, 70px); left: 0; right: 0; max-height: calc(100dvh - var(--bar-h, 70px) - 26px); overflow-y: auto; }
   .main-nav ul { flex-direction: column; padding: 8px 0 16px; }
   .main-nav a { display: flex; justify-content: space-between; align-items: center; padding: 12px 6px; border-bottom: 1px dashed rgba(247, 239, 227, .15); }
   .main-nav a span { margin: 0; font-size: .85rem; }
