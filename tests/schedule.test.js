@@ -4,7 +4,7 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const main = fs.readFileSync("js/main.js", "utf8");
 const member = fs.readFileSync("js/member.js", "utf8");
-const context = { fmtDate: d => d, remaining: s => s.capacity - 1 };
+const context = { hasQueue: () => false, fmtDate: d => d, remaining: s => s.capacity - 1 };
 vm.runInNewContext([
   main.match(/^const esc = .*$/m)[0],
   main.match(/^const paras = .*$/m)[0],
@@ -34,4 +34,27 @@ test("列表與詳情逐場顯示時間和地點，詳情保留各場名額", ()
       assert.match(rows[1], /data-left="b">23</);
     }
   }
+});
+
+test("學期社員只能直接報名無候補且仍有空位的場次", () => {
+  const ctx = {
+    Backend: {live:true, seats:{A:{has_waitlist:true},B:{has_waitlist:false},C:{has_waitlist:false}}},
+    remaining:s=>s.id==="B"?0:2, TODAY:"2027-01-01", HOLD_HOURS:24,
+    feeFor:()=>0, esc:String, sessionSummary:s=>s.id
+  };
+  vm.runInNewContext([
+    member.slice(member.indexOf("const openSessions"), member.indexOf("const allFull")),
+    member.slice(member.indexOf("function regForm"), member.indexOf("function countdownHTML")),
+    member.slice(member.indexOf("function waitlistBox"), member.indexOf("const REG_MSG"))
+  ].join("\n"),ctx);
+  const c={type:"class",mode:"first",sessions:["A","B","C"].map(id=>({id,date:"2027-01-03"}))};
+  const form=ctx.regForm(c,{},"member");
+  assert.match(form,/value="C"/);
+  assert.doesNotMatch(form,/value="[AB]"/);
+  const wait=ctx.waitlistBox(c);
+  assert.match(wait,/value="A"/);
+  assert.match(wait,/value="B"/);
+  assert.doesNotMatch(wait,/value="C"/);
+  ctx.Backend.seats.A.has_waitlist=false;
+  assert.match(ctx.regForm(c,{},"member"),/value="A"/);
 });

@@ -146,14 +146,13 @@ function reconcileHTML(r) {
   const left = chosen.length - paid;
   const chosenCols = [...feeCols(),
     { key: "_offer", label: "遞補繳費通知", html: u => {
-      if (!u.promoted || u.feeStatus !== "unpaid") return "—";
-      if (u.offerRequested) return "已排入寄送";
-      return `<button type="button" class="btn-sm caramel" data-offer="${esc(upper(u.sid))}">寄送繳費通知</button>`;
+      if (!u.promoted) return "—";
+      return u.offerRequested ? "已排入寄送" : "未排入，請核對申請資料";
     } },
     { key: "_act", label: "", html: u => u.feeStatus === "paid" ? "" : `${isOverdue(r, u) ? `<span class="event-status closed">已逾期</span> ` : ""}<button class="btn-sm" data-demote="${esc(upper(u.sid))}" type="button">改為單堂社員</button>` }];
   const waitCols = [...WAIT_COLS, { key: "_act", label: "", html: u => `<button class="btn-sm" data-promote="${esc(upper(u.sid))}" type="button">遞補</button>` }];
   return `<p>繳費期限：<b>${r.feeDue ? fmtDate(r.feeDue) : "還沒設定"}</b>　<button class="btn-sm" data-edit-round type="button">✎ 編輯申請設定</button></p>
-    <p class="form-hint">遞補不會自動寄信。請先確認繳費期限，再於中選名單逐人按「寄送繳費通知」。完成對帳並定案後，才會通知單堂社員。</p>
+    <p class="form-hint">請先確認繳費期限。按下遞補並確認後，系統會自動寄出繳費通知。完成對帳並定案後，才會通知單堂社員。</p>
     <div class="admin-toolbar"><b>中選名單（${chosen.length} 人，已繳清 ${paid}）</b><span class="spacer"></span>${exportButtons("fees")}</div>
     ${editableTable("users", chosenCols, chosen, { noDelete: true, empty: "中選名單是空的，請從候補名單遞補", rowClass: u => u.feeStatus === "reviewing" ? "review" : "" })}
     <div class="admin-toolbar"><b>等待候補中（${waiting.length} 人）</b><span class="spacer"></span>${exportButtons("waiting")}</div>
@@ -304,25 +303,13 @@ function bindMembershipStaff(box, r, rerender) {
       toast(`已公布：中選 ${res.member} 人、候補 ${res.single} 人，接著對帳`);
       return rerender();
     }
-    const offer = t.closest("[data-offer]");
-    if (offer) {
-      const sid = offer.dataset.offer;
-      const u = userBySid(sid);
-      if (!u || !confirm(`寄送遞補繳費通知給 ${u.name}（${sid}）？\n學期社費 NT${r.semesterFee}，期限：${r.feeDue || "未設定"}`)) return;
-      offer.disabled = true;
-      try {
-        const res = await Api.staffQueueOffer(r.id, sid);
-        toast(res.ok ? (Store.live ? "已排入寄送佇列" : "預覽模式，不會實際寄信") :
-          res.code === "overdue" ? "請先更新已過期的繳費期限" : "未新增通知，請確認遞補及繳費狀態");
-      } catch { toast("無法確認寄送狀態，請重新整理"); }
-      return rerender();
-    }
     const move = t.closest("[data-demote],[data-promote]");
     if (move) {
       const down = move.hasAttribute("data-demote");
-      if (move.dataset.sure !== "1") { move.dataset.sure = "1"; move.textContent = down ? "確定移到候補？" : "確定遞補？"; return; }
+      if (move.dataset.sure !== "1") { move.dataset.sure = "1"; move.textContent = down ? "確定移到候補？" : "確定遞補並寄送繳費通知？"; return; }
+      move.disabled = true;
       const res = await Api.staffSetDecision(r.id, down ? move.dataset.demote : move.dataset.promote, down ? "single" : "member");
-      toast(res.ok ? (down ? "已改為單堂社員（定案時生效）" : "已遞補，請在中選名單手動寄送繳費通知") : "沒有完成，請重新整理再試");
+      toast(res.ok ? (down ? "已改為單堂社員（定案時生效）" : "已遞補，請查看中選名單的通知狀態") : res.code === "overdue" ? "請先更新已過期的繳費期限" : "沒有完成，請重新整理再試");
       return rerender();
     }
     const fin = t.closest("[data-finalize]");

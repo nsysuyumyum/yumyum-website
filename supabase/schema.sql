@@ -370,7 +370,6 @@ declare
   err jsonb;
   cnt int;
   fee int;
-  guaranteed boolean;
   r public.registrations;
 begin
   if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
@@ -388,8 +387,7 @@ begin
   -- 快速檢查（不上鎖）：已經額滿的就直接回覆，不用排隊等鎖，搶名額尖峰時大幅減少等待
   select * into s from public.sessions where id = p_session;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
-  if not (p.role = 'member' and (select type from public.classes where id = s.class_id) = 'class')
-     and (select count(*) from public.registrations x where x.session_id = s.id and public.reg_live(x)) >= s.capacity then
+  if (select count(*) from public.registrations x where x.session_id = s.id and public.reg_live(x)) >= s.capacity then
     return jsonb_build_object('ok', false, 'code', 'full');
   end if;
 
@@ -407,13 +405,17 @@ begin
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end if;
 
+  -- 有人候補時，所有身分都要等幹部依序遞補。
+  if exists (select from public.waitlist w where w.session_id=s.id and w.status='waiting') then
+    return jsonb_build_object('ok',false,'code','waitlist_only');
+  end if;
   select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
-  guaranteed := p.role = 'member' and c.type = 'class';   -- 學期社員社課保證名額
-  if not guaranteed and cnt >= s.capacity then
+  if cnt >= s.capacity then
     return jsonb_build_object('ok', false, 'code', 'full', 'others', (
       select coalesce(jsonb_agg(jsonb_build_object('session_id', x.id, 'left', x.capacity - (
         select count(*) from public.registrations y where y.session_id = x.id and y.status <> 'cancelled'))), '[]')
-      from public.sessions x where x.class_id = c.id and x.id <> s.id));
+      from public.sessions x where x.class_id = c.id and x.id <> s.id and x.date >= public.today_tw()
+        and not exists (select from public.waitlist w where w.session_id=x.id and w.status='waiting')));
   end if;
 
   fee := public.fee_for(c, p.role);
@@ -475,19 +477,24 @@ begin
 end $$;
 
 -- 剩餘名額（所有人都可以查，前端每 15～30 秒查一次）
+create index if not exists waitlist_session_waiting_idx on public.waitlist(session_id) where status='waiting';
+drop function if exists public.seat_counts(text);
+drop function if exists public.seat_counts_upcoming();
 create or replace function public.seat_counts(p_class text)
-returns table (session_id text, capacity int, taken int)
+returns table (session_id text, capacity int, taken int, has_waitlist boolean)
 language sql stable security definer set search_path = public as $$
   select s.id, s.capacity,
-         (select count(*)::int from public.registrations r where r.session_id = s.id and public.reg_live(r))
+         (select count(*)::int from public.registrations r where r.session_id = s.id and public.reg_live(r)),
+         exists(select from public.waitlist w where w.session_id=s.id and w.status='waiting')
   from public.sessions s where s.class_id = p_class order by s.date, s.id
 $$;
 -- 所有還沒結束的社課（有任何一個場次在今天以後）的剩餘名額：網頁開頁時一次查完，不用先知道有哪些社課
 create or replace function public.seat_counts_upcoming()
-returns table (session_id text, capacity int, taken int)
+returns table (session_id text, capacity int, taken int, has_waitlist boolean)
 language sql stable security definer set search_path = public as $$
   select s.id, s.capacity,
-         (select count(*)::int from public.registrations r where r.session_id = s.id and public.reg_live(r))
+         (select count(*)::int from public.registrations r where r.session_id = s.id and public.reg_live(r)),
+         exists(select from public.waitlist w where w.session_id=s.id and w.status='waiting')
   from public.sessions s
   where s.class_id in (select class_id from public.sessions where date >= public.today_tw())
   order by s.date, s.id
@@ -504,13 +511,19 @@ begin
   if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
   select * into p from public.profiles where id = uid;
   p.role := public.effective_role(p);
-  select * into s from public.sessions where id = p_session;
+  select * into s from public.sessions where id = p_session for update;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   select * into c from public.classes where id = s.class_id;
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
   if exists (select 1 from public.registrations r where r.class_id = c.id and r.user_id = uid and public.reg_live(r)) then
     return jsonb_build_object('ok', false, 'code', 'already_registered');
+  end if;
+  if s.date < public.today_tw() then return jsonb_build_object('ok',false,'code','session_over'); end if;
+  if c.mode='lottery' then return jsonb_build_object('ok',false,'code','use_lottery'); end if;
+  if not exists(select from public.waitlist w where w.session_id=s.id and w.status='waiting')
+    and (select count(*) from public.registrations r where r.session_id=s.id and public.reg_live(r)) < s.capacity then
+    return jsonb_build_object('ok',false,'code','seat_available');
   end if;
   begin
     insert into public.waitlist (class_id, session_id, user_id) values (c.id, s.id, uid);
@@ -585,7 +598,7 @@ begin
     for e in select le.*, p.role, p.name, p.sid, p.dept, p.email from public.lottery_entries le join public.profiles p on p.id = le.user_id
              where le.session_id = s.id and le.result = 'pending'
              order by public.tier_rank(p.role), random() loop
-      if cnt < s.capacity or (e.role = 'member' and c.type = 'class') then
+      if cnt < s.capacity then
         fee := public.fee_for(c, e.role);
         insert into public.registrations (class_id, session_id, user_id, name, sid, dept, email, kind, status, fee)
         values (c.id, s.id, e.user_id, e.name, e.sid, e.dept, e.email, case when e.role = 'general' then 'guest' else e.role end, 'held', fee)
@@ -670,6 +683,14 @@ begin
   if p_decision not in ('member', 'single') then return jsonb_build_object('ok', false, 'code', 'bad_request'); end if;
   perform 1 from public.application_rounds where id = p_round and published and not finalized for update;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_reconciling'); end if;
+  if p_decision='member' then
+    if exists (select from public.application_rounds where id=p_round and fee_due < public.today_tw()) then
+      return jsonb_build_object('ok',false,'code','overdue');
+    end if;
+    if not exists(select from public.application_decisions where round_id=p_round and upper(sid)=upper(p_sid) and decision='single') then
+      return jsonb_build_object('ok',false,'code','not_waiting');
+    end if;
+  end if;
   if p_decision = 'single' and exists (select 1 from public.profiles where upper(sid) = upper(p_sid) and fee_status = 'paid') then
     return jsonb_build_object('ok', false, 'code', 'already_paid');
   end if;

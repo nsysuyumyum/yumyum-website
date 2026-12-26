@@ -242,7 +242,7 @@ const Backend = (function () {
   async function fetchSeats(classIds) {   // 指定社課的剩餘名額（報名後更新用）
     const seats = {};
     await Promise.all(classIds.map(async id => {
-      try { (await rest("rpc/seat_counts", { p_class: id })).forEach(r => { seats[r.session_id] = r.taken; }); } catch (e) { reportError(e); }
+      try { (await rest("rpc/seat_counts", { p_class: id })).forEach(r => { seats[r.session_id] = r; }); } catch (e) { reportError(e); }
     }));
     return seats;
   }
@@ -251,7 +251,7 @@ const Backend = (function () {
   async function fetchUpcomingSeats() {
     try {
       const seats = {};
-      (await rest("rpc/seat_counts_upcoming", {})).forEach(r => { seats[r.session_id] = r.taken; });
+      (await rest("rpc/seat_counts_upcoming", {})).forEach(r => { seats[r.session_id] = r; });
       return seats;
     } catch (e) { console.warn("seat_counts_upcoming：改成逐堂查詢"); return null; }
   }
@@ -628,7 +628,7 @@ const Backend = (function () {
     async seatCounts(classId) {
       await ready();
       const rows = await q(client.rpc("seat_counts", { p_class: classId }));
-      rows.forEach(r => { seatMap[r.session_id] = r.taken; });
+      rows.forEach(r => { seatMap[r.session_id] = r; });
       return rows;
     },
     async register(sessionId, requestId) {
@@ -655,7 +655,6 @@ const Backend = (function () {
       await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { reportError(e); return null; } },
     submitSemesterFee: (last5, transferAt) => rpc("submit_semester_fee", { p_last5: last5, p_transfer_at: transferAt || "" }, ["users"]),
     staffPublish: roundId => rpc("staff_publish_results", { p_round: roundId }, ["users", "settings", "decisions", "applications"]),
-    staffQueueOffer: (roundId, sid) => rpc("staff_queue_offer", { p_round: roundId, p_sid: sid }, ["users", "decisions"]),
     staffSetDecision: (roundId, sid, decision) => rpc("staff_set_decision", { p_round: roundId, p_sid: sid, p_decision: decision }, ["users", "decisions"]),
     staffFinalize: roundId => rpc("staff_finalize_round", { p_round: roundId }, ["users", "settings", "applications", "decisions"]),
     async staffPromote(sessionId) {

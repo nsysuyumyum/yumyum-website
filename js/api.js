@@ -29,6 +29,7 @@ const Api = (function () {
     if (!at || nowStr() < at) return { ok: false, code: "not_open", open_at: at };
     return null;
   }
+  const queued = id => Store.all("waitlist").some(w => w.sessionId === id && w.status === "waiting");
   const kindOf = role => role === "general" ? "guest" : role;
   const findSession = id => { for (const c of allClasses()) { const s = c.sessions.find(x => x.id === id); if (s) return [c, s]; } return []; };
 
@@ -40,7 +41,7 @@ const Api = (function () {
     async seatCounts(classId) {
       await wait(120);
       const c = findClass(classId);
-      return c ? c.sessions.map(s => ({ session_id: s.id, capacity: s.capacity, taken: active().filter(r => r.sessionId === s.id).length })) : [];
+      return c ? c.sessions.map(s => ({ session_id: s.id, capacity: s.capacity, has_waitlist: queued(s.id), taken: active().filter(r => r.sessionId === s.id).length })) : [];
     },
 
     // 第一步：只選場次，保留名額。正式版：supabase.rpc("register_session", { p_session, p_request })
@@ -56,10 +57,10 @@ const Api = (function () {
       if (s.date < TODAY) return { ok: false, code: "session_over" };
       if (c.mode === "lottery") return { ok: false, code: "use_lottery" };
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
+      if (queued(s.id)) return { ok: false, code: "waitlist_only" };
       const cnt = active().filter(r => r.sessionId === s.id).length;
-      const guaranteed = p.role === "member" && c.type === "class";
-      if (!guaranteed && cnt >= s.capacity) {
-        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
+      if (cnt >= s.capacity) {
+        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id && !queued(x.id) && x.date >= TODAY).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
       }
       const fee = feeFor(c, p.role);
       const r = Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: p.id, name: p.name, sid: p.sid, dept: p.dept, email: p.email,
@@ -103,6 +104,8 @@ const Api = (function () {
       const err = eligible(c, p); if (err) return err;
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
       if (Store.all("waitlist").some(w => w.classId === c.id && w.userId === p.id && w.status === "waiting")) return { ok: false, code: "already_waiting" };
+      if (s.date < TODAY || c.mode === "lottery") return { ok:false, code:"session_over" };
+      if (!queued(s.id) && active().filter(r => r.sessionId === s.id).length < s.capacity) return { ok:false, code:"seat_available" };
       Store.insert("waitlist", { classId: c.id, sessionId: s.id, userId: p.id, status: "waiting" });
       return { ok: true, code: "waiting", position: Store.all("waitlist").filter(w => w.sessionId === s.id && w.status === "waiting").length };
     },
@@ -172,15 +175,6 @@ const Api = (function () {
       return { ok: true, member: d.filter(x => x.decision === "member").length, single: d.filter(x => x.decision === "single").length };
     },
     // 幹部：對帳期間手動移出中選名單（single）或從候補遞補（member）
-    async staffQueueOffer(roundId, sid) {
-      const r = currentRound();
-      const d = Store.all("decisions").find(x => x.roundId === roundId && x.sid === sid);
-      if (!isReconciling(r) || r.id !== roundId || !d?.promoted || d.offerRequested || userBySid(sid)?.feeStatus !== "unpaid") return { ok:false };
-      if (r.feeDue && r.feeDue < TODAY) return { ok:false, code:"overdue" };
-      d.offerRequested = true;
-      Store.save();
-      return { ok:true };
-    },
     async staffSetDecision(roundId, sid, decision) {
       const r = currentRound();
       if (!isReconciling(r) || r.id !== roundId) return { ok: false, code: "not_reconciling" };
@@ -188,8 +182,10 @@ const Api = (function () {
       const u = Store.all("users").find(x => String(x.sid || "").toUpperCase() === sid);
       if (!d || !u) return { ok: false, code: "not_found" };
       if (decision === "single" && u.feeStatus === "paid") return { ok: false, code: "already_paid" };
+      if (decision === "member" && r.feeDue && r.feeDue < TODAY) return { ok:false, code:"overdue" };
+      if (decision === "member" && d.decision !== "single") return { ok:false, code:"not_waiting" };
       d.promoted = decision === "member" && d.decision === "single";
-      d.offerRequested = false;
+      d.offerRequested = d.promoted;
       d.demoted = decision === "single";
       d.decision = decision;
       if (decision === "member") { u.feePaid = false; u.feeStatus = "unpaid"; u.feeLast5 = ""; u.feeTransferAt = ""; }
@@ -245,7 +241,7 @@ const Api = (function () {
           .map(e => { const u0 = Store.get("users", e.userId); return { e, u: u0 && { ...u0, role: effectiveRole(u0) }, k: Math.random() }; }).filter(x => x.u)
           .sort((a, b) => tierIndex(a.u.role) - tierIndex(b.u.role) || a.k - b.k)
           .forEach(({ e, u }) => {
-            if (cnt < s.capacity || (u.role === "member" && c.type === "class")) {
+            if (cnt < s.capacity) {
               const fee = feeFor(c, u.role);
               Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: u.id, name: u.name, sid: u.sid, dept: u.dept, email: u.email,
                 kind: kindOf(u.role), friends: "", last5: "", status: "held", fee, group: "" });

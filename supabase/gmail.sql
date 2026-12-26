@@ -34,6 +34,16 @@ begin
     update club_private.mail_jobs j set state='skipped',updated_at=now()
       from public.applications a where a.id=j.source_id and a.round_id=new.round_id
       and upper(a.sid)=upper(new.sid) and j.kind in ('offer','published') and j.state='queued';
+    if new.promoted then
+      insert into club_private.mail_jobs(source_id,kind)
+        select a.id,'offer' from public.applications a
+        join public.profiles p on p.id=a.user_id and upper(p.sid)=upper(a.sid)
+        join auth.users u on u.id=p.id and u.email_confirmed_at is not null and u.email is not null
+        where a.round_id=new.round_id and upper(a.sid)=upper(new.sid) and p.role<>'staff'
+        on conflict(source_id,kind) do update set state='queued',created_at=now(),updated_at=now()
+          where club_private.mail_jobs.state in ('skipped','failed','sent');
+      new.offer_requested := found;
+    end if;
   end if;
   return new;
 end $$;
@@ -42,35 +52,7 @@ drop trigger if exists track_promotion on public.application_decisions;
 create trigger track_promotion before update of decision on public.application_decisions
   for each row execute function club_private.track_promotion();
 
-create or replace function public.staff_queue_offer(p_round uuid,p_sid text) returns jsonb
-language plpgsql security definer set search_path='' as $$
-declare a_id uuid; due date;
-begin
-  if not public.is_staff() then return jsonb_build_object('ok',false,'code','forbidden'); end if;
-  select fee_due into due from public.application_rounds where id=p_round and published and not finalized
-    and id=(select id from public.application_rounds order by created_at desc limit 1) for update;
-  if not found then return jsonb_build_object('ok',false,'code','closed'); end if;
-  if due < (now() at time zone 'Asia/Taipei')::date then
-    return jsonb_build_object('ok',false,'code','overdue');
-  end if;
-  select a.id into a_id from public.applications a
-    join public.application_decisions d on a.round_id=d.round_id and upper(a.sid)=upper(d.sid)
-    join public.profiles p on p.id=a.user_id and upper(p.sid)=upper(a.sid)
-    join auth.users u on u.id=p.id and u.email_confirmed_at is not null and u.email is not null
-    where a.round_id=p_round and upper(a.sid)=upper(p_sid) and d.decision='member'
-      and d.promoted and not d.offer_requested and p.fee_status='unpaid' and p.role<>'staff'
-    for update of d,p;
-  if not found then return jsonb_build_object('ok',false,'code','not_eligible'); end if;
-  insert into club_private.mail_jobs(source_id,kind) values(a_id,'offer')
-    on conflict(source_id,kind) do update set state='queued',created_at=now(),updated_at=now()
-      where club_private.mail_jobs.state in ('skipped','failed');
-  if not found then return jsonb_build_object('ok',false,'code','already_requested'); end if;
-  update public.application_decisions set offer_requested=true
-    where round_id=p_round and upper(sid)=upper(p_sid);
-  return jsonb_build_object('ok',true);
-end $$;
-revoke all on function public.staff_queue_offer(uuid,text) from public,anon;
-grant execute on function public.staff_queue_offer(uuid,text) to authenticated;
+drop function if exists public.staff_queue_offer(uuid,text);
 
 create or replace function club_private.enqueue_mail() returns trigger
 language plpgsql security definer set search_path='' as $$

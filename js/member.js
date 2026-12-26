@@ -26,6 +26,7 @@ const PHASE = {
   member: { label: "學期社員報名中", cls: "open" },
   single: { label: "單堂社員報名中", cls: "open" },
   general: { label: "開放非社員報名", cls: "public" },
+  waiting: { label: "開放候補", cls: "soon" },
   full: { label: "額滿", cls: "closed" },
   done: { label: "已結束", cls: "closed" },
   info: { label: "活動", cls: "soon" },
@@ -141,7 +142,12 @@ function phaseOf(c) {
 }
 const phaseIndex = c => tierIndex(phaseOf(c)); // soon/done → -1
 const openSessions = c => c.sessions.filter(s => s.date >= TODAY);   // 已經上過的場次不能再報
-const allFull = c => c.mode !== "lottery" && openSessions(c).length > 0 && openSessions(c).every(s => remaining(s) <= 0);
+function hasQueue(s) {
+  if (typeof Backend !== "undefined" && Backend.live) return !!Backend.seats[s.id]?.has_waitlist;
+  return Store.all("waitlist").some(w => w.sessionId === s.id && w.status === "waiting");
+}
+const onlyWait = (c, s) => c.mode !== "lottery" && (hasQueue(s) || remaining(s) <= 0);
+const allFull = c => c.mode !== "lottery" && openSessions(c).length > 0 && openSessions(c).every(s => onlyWait(c, s));
 /* 費用只有一個：單堂社員、非社員都付 fee；學期社員預設免費，勾「學期社員也收費」（memberPays）才付同樣金額
    （memberFee 只給舊的活動資料用） */
 function feeFor(c, role) {
@@ -158,7 +164,7 @@ function feeLine(c) {
 }
 function taken(s) {
   // 正式版：列表直接使用名額統計，僅幹部管理單一活動時依本地名單即時計算
-  if (typeof Backend !== "undefined" && Backend.live && (document.body.dataset.page !== "event-detail" || !Backend.canManage("operations")) && Backend.seats[s.id] != null) return Backend.seats[s.id];
+  if (typeof Backend !== "undefined" && Backend.live && (document.body.dataset.page !== "event-detail" || !Backend.canManage("operations")) && Backend.seats[s.id] != null) return Backend.seats[s.id].taken;
   return activeRegs().filter(r => r.sessionId === s.id).length;
 }
 function remaining(s) { return Math.max(0, (s.capacity || 0) - taken(s)); }
@@ -168,7 +174,7 @@ function pastClasses() { return allClasses().filter(c => phaseOf(c) === "done").
 function classCard(c) {
   const f = firstDate(c), d = new Date((f === NO_DATE ? TODAY : f) + "T00:00:00");
   const p0 = phaseOf(c);
-  const ph = PHASE[tierIndex(p0) >= 0 && allFull(c) ? "full" : p0];   // 開放中但所有場次都滿了就顯示「額滿」
+  const ph = PHASE[tierIndex(p0) >= 0 && allFull(c) ? (openSessions(c).some(hasQueue) ? "waiting" : "full") : p0];   // 開放中但所有場次都滿了就顯示「額滿」
 
   return `<a class="event-card" href="event-detail.html?id=${encodeURIComponent(c.id)}">
     ${f === NO_DATE ? `<div class="event-date"><div class="m">TBA</div><div class="d" style="font-size:1.1rem">未定</div></div>`
@@ -188,18 +194,16 @@ function sessionTable(c, showRemain, compact = false) {
     <div class="schedule-line">
       <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg>${fmtDate(s.date)}　${esc(s.time || "時間待定")}</span>
       <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12Z"/><circle cx="12" cy="10" r="3"/></svg>${esc(s.place || "地點待定")}</span>
-      ${!compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
+      ${!compact && hasQueue(s) ? '<div class="session-seats">候補中・僅開放排隊</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
     </div>`).join("")}</div>`;
 }
 
 function regForm(c, user, role) {
   const fee = feeFor(c, role), lottery = c.mode === "lottery";
-  const guaranteed = role === "member" && c.type === "class";
-  const opts = openSessions(c).map(s => {
+  const opts = openSessions(c).filter(s => !onlyWait(c, s)).map(s => {
     const left = remaining(s);
-    const full = !guaranteed && !lottery && left <= 0;
-    return `<label class="session-pick ${full ? "full" : ""}" data-pick="${esc(s.id)}"><input type="radio" name="session" value="${esc(s.id)}" required>
-      <span><b>${sessionSummary(s)}</b></span><em>${guaranteed ? "學期社員保證名額" : lottery ? `名額 ${s.capacity} 位` : `<span data-left="${esc(s.id)}">${full ? "額滿" : `剩 ${left} 位`}</span>`}</em></label>`;
+    return `<label class="session-pick" data-pick="${esc(s.id)}"><input type="radio" name="session" value="${esc(s.id)}" required>
+      <span><b>${sessionSummary(s)}</b></span><em>${lottery ? `名額 ${s.capacity} 位` : `<span data-left="${esc(s.id)}">剩 ${left} 位</span>`}</em></label>`;
   }).join("");
   return `<form id="reg-form" class="reg-form" data-mode="${lottery ? "lottery" : "first"}">
     <div class="form-row"><label>選擇場次<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
@@ -334,17 +338,17 @@ function actionBoxInner(c, user) {
       ${countdownHTML(at)}
       <p class="form-hint" style="margin-top:8px">開放順序：${tiersFor(c).map(t => t.label).join(" → ")}，名額是前面報名後剩下的位子${c.mode === "lottery" ? "（這次採登記後抽籤，不用搶）" : "，先報先贏"}。時間到按鈕會自動出現，不用重新整理。</p>`;
   }
-  const guaranteed = role === "member" && c.type === "class";
-  if (!guaranteed && allFull(c)) return waitlistBox(c);
-  const intro = guaranteed ? "你是學期社員，社課保證名額，選一個方便的時間吧！"
+  const blocked = openSessions(c).filter(s => onlyWait(c, s));
+  if (blocked.length && blocked.length === openSessions(c).length) return waitlistBox(c, null, blocked);
+  const intro = role === "member" && c.type === "class" ? "學期社員可優先報名，每堂課都要自行報名，未報名不保留名額。"
     : role === "member" ? "你是學期社員，有這個活動的報名資格！" : "";
-  return `${intro ? `<p style="margin-bottom:14px">${intro}</p>` : ""}${regForm(c, user, role)}`;
+  return `${intro ? `<p style="margin-bottom:14px">${intro}</p>` : ""}${regForm(c, user, role)}${blocked.length ? waitlistBox(c, null, blocked) : ""}`;
 }
 
-function waitlistBox(c, sessionId) {
-  return `<p><b>名額已滿</b>。可以先排候補，有人取消時幹部會依身分順序和排隊先後遞補。</p>
+function waitlistBox(c, sessionId, sessions = openSessions(c).filter(s => s.id === sessionId || onlyWait(c, s))) {
+  return `<p><b>以下場次僅開放候補</b>。名額釋出後，幹部會依身分及排隊順序遞補。候補名單清空且仍有空位時才開放直接報名。</p>
     <form id="wait-form" class="reg-form" style="margin-top:12px">
-      <div class="form-row"><label>候補場次</label><select name="session">${openSessions(c).map(s => `<option value="${esc(s.id)}" ${s.id === sessionId ? "selected" : ""}>${sessionSummary(s)}</option>`).join("")}</select></div>
+      <div class="form-row"><label>候補場次</label><select name="session">${sessions.map(s => `<option value="${esc(s.id)}" ${s.id === sessionId ? "selected" : ""}>${sessionSummary(s)}</option>`).join("")}</select></div>
       <button class="btn outline" type="submit" style="width:100%;justify-content:center">加入候補 →</button>
       <div class="reg-msg" id="wait-msg" role="status" aria-live="polite"></div>
     </form>`;
@@ -432,6 +436,7 @@ function bindRegistration(c, user) {
       return;
     }
     if (res.ok) { refreshSeats(c); rerender(); typeof toast === "function" && toast(res.code === "entered" ? "已登記抽籤" : "已保留名額，請完成下一步"); return; }
+    if (res.code === "waitlist_only") { await refreshSeats(c); rerender(); return; }
     if (res.code === "full") {
       form.dataset.rid = "";   // 換場次是新的報名
       const others = (res.others || []).filter(o => o.left > 0);
@@ -492,6 +497,7 @@ function bindWaitlist(c) {
     try { res = await callWithRetry(() => Api.joinWaitlist(f.session.value)); }
     catch { b.disabled = false; b.textContent = "加入候補 →"; $("#wait-msg").textContent = "網路不穩，請再試一次"; return; }
     if (res.ok) { PAGES["event-detail"](); return; }
+    if (res.code === "seat_available") { await refreshSeats(c); PAGES["event-detail"](); return; }
     b.disabled = false; b.textContent = "加入候補 →";
     $("#wait-msg").innerHTML = `<b>${REG_MSG[res.code] || "失敗，請再試一次"}</b>`;
   });
@@ -524,7 +530,13 @@ function startCountdowns(c) {
 let seatTimer = null;
 async function refreshSeats(c) {
   try {
+    const availability = () => openSessions(c).map(s => hasQueue(s) ? "queue" : remaining(s) ? "open" : "full").join();
+    const before = availability();
     const rows = await Api.seatCounts(c.id);
+    if (before !== availability() && ($("#reg-form") || $("#wait-form")) && !$("#action-box button:disabled")) {
+      PAGES["event-detail"]();
+      return;
+    }
     rows.forEach(r => {
       const left = Math.max(0, r.capacity - r.taken);
       document.querySelectorAll(`[data-left="${r.session_id}"]`).forEach(el => { el.textContent = el.tagName === "B" ? left : (left ? `剩 ${left} 位` : "額滿"); });
@@ -560,7 +572,7 @@ Object.assign(PAGES, {
       return;
     }
     $("#article").innerHTML = `
-      <div class="article-head"><div class="meta"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? `<span class="badge only-member">社員限定</span>` : ""}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(PHASE[tierIndex(ph) >= 0 && allFull(c) ? "full" : ph])}</div>
+      <div class="article-head"><div class="meta"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? `<span class="badge only-member">社員限定</span>` : ""}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(PHASE[tierIndex(ph) >= 0 && allFull(c) ? (openSessions(c).some(hasQueue) ? "waiting" : "full") : ph])}</div>
         <h1>${esc(c.title)}</h1></div>
       ${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}
       <div class="detail-grid">
