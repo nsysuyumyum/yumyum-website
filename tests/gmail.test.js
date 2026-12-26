@@ -6,6 +6,22 @@ const script = fs.readFileSync("supabase/ClubMail.gs","utf8");
 const base = {to:"demo@example.org",title:"<蛋糕>",classId:"a&b",fee:200,deadline:"2027/01/01 12:00"};
 const {renderMail} = vm.runInNewContext(script+"\n;({renderMail})");
 
+test("手動執行 worker 和 checkSetup 都只檢查連線",()=>{
+  const calls=[];
+  const ctx={
+    PropertiesService:{getScriptProperties:()=>({getProperty:()=>"test"})},
+    MailApp:{getRemainingDailyQuota:()=>90},
+    UrlFetchApp:{fetch:(_,opts)=>{
+      calls.push(JSON.parse(opts.payload));
+      return {getResponseCode:()=>200,getContentText:()=>'{"ok":true}'};
+    }}
+  };
+  vm.runInNewContext(script,ctx);
+  ctx.worker();
+  ctx.checkSetup();
+  assert.deepEqual(calls,Array(2).fill({p_key:"test",p_action:"check",p_id:null,p_results:false}));
+});
+
 test("保留與遞補提供繳費資訊，免繳費與已確認不催款",()=>{
   for (const kind of ["held","promoted"]) {
     const msg=renderMail({...base,kind});

@@ -4,7 +4,14 @@ const RPC = "https://atmnhnndhzpeseapbkxc.supabase.co/rest/v1/rpc/club_mail_work
 const PUBLIC_KEY = "sb_publishable_83XZ7qPl6ttUPTjMCbgFiw_QrhK8Bpa";
 const RESERVE = 20;
 
+function checkSetup() {
+  worker("check");
+  console.log("連線成功，今日剩餘收件人配額 " + MailApp.getRemainingDailyQuota());
+}
+
 function worker(action, id, results) {
+  // Running worker manually from the editor supplies no action.
+  if (action === undefined) return checkSetup();
   const key = PropertiesService.getScriptProperties().getProperty("MAIL_KEY");
   if (!key) throw Error("請先設定 MAIL_KEY");
   const response = UrlFetchApp.fetch(RPC, {
@@ -13,7 +20,13 @@ function worker(action, id, results) {
     muteHttpExceptions:true, followRedirects:false
   });
   const code = response.getResponseCode();
-  if (code !== 200) throw Error("通知服務連線失敗 HTTP " + code);
+  if (code !== 200) {
+    let reason = "";
+    try { reason = JSON.parse(response.getContentText()).code; } catch (_) {}
+    const hint = reason === "PGRST202" ? "，請核對 ClubMail.gs 與 gmail.sql 的函式參數及專案"
+      : reason === "42501" ? "，請核對 MAIL_KEY 與函式執行權限" : "";
+    throw Error("通知服務連線失敗 HTTP " + code + hint);
+  }
   const data = JSON.parse(response.getContentText() || "null");
   if (action !== "claim" && !data?.ok) throw Error("通知狀態未更新");
   return data;
@@ -59,11 +72,6 @@ function renderMail(j) {
       '<b>YUMYUM　甜點研究社</b><h2>' + escape(heading) + '</h2><h3>' + escape(title) + '</h3>' +
       lines.map(line=>'<p>'+escape(line)+'</p>').join("") +
       '<a style="display:inline-block;background:#523629;color:white;padding:10px 18px;border-radius:24px" href="' + url + '">' + button + '</a><p>' + foot + '</p></div>'};
-}
-
-function checkSetup() {
-  worker("check");
-  console.log("連線成功，今日剩餘收件人配額 " + MailApp.getRemainingDailyQuota());
 }
 
 function sendClubMail() {
