@@ -194,6 +194,8 @@ create table if not exists club_private.audit_log (
   actor uuid, entity text not null, action text not null, target text
 );
 revoke all on all tables in schema club_private from public, anon, authenticated;
+alter table club_private.staff_access enable row level security;
+alter table club_private.audit_log enable row level security;
 
 create or replace function public.staff_scope() returns text
 language sql stable security definer set search_path = '' as $$
