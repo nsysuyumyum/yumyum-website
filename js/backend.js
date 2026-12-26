@@ -636,6 +636,15 @@ const Backend = (function () {
       await loadSeats([classOfSession(sessionId)]);
       return res;
     },
+    async confirmPayment(r) {
+      if (!canManage("operations") || r.status !== "reviewing" || !(r.fee > 0)) return false;
+      if (!await flush()) throw Error("save failed");
+      const rows = await q(client.from("registrations").update({status:"confirmed"})
+        .eq("id",r.id).eq("status","reviewing").eq("fee",r.fee).eq("last5",r.last5)
+        .eq("session_id",r.sessionId).eq("user_id",r.userId).eq("paid_at",r.paidAt).select("id,status"));
+      await reload(["registrations"]);
+      return rows.length === 1 && rows[0].status === "confirmed";
+    },
     complete: (regId, friends, last5, transferAt) => rpc("complete_registration", { p_reg: regId, p_friends: friends || "", p_last5: last5 || "", p_transfer_at: transferAt || "" }, ["registrations"]),
     joinWaitlist: sessionId => rpc("join_waitlist", { p_session: sessionId }, ["waitlist"]),
     lotteryEnter: (sessionId, requestId) => rpc("lottery_enter", { p_session: sessionId, p_request: requestId || null }, ["lottery"]),

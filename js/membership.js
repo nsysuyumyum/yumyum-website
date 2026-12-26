@@ -92,7 +92,7 @@ function membershipStatusHTML(r, user, app) {
   if (res === "single") {
     return `<div class="apply-status"><span class="event-status open">申請結果</span>
       <h2>你是 ${esc(r.semester)} 學期的單堂社員</h2>
-      <p>這次沒有抽中學期社員，但你可以比非社員更早報名社課和社員限定活動，報名成功才繳單堂費用。</p>
+      <p>這次沒有抽中學期社員，但你可以比非社員更早報名社課和社員限定活動，保留名額後繳單堂費用。</p>
       <div style="margin-top:14px">${benefitsHTML("single")}</div></div>`;
   }
   return `<div class="apply-status"><span class="event-status closed">申請結果</span>

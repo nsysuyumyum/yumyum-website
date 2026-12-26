@@ -32,7 +32,7 @@ const PHASE = {
 };
 const REG_STATUS = {
   held: { label: "已保留名額・待完成報名", cls: "soon" },
-  reviewing: { label: "已匯款・待幹部對帳", cls: "soon" },
+  reviewing: { label: "繳費資料已送出・等待幹部對帳", cls: "soon" },
   confirmed: { label: "報名成功", cls: "open" },
   done: { label: "已上課", cls: "closed" },
 };
@@ -154,7 +154,7 @@ function feeLine(c) {
   const who = c.membersOnly ? "單堂社員" : "單堂社員、非社員";
   const m = feeFor(c, "member");
   const member = c.memberPays ? "學期社員也收費" : m ? `學期社員 NT$${m}` : c.type === "class" ? "學期社員免費（已含在學期社費）" : "學期社員免費";
-  return `費用：${c.memberPays ? `學期社員、${who}` : who} NT$${c.fee}${c.memberPays ? "" : `・${member}`}${c.membersOnly ? "・非社員不開放" : ""}・報名成功後才繳費`;
+  return `費用：${c.memberPays ? `學期社員、${who}` : who} NT$${c.fee}${c.memberPays ? "" : `・${member}`}${c.membersOnly ? "・非社員不開放" : ""}・付費場次保留名額後繳費，幹部對帳後才完成報名`;
 }
 function taken(s) {
   // 正式版：列表直接使用名額統計，僅幹部管理單一活動時依本地名單即時計算
@@ -262,7 +262,8 @@ const fmtTransfer = t => t ? `${fmtDate(t.slice(0, 10))} ${t.slice(11, 16)}` : "
 
 function regResultHTML(c, reg, user) {
   const s = c.sessions.find(x => x.id === reg.sessionId) || {};
-  const st = REG_STATUS[reg.status] || REG_STATUS.confirmed;
+  const st = REG_STATUS[reg.status];
+  if (!st) return "<p>報名狀態待確認，請重新整理。</p>";
   const when = `<b>${sessionSummary(s)}</b>`;
   const fee = reg.fee ?? feeFor(c, user.role);
   const head = `<p><span class="event-status ${st.cls}">${st.label}</span></p>`;
@@ -278,18 +279,18 @@ function regResultHTML(c, reg, user) {
           <span class="form-hint">只能填 5 位阿拉伯數字；請在匯款完成後再送出，幹部會用末五碼對帳</span></div>
         ${transferTimeField("reg-transfer")}` : ""}
         <p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。食材份量依報名人數準備，報名了請務必出席 🙏</p>
-        <button class="btn" type="submit" id="done-submit" style="width:100%;justify-content:center">${fee ? "我已匯款，送出 →" : "完成報名 →"}</button>
+        <button class="btn" type="submit" id="done-submit" style="width:100%;justify-content:center">${fee ? "送出繳費資料，等待對帳 →" : "完成報名 →"}</button>
         <div class="reg-msg" id="done-msg" role="status" aria-live="polite"></div>
       </form>`;
   }
   if (reg.status === "reviewing") {
-    return `${head}<p style="margin-top:10px">你的 ${when} 匯款資料已送出，等幹部對帳完成就報名成功，到時候會寄確認信給你。</p>
+    return `${head}<p style="margin-top:10px"><b>尚未完成報名。</b>已保留 ${when} 的名額，請勿重複匯款。幹部確認收款後才會顯示報名成功並寄出確認信。</p>
       <div class="recipe-note" style="margin-top:12px">匯款帳號末五碼：<b>${esc(reg.last5)}</b>${reg.transferAt ? `　匯款時間：<b>${fmtTransfer(reg.transferAt)}</b>` : ""}　金額：NT$${fee}${reg.friends ? `<br>共同參與人：${esc(reg.friends)}` : ""}</div>
       <p class="form-hint" style="margin-top:10px">資料填錯或需要更改場次，請聯絡幹部。</p>`;
   }
   return `${head}<p style="margin-top:10px">你報名的場次：${when}${reg.group ? `，分在第 <b>${esc(reg.group)}</b> 組` : ""}</p>
     ${reg.friends ? `<p class="form-hint" style="margin-top:6px">共同參與人：${esc(reg.friends)}</p>` : ""}
-    <p class="form-hint" style="margin-top:10px">確認信已寄到你的信箱。需要更改場次請聯絡幹部。</p>`;
+    <p class="form-hint" style="margin-top:10px">請留意信箱中的報名確認信。需要更改場次請聯絡幹部。</p>`;
 }
 
 // 之前保留的名額逾期被取消：在報名區上方提醒
@@ -304,6 +305,7 @@ function actionBoxInner(c, user) {
   const ph = phaseOf(c);
   const reg = user && user.registrations.find(r => r.classId === c.id);
   if (!hasSignup(c)) return `<p>這是社團活動，不需要報名，歡迎直接來現場！</p>`;
+  if (reg?.status === "reviewing") return regResultHTML(c, reg, user);
   if (ph === "done") return `<p>${c.type === "class" ? "這堂社課" : "這個活動"}已經結束囉，期待下一次！</p>`;
   if (user && user.role === "staff") return `<p>${STAFF_NO_SIGNUP}</p><p class="form-hint" style="margin-top:8px">參與名單、對帳和分組請用下方的幹部工具。</p>`;
   if (!c.sessions.length) return `<p>場次還沒公布，敬請期待！</p>`;
@@ -463,7 +465,16 @@ function bindCompletion(c) {
     let res;
     try { res = await callWithRetry(() => Api.complete(f.dataset.reg, f.friends.value.trim(), f.last5 ? f.last5.value.trim() : "", readTransferTime(f))); }
     catch { btn.disabled = false; btn.textContent = label; msg.innerHTML = "<b>網路不穩，沒有送出</b>，請再按一次。"; return; }
-    if (res.ok || res.code === "expired") { PAGES["event-detail"](); return; }   // 逾期：重畫後會看到提醒和報名表
+    if (res.ok || res.code === "expired") {
+      PAGES["event-detail"]();
+      const box = $("#action-box");
+      if (box) {
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+        box.scrollIntoView({ block: "center" });
+      }
+      return;
+    }   // 逾期：重畫後會看到提醒和報名表
     btn.disabled = false; btn.textContent = label;
     msg.innerHTML = `<b>${REG_MSG[res.code] || "送出失敗，請再試一次"}</b>`;
   });

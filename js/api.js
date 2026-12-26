@@ -70,6 +70,11 @@ const Api = (function () {
     },
 
     // 第二步：完成報名。正式版：supabase.rpc("complete_registration", { p_reg, p_friends, p_last5, p_transfer_at })
+    async confirmPayment(r) {
+      if (me()?.role !== "staff" || r.status !== "reviewing" || !(r.fee > 0)) return false;
+      Store.update("registrations", r.id, { status: "confirmed" });
+      return true;
+    },
     async complete(regId, friends, last5, transferAt) {
       await delay();
       const p = me();

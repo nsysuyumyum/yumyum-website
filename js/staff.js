@@ -468,7 +468,7 @@ const CLASS_FIELDS = [
   { key: "memberOpen", label: "① 學期社員開始報名", type: "datetime-local", required: true },
   { key: "singleOpen", label: "② 單堂社員開始報名", type: "datetime-local", required: true },
   { key: "publicOpen", label: "③ 非社員開始報名", type: "datetime-local", hint: "建議錯開時間（例如晚上 9 點）；每一級從開放時間起可以報名，前面的人也還能繼續報；社員限定活動不用填" },
-  { key: "fee", label: "費用", type: "number", hint: "單堂社員、非社員都是這個金額，報名成功（保留名額）後 24 小時內匯款" },
+  { key: "fee", label: "費用", type: "number", hint: "單堂社員、非社員都是這個金額，保留名額後 24 小時內匯款" },
   { key: "memberPays", label: "學期社員收費", type: "check", checkLabel: "學期社員也要收費（付上面同樣的金額）；不勾＝學期社員免費" },
   { key: "media", label: "社課海報、圖片或 PDF（第一張當封面）", type: "media", frame: "square" },
 ];
@@ -597,7 +597,7 @@ function renderClassStaff() {
   const sessCols = [
     { key: "date", label: "日期", type: "date" }, { key: "time", label: "時間", width: "8em" }, { key: "place", label: "地點", width: "7em" },
     { key: "capacity", label: "名額", type: "number", width: "5em" },
-    { key: "taken", label: "已報名", type: "view", text: r => taken(r) }, { key: "left", label: "剩餘", type: "view", text: r => remaining(r) },
+    { key: "taken", label: "已佔名額", type: "view", text: r => taken(r) }, { key: "left", label: "剩餘", type: "view", text: r => remaining(r) },
   ];
   const all = Store.all("registrations").filter(r => r.classId === c.id);
   const rows = all.filter(r => (rosterState.session === "all" || r.sessionId === rosterState.session) && (!rosterState.pendingOnly || r.status === "reviewing"))
@@ -609,7 +609,13 @@ function renderClassStaff() {
     { key: "friends", label: "共同參與人", width: "9em" }, { key: "last5", label: "末五碼", width: "4.5em" },
     { key: "transferAt", label: "匯款時間", type: "view", text: r => fmtTransfer(r.transferAt) },
     { key: "fee", label: "金額", type: "view", text: r => r.fee ? `NT$${r.fee}` : "免費" },
-    { key: "status", label: "狀態", type: "select", options: STATUS_OPTS, text: r => optLabel(STATUS_OPTS, r.status) + (r.status === "held" ? `（${holdUntil(r)} 前）` : r.cancelReason === "expired" ? "（逾期自動取消）" : "") },
+    { key: "status", label: "狀態", type: "select", options: STATUS_OPTS,
+      html: r => {
+        const options = STATUS_OPTS.filter(([value]) => value === r.status || !r.fee || ["cancelled","held"].includes(value));
+        return `<select data-k="status" aria-label="報名狀態">${options.map(([value,label]) => `<option value="${value}" ${value === r.status ? "selected" : ""}>${label}</option>`).join("")}</select>
+          ${r.status === "reviewing" && r.fee > 0 ? '<button type="button" class="btn-sm caramel" data-reconcile>確認收款</button>' : ""}`;
+      },
+      text: r => optLabel(STATUS_OPTS, r.status) + (r.status === "held" ? `（${holdUntil(r)} 前）` : r.cancelReason === "expired" ? "（逾期自動取消）" : "") },
     { key: "group", label: "組別", width: "3em" },
   ];
   const live = all.filter(r => r.status !== "cancelled" && (rosterState.session === "all" || r.sessionId === rosterState.session));
@@ -635,8 +641,8 @@ function renderClassStaff() {
       <label class="check-line"><input type="checkbox" data-f="pending" ${rosterState.pendingOnly ? "checked" : ""}> 只看待對帳</label>
       <span class="spacer"></span>${exportButtons("roster")}
     </div>
-    <div class="stat-row"><div><b>${live.length}<small>/${cap}</small></b>已報名／名額</div>${KIND_OPTS.map(([k, l]) => `<div><b>${n(k)}</b>${l}</div>`).join("")}<div><b>${held.length}</b>待完成</div><div><b>${pending.length}</b>待對帳</div></div>
-    <p class="form-hint" style="margin:6px 0 10px">對帳：核對末五碼和金額後，把「已匯款・待對帳」改成「報名成功」（之後會自動寄確認信）。「保留名額・待完成」超過 ${HOLD_HOURS} 小時會自動取消並釋出名額，不用手動處理。</p>
+    <div class="stat-row"><div><b>${live.length}<small>/${cap}</small></b>已佔名額／總名額</div><div><b>${live.filter(r => r.status === "confirmed").length}</b>報名成功</div>${KIND_OPTS.map(([k, l]) => `<div><b>${n(k)}</b>${l}</div>`).join("")}<div><b>${held.length}</b>待完成</div><div><b>${pending.length}</b>待對帳</div></div>
+    <p class="form-hint" style="margin:6px 0 10px">對帳：請核對銀行入帳金額、匯款時間及末五碼，再按「確認收款」。確認後才會完成報名並排入寄信佇列。「保留名額・待完成」超過 ${HOLD_HOURS} 小時會自動取消並釋出名額，不用手動處理。</p>
     ${editableTable("registrations", cols, rows, { empty: rosterState.pendingOnly ? "沒有待對帳 🎉" : "還沒有人報名", rowClass: r => r.status === "cancelled" ? "muted" : r.status === "reviewing" ? "review" : r.status === "held" ? "held" : "" })}
 
     ${waitlistPanel(c)}
@@ -687,6 +693,20 @@ function renderClassStaff() {
       const d = Store.all("classes"); d.splice(d.indexOf(c), 1); Store.save(); go("event.html");
     },
   }));
+  box.querySelectorAll("[data-reconcile]").forEach(button => button.addEventListener("click", async () => {
+    const r = Store.get("registrations", button.closest("tr").dataset.id);
+    if (!r || r.status !== "reviewing" || !(r.fee > 0)) return;
+    if (!confirm(`確認已收到 ${r.name} 的 NT${r.fee}？\n末五碼 ${r.last5}　匯款時間 ${fmtTransfer(r.transferAt)}\n確認後將完成報名並寄送成功通知。`)) return;
+    button.disabled = true;
+    try {
+      const ok = await Api.confirmPayment(r);
+      rerender();
+      toast(ok ? "已確認收款，報名成功" : "資料有變動，請重新核對");
+    } catch {
+      button.disabled = false;
+      toast("無法確認對帳結果，請重新整理後核對");
+    }
+  }));
   box.querySelector("[data-add-session]").addEventListener("click", () => {
     box.querySelector("[data-edit]").click();
     if (c.sessions.length) document.querySelector(".modal [data-more-slot]").click();
@@ -702,7 +722,7 @@ function renderClassStaff() {
     if (e.target.closest("[data-export]")) downloadSheet(fname(), cols, exp);
     if (e.target.closest("[data-signin]")) {
       const sess = c.sessions.filter(s => rosterState.session === "all" || s.id === rosterState.session);
-      const sheets = sess.map(s => ({ title: `${fmtDate(s.date)} ${s.time || ""} ${c.title}`.replace(/\s+/g, " "), groups: groupsOf(activeRegs().filter(r => r.classId === c.id && r.sessionId === s.id)) }))
+      const sheets = sess.map(s => ({ title: `${fmtDate(s.date)} ${s.time || ""} ${c.title}`.replace(/\s+/g, " "), groups: groupsOf(activeRegs().filter(r => r.classId === c.id && r.sessionId === s.id && r.status === "confirmed")) }))
         .filter(x => x.groups.length);
       if (!sheets.some(x => x.groups.some(g => g.label !== "未分組"))) { toast("還沒有分組，請先按「產生分組」"); return; }
       const name = `簽到表_${c.title}${sess.length === 1 ? "_" + fmtDate(sess[0].date, false).replace("/", "-") : ""}`;
@@ -711,7 +731,7 @@ function renderClassStaff() {
     if (e.target.closest("[data-group]")) {
       const size = +box.querySelector("#group-size").value || 4, notes = [];
       c.sessions.filter(s => rosterState.session === "all" || s.id === rosterState.session).forEach(s => {
-        const regs = activeRegs().filter(r => r.classId === c.id && r.sessionId === s.id);
+        const regs = activeRegs().filter(r => r.classId === c.id && r.sessionId === s.id && r.status === "confirmed");
         const res = Grouping.makeGroups(regs.map(r => ({ id: r.sid || r.id, name: r.name, friends: r.friends, _id: r.id })), { groupSize: size });
         res.groups.forEach((g, i) => g.forEach(p => Store.update("registrations", p._id, { group: String(i + 1) })));
         res.notes.forEach(x => notes.push(`${sessLabel(s)}：${x}`));
