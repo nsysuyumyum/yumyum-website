@@ -17,6 +17,61 @@ create table if not exists club_private.mail_jobs (
 revoke all on club_private.mail_jobs, club_private.mail_key from public,anon,authenticated;
 create index if not exists mail_ready on club_private.mail_jobs(created_at) where state='queued';
 
+-- Existing installations may rerun this file. Previously sent messages stay sent.
+alter table public.application_decisions add column if not exists promoted boolean not null default false;
+alter table public.application_decisions add column if not exists offer_requested boolean not null default false;
+alter table club_private.mail_jobs drop constraint if exists mail_jobs_kind_check;
+alter table club_private.mail_jobs add constraint mail_jobs_kind_check
+  check (kind in ('held','promoted','confirmed','published','offer','finalized'));
+
+create or replace function club_private.track_promotion() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  if new.decision is distinct from old.decision then
+    new.promoted := new.decision='member' and exists (
+      select from public.application_rounds where id=new.round_id and published and not finalized);
+    new.offer_requested := false;
+    update club_private.mail_jobs j set state='skipped',updated_at=now()
+      from public.applications a where a.id=j.source_id and a.round_id=new.round_id
+      and upper(a.sid)=upper(new.sid) and j.kind in ('offer','published') and j.state='queued';
+  end if;
+  return new;
+end $$;
+revoke all on function club_private.track_promotion() from public,anon,authenticated;
+drop trigger if exists track_promotion on public.application_decisions;
+create trigger track_promotion before update of decision on public.application_decisions
+  for each row execute function club_private.track_promotion();
+
+create or replace function public.staff_queue_offer(p_round uuid,p_sid text) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare a_id uuid; due date;
+begin
+  if not public.is_staff() then return jsonb_build_object('ok',false,'code','forbidden'); end if;
+  select fee_due into due from public.application_rounds where id=p_round and published and not finalized
+    and id=(select id from public.application_rounds order by created_at desc limit 1) for update;
+  if not found then return jsonb_build_object('ok',false,'code','closed'); end if;
+  if due < (now() at time zone 'Asia/Taipei')::date then
+    return jsonb_build_object('ok',false,'code','overdue');
+  end if;
+  select a.id into a_id from public.applications a
+    join public.application_decisions d on a.round_id=d.round_id and upper(a.sid)=upper(d.sid)
+    join public.profiles p on p.id=a.user_id and upper(p.sid)=upper(a.sid)
+    join auth.users u on u.id=p.id and u.email_confirmed_at is not null and u.email is not null
+    where a.round_id=p_round and upper(a.sid)=upper(p_sid) and d.decision='member'
+      and d.promoted and not d.offer_requested and p.fee_status='unpaid' and p.role<>'staff'
+    for update of d,p;
+  if not found then return jsonb_build_object('ok',false,'code','not_eligible'); end if;
+  insert into club_private.mail_jobs(source_id,kind) values(a_id,'offer')
+    on conflict(source_id,kind) do update set state='queued',created_at=now(),updated_at=now()
+      where club_private.mail_jobs.state in ('skipped','failed');
+  if not found then return jsonb_build_object('ok',false,'code','already_requested'); end if;
+  update public.application_decisions set offer_requested=true
+    where round_id=p_round and upper(sid)=upper(p_sid);
+  return jsonb_build_object('ok',true);
+end $$;
+revoke all on function public.staff_queue_offer(uuid,text) from public,anon;
+grant execute on function public.staff_queue_offer(uuid,text) to authenticated;
+
 create or replace function club_private.enqueue_mail() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
@@ -26,15 +81,19 @@ begin
     end if;
   elsif tg_table_name='waitlist' then
     -- staff_promote_waitlist inserts the hold before updating the waitlist in one transaction.
-    update club_private.mail_jobs j set kind='promoted'
-    from public.registrations r where j.source_id=r.id and j.kind='held' and j.state='queued'
+    insert into club_private.mail_jobs(source_id,kind)
+    select r.id,'promoted'
+    from public.registrations r where r.user_id is not null
       and r.session_id=new.session_id and r.user_id=new.user_id and r.status='held'
-      and r.created_at=now();
+      and r.created_at=now() on conflict do nothing;
   elsif new.published then
     if (not old.published) or (new.finalized and not old.finalized) then
       insert into club_private.mail_jobs(source_id,kind)
-      select id,case when new.finalized then 'finalized' else 'published' end
-      from public.applications where round_id=new.id and user_id is not null on conflict do nothing;
+      select a.id,case when new.finalized then 'finalized' else 'published' end
+      from public.applications a where a.round_id=new.id and a.user_id is not null
+        and ((new.finalized and a.result='single') or (not new.finalized and exists (
+          select from public.application_decisions d where d.round_id=new.id and upper(d.sid)=upper(a.sid)
+            and d.decision='member'))) on conflict do nothing;
     end if;
   end if;
   return new;
@@ -67,17 +126,25 @@ begin
   if p_action<>'claim' or p_action is null then raise exception 'invalid action'; end if;
   update club_private.mail_jobs set state='uncertain',updated_at=now()
     where state='sending' and updated_at<now()-interval '15 minutes';
-  for j in select * from club_private.mail_jobs where state='queued'
-    and (p_results or kind not in ('published','finalized'))
-    order by (kind in ('published','finalized')),created_at limit 30 for update skip locked
+  for j in select q.* from club_private.mail_jobs q where state='queued'
+    and (kind<>'held' or not exists (
+      select from public.registrations h where h.id=q.source_id and h.status='held' and h.fee>0
+        and h.created_at+public.hold_window()>now()+interval '6 hours'))
+    and (p_results or kind not in ('published','offer','finalized'))
+    order by case when kind='finalized' then 2 when kind in ('published','offer') then 1 else 0 end,created_at limit 30 for update skip locked
   loop
-    if j.kind in ('published','finalized') then
+    if j.kind in ('published','offer','finalized') then
       select jsonb_build_object('to',u.email,'semester',r.semester,'fee',r.semester_fee,'due',r.fee_due,
-        'demoted',d.demoted,'result',case when r.finalized then coalesce(a.result,'none') else coalesce(d.decision,'none') end)
+        'feeStatus',p.fee_status,'result',case when r.finalized then coalesce(a.result,'none') else coalesce(d.decision,'none') end)
       into payload from public.applications a join public.application_rounds r on r.id=a.round_id
       join auth.users u on u.id=a.user_id and u.email_confirmed_at is not null
+      join public.profiles p on p.id=a.user_id and upper(p.sid)=upper(a.sid)
       left join public.application_decisions d on d.round_id=r.id and upper(d.sid)=upper(a.sid)
       where a.id=j.source_id and r.published and r.finalized=(j.kind='finalized')
+        and ((j.kind='finalized' and a.result='single')
+          or (j.kind='published' and d.decision='member' and not d.promoted)
+          or (j.kind='offer' and d.decision='member' and d.promoted and d.offer_requested
+              and p.fee_status='unpaid' and (r.fee_due is null or r.fee_due >= (now() at time zone 'Asia/Taipei')::date)))
         and r.id=(select id from public.application_rounds order by created_at desc limit 1);
     else
       select jsonb_build_object('to',u.email,'title',c.title,'classId',c.id,'date',s.date,
@@ -88,11 +155,11 @@ begin
       join auth.users u on u.id=r.user_id and u.email_confirmed_at is not null
       where r.id=j.source_id and s.date >= (now() at time zone 'Asia/Taipei')::date
         and ((j.kind='confirmed' and r.status='confirmed') or
-          (j.kind in ('held','promoted') and r.status='held' and r.created_at+public.hold_window()>now()));
+          ( (j.kind='promoted' or (j.kind='held' and r.fee>0 and r.created_at+public.hold_window()<=now()+interval '6 hours')) and r.status='held' and r.created_at+public.hold_window()>now()));
     end if;
     if payload->>'to' is not null then
       update club_private.mail_jobs set state='sending',updated_at=now() where id=j.id;
-      return payload || jsonb_build_object('id',j.id,'kind',j.kind);
+      return payload || jsonb_build_object('id',j.id,'kind',case when j.kind='offer' then 'published' else j.kind end,'offer',j.kind='offer');
     end if;
     update club_private.mail_jobs set state='skipped',updated_at=now() where id=j.id;
   end loop;
@@ -101,4 +168,5 @@ end $$;
 revoke all on function public.club_mail_worker(text,text,uuid,boolean) from public,authenticated;
 grant execute on function public.club_mail_worker(text,text,uuid,boolean) to anon;
 commit;
+notify pgrst, 'reload schema';
 select secret as mail_key from club_private.mail_key;

@@ -172,6 +172,15 @@ const Api = (function () {
       return { ok: true, member: d.filter(x => x.decision === "member").length, single: d.filter(x => x.decision === "single").length };
     },
     // 幹部：對帳期間手動移出中選名單（single）或從候補遞補（member）
+    async staffQueueOffer(roundId, sid) {
+      const r = currentRound();
+      const d = Store.all("decisions").find(x => x.roundId === roundId && x.sid === sid);
+      if (!isReconciling(r) || r.id !== roundId || !d?.promoted || d.offerRequested || userBySid(sid)?.feeStatus !== "unpaid") return { ok:false };
+      if (r.feeDue && r.feeDue < TODAY) return { ok:false, code:"overdue" };
+      d.offerRequested = true;
+      Store.save();
+      return { ok:true };
+    },
     async staffSetDecision(roundId, sid, decision) {
       const r = currentRound();
       if (!isReconciling(r) || r.id !== roundId) return { ok: false, code: "not_reconciling" };
@@ -179,6 +188,8 @@ const Api = (function () {
       const u = Store.all("users").find(x => String(x.sid || "").toUpperCase() === sid);
       if (!d || !u) return { ok: false, code: "not_found" };
       if (decision === "single" && u.feeStatus === "paid") return { ok: false, code: "already_paid" };
+      d.promoted = decision === "member" && d.decision === "single";
+      d.offerRequested = false;
       d.demoted = decision === "single";
       d.decision = decision;
       if (decision === "member") { u.feePaid = false; u.feeStatus = "unpaid"; u.feeLast5 = ""; u.feeTransferAt = ""; }

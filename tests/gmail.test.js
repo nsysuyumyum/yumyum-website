@@ -48,6 +48,12 @@ test("同一單堂社員結果依初選與定案顯示不同資格",()=>{
     assert.match(mail.body,/查看錄取結果\nhttps:.*membership\.html/);
     assert.doesNotMatch(mail.htmlBody + mail.body,/NT\$|繳費期限|2027-01-10|匯款資訊/);
   }
+  const offer=renderMail({...job,kind:"published",result:"member",offer:true,feeStatus:"unpaid"});
+  assert.match(offer.subject,/遞補成功/);
+  assert.match(offer.body,/繳費期限 2027-01-10/);
+  const submitted=renderMail({...job,kind:"published",result:"member",feeStatus:"reviewing"});
+  assert.doesNotMatch(submitted.body,/NT\$|繳費期限/);
+  assert.match(renderMail({...base,kind:"held"}).subject,/繳費截止提醒/);
   const member=renderMail({...job,kind:"published",result:"member"});
   assert.match(member.body,/學期社費 NT\$200/);
   assert.match(member.body,/繳費期限 2027-01-10/);

@@ -29,7 +29,7 @@ function membershipStatusHTML(r, user, app) {
       <p class="form-hint" style="margin-top:8px">最終名單定案前大家的身分都暫時是非社員，定案後才會換成新身分組。</p>`;
     if (!user) return `<div class="apply-status">${head}<p style="margin-top:16px"><a class="btn" href="login.html">用 Google 登入後申請 →</a></p></div>`;
     if (user.savedRole === "staff") return `<div class="apply-status">${head}<p style="margin-top:12px" class="form-hint">你是幹部，不需要申請。</p></div>`;
-    if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ 已收到你的申請</h3><p>送出時間 ${new Date(app.created_at).toLocaleString("zh-TW", { hour12: false }).slice(0, 16)}。結果會在 ${fmtDate(r.publishAt) || "截止後"} 公布在這裡，也會寄信通知。</p></div></div>`;
+    if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ 已收到你的申請</h3><p>送出時間 ${new Date(app.created_at).toLocaleString("zh-TW", { hour12: false }).slice(0, 16)}。結果會在 ${fmtDate(r.publishAt) || "截止後"} 公布在這裡。學期社員中選者會先收到通知，單堂社員於名單定案後通知。</p></div></div>`;
     return `<div class="apply-status">${head}
       <form id="apply-form" class="reg-form" style="margin-top:18px">
         <div class="form-row two">
@@ -50,7 +50,7 @@ function membershipStatusHTML(r, user, app) {
 
   if (st === "closed") {
     return `<div class="apply-status"><span class="event-status soon">已截止・待公布</span><h2>${esc(r.semester)} 學期社員申請已截止</h2>
-      <p>結果將於 <b>${fmtDate(r.publishAt) || "近期"}</b> 公布在這裡，也會寄信通知。</p>
+      <p>結果將於 <b>${fmtDate(r.publishAt) || "近期"}</b> 公布在這裡。學期社員中選者會先收到通知，單堂社員於名單定案後通知。</p>
       ${app ? `<p style="margin-top:8px">✅ 已收到你的申請，請等候結果。</p>` : ""}
       <p class="form-hint" style="margin-top:8px">最終名單定案前大家的身分都暫時是非社員。</p></div>`;
   }
@@ -79,7 +79,7 @@ function membershipStatusHTML(r, user, app) {
           <button class="btn" type="submit" id="fee-submit" style="width:100%;justify-content:center">我已匯款，送出 →</button>
           <div class="reg-msg" id="fee-msg" role="status" aria-live="polite"></div>
         </form>`
-      : fs === "reviewing" ? `<p style="margin-top:10px">已送出匯款資料（末五碼 <b>${esc(user.feeLast5)}</b>${user.feeTransferAt ? `、匯款時間 <b>${fmtTransfer(user.feeTransferAt)}</b>` : ""}），等幹部對帳完成就完成繳費，會寄信通知。</p>`
+      : fs === "reviewing" ? `<p style="margin-top:10px">已送出匯款資料（末五碼 <b>${esc(user.feeLast5)}</b>${user.feeTransferAt ? `、匯款時間 <b>${fmtTransfer(user.feeTransferAt)}</b>` : ""}），請等待幹部對帳，並在此查看結果。</p>`
       : `<p style="margin-top:10px">學期社費已繳清，${pendingFinal ? "等最終名單公布就生效。" : "社課在學期社員報名期間選場次就好！"}</p>`}
       <div style="margin-top:14px">${benefitsHTML("member")}</div></div>`;
   }
@@ -129,7 +129,7 @@ function roundLists(r) {
   const rows = Store.all("decisions").filter(d => d.roundId === r.id).map(d => ({ d, u: userBySid(d.sid) })).filter(x => x.u && x.u.role !== "staff");
   const order = { reviewing: 0, unpaid: 1, paid: 2 };
   return {
-    chosen: rows.filter(x => x.d.decision === "member").map(x => x.u).sort((a, b) => order[a.feeStatus || "unpaid"] - order[b.feeStatus || "unpaid"]),
+    chosen: rows.filter(x => x.d.decision === "member").map(x => ({ ...x.u, promoted: x.d.promoted, offerRequested: x.d.offerRequested })).sort((a, b) => order[a.feeStatus || "unpaid"] - order[b.feeStatus || "unpaid"]),
     waiting: rows.filter(x => x.d.decision === "single").map(x => ({ ...x.u, demoted: !!x.d.demoted })),
   };
 }
@@ -145,15 +145,20 @@ function reconcileHTML(r) {
   const paid = chosen.filter(u => u.feeStatus === "paid").length;
   const left = chosen.length - paid;
   const chosenCols = [...feeCols(),
+    { key: "_offer", label: "遞補繳費通知", html: u => {
+      if (!u.promoted || u.feeStatus !== "unpaid") return "—";
+      if (u.offerRequested) return "已排入寄送";
+      return `<button type="button" class="btn-sm caramel" data-offer="${esc(upper(u.sid))}">寄送繳費通知</button>`;
+    } },
     { key: "_act", label: "", html: u => u.feeStatus === "paid" ? "" : `${isOverdue(r, u) ? `<span class="event-status closed">已逾期</span> ` : ""}<button class="btn-sm" data-demote="${esc(upper(u.sid))}" type="button">改為單堂社員</button>` }];
   const waitCols = [...WAIT_COLS, { key: "_act", label: "", html: u => `<button class="btn-sm" data-promote="${esc(upper(u.sid))}" type="button">遞補</button>` }];
   return `<p>繳費期限：<b>${r.feeDue ? fmtDate(r.feeDue) : "還沒設定"}</b>　<button class="btn-sm" data-edit-round type="button">✎ 編輯申請設定</button></p>
-    <p class="form-hint">定案前，大家的身分都暫時是非社員。</p>
+    <p class="form-hint">遞補不會自動寄信。請先確認繳費期限，再於中選名單逐人按「寄送繳費通知」。完成對帳並定案後，才會通知單堂社員。</p>
     <div class="admin-toolbar"><b>中選名單（${chosen.length} 人，已繳清 ${paid}）</b><span class="spacer"></span>${exportButtons("fees")}</div>
     ${editableTable("users", chosenCols, chosen, { noDelete: true, empty: "中選名單是空的，請從候補名單遞補", rowClass: u => u.feeStatus === "reviewing" ? "review" : "" })}
     <div class="admin-toolbar"><b>等待候補中（${waiting.length} 人）</b><span class="spacer"></span>${exportButtons("waiting")}</div>
     ${editableTable("waiting", waitCols, waiting, { noDelete: true, empty: "沒有候補的人" })}
-    <div class="admin-toolbar"><button class="btn-sm caramel" data-finalize type="button" ${left || !chosen.length ? "disabled" : ""}>結束對帳，儲存最終學期社員名單（${chosen.length} 人）</button>
+    <div class="admin-toolbar"><button class="btn-sm caramel" data-finalize type="button" ${left || !chosen.length ? "disabled" : ""}>完成對帳，定案並通知單堂社員（${chosen.length} 人）</button>
       <span class="form-hint">${!chosen.length ? "中選名單沒有人，不能結束" : left ? `還有 ${left} 人未繳清：請對帳，或改為單堂社員` : "候補中的人會在這時成為單堂社員"}</span></div>`;
 }
 
@@ -292,10 +297,24 @@ function bindMembershipStaff(box, r, rerender) {
       msg.textContent = problem;
       if (problem) { pub.dataset.sure = ""; pub.textContent = "公布結果"; return; }
       const sure = `${m.join()}|${sg.join()}`;   // 名單改過就要重新確認
-      if (pub.dataset.sure !== sure) { pub.dataset.sure = sure; pub.textContent = `確定公布？學期社員 ${m.length}、單堂社員 ${sg.length}，再按一次`; return; }
+      if (pub.dataset.sure !== sure) { pub.dataset.sure = sure; pub.textContent = `確定公布？只通知學期社員 ${m.length} 人，候補 ${sg.length} 人暫不寄信`; return; }
       pub.disabled = true;
       const res = await Api.staffPublish(r.id);
+      if (!res.ok) { pub.disabled = false; toast("公布失敗，請重新確認名單"); return; }
       toast(`已公布：中選 ${res.member} 人、候補 ${res.single} 人，接著對帳`);
+      return rerender();
+    }
+    const offer = t.closest("[data-offer]");
+    if (offer) {
+      const sid = offer.dataset.offer;
+      const u = userBySid(sid);
+      if (!u || !confirm(`寄送遞補繳費通知給 ${u.name}（${sid}）？\n學期社費 NT${r.semesterFee}，期限：${r.feeDue || "未設定"}`)) return;
+      offer.disabled = true;
+      try {
+        const res = await Api.staffQueueOffer(r.id, sid);
+        toast(res.ok ? (Store.live ? "已排入寄送佇列" : "預覽模式，不會實際寄信") :
+          res.code === "overdue" ? "請先更新已過期的繳費期限" : "未新增通知，請確認遞補及繳費狀態");
+      } catch { toast("無法確認寄送狀態，請重新整理"); }
       return rerender();
     }
     const move = t.closest("[data-demote],[data-promote]");
@@ -303,12 +322,12 @@ function bindMembershipStaff(box, r, rerender) {
       const down = move.hasAttribute("data-demote");
       if (move.dataset.sure !== "1") { move.dataset.sure = "1"; move.textContent = down ? "確定移到候補？" : "確定遞補？"; return; }
       const res = await Api.staffSetDecision(r.id, down ? move.dataset.demote : move.dataset.promote, down ? "single" : "member");
-      toast(res.ok ? (down ? "已改為單堂社員（定案時生效）" : "已遞補，等待繳費") : "沒有完成，請重新整理再試");
+      toast(res.ok ? (down ? "已改為單堂社員（定案時生效）" : "已遞補，請在中選名單手動寄送繳費通知") : "沒有完成，請重新整理再試");
       return rerender();
     }
     const fin = t.closest("[data-finalize]");
     if (fin) {
-      if (fin.dataset.sure !== "1") { fin.dataset.sure = "1"; fin.textContent = "確定定案？身分組會更新，再按一次"; return; }
+      if (fin.dataset.sure !== "1") { fin.dataset.sure = "1"; fin.textContent = "確定定案並通知單堂社員？再按一次確認"; return; }
       fin.disabled = true;
       const res = await Api.staffFinalize(r.id);
       toast(res.ok ? `已儲存最終名單：學期社員 ${res.member} 人` : "還有人未繳清，不能定案");

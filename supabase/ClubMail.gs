@@ -38,7 +38,7 @@ function renderMail(j) {
   let heading, title, lines, url, button;
   if (["published","finalized"].includes(j.kind)) {
     const final = j.kind === "finalized";
-    heading = final ? "社員最終結果" : "社員初選結果";
+    heading = final ? "社員最終結果" : j.offer ? "學期社員遞補成功・繳費通知" : "學期社員中選通知";
     title = j.semester;
     url = SITE + "membership.html";
     button = "查看錄取結果";
@@ -54,12 +54,15 @@ function renderMail(j) {
     } else {
       lines = [j.result === "member" ? (final ? "學期社員" : "學期社員中選，完成繳費並公布最終名單後生效") : "未錄取"];
     }
-    if (!final && j.result === "member") {
+    if (!final && j.result === "member" && (!j.feeStatus || j.feeStatus === "unpaid")) {
+      if (!j.offer) heading += "・繳費通知";
       lines.push("學期社費 NT$" + j.fee, j.due ? "繳費期限 " + j.due : "請查看網站的繳費說明", "如已繳費，請登入確認對帳狀態，勿重複匯款。");
+    } else if (!final && j.result === "member") {
+      lines = [j.feeStatus === "paid" ? "學期社費已確認，請等待名單定案。" : "已收到繳費資料，請等待幹部對帳，無須再次繳費。"];
     }
   } else {
     const done = j.kind === "confirmed";
-    heading = done ? "報名成功" : j.kind === "promoted" ? "候補遞補成功" : "名額已保留";
+    heading = done ? "報名成功" : j.kind === "promoted" ? "候補遞補成功" : "社課繳費截止提醒";
     title = j.title;
     lines = [j.date + "　" + (j.time || "時間待定"), j.place || "地點待定"];
     url = SITE + "event-detail.html?id=" + encodeURIComponent(j.classId);
