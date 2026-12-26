@@ -41,11 +41,19 @@ function renderMail(j) {
     heading = final ? "社員最終結果" : "社員初選結果";
     title = j.semester;
     url = SITE + "membership.html";
-    button = "查看我的申請結果";
-    const result = final
-      ? {member:"學期社員", single:"單堂社員", none:"未錄取"}
-      : {member:"學期社員中選，完成繳費並公布最終名單後生效", single:j.demoted ? "已移出中選名單" : "學期社員候補中，最終身分請以定案結果為準", none:"未錄取"};
-    lines = [result[j.result]];
+    button = "查看錄取結果";
+    if (j.result === "single") {
+      if (final) {
+        heading = "單堂社員錄取通知";
+        lines = ["恭喜你錄取本學期的單堂社員！", "單堂社員免繳學期社費，無須辦理入社繳費手續。",
+          "日後若報名付費社課，請在保留名額後依該場次的通知繳費。"];
+      } else {
+        lines = [j.demoted ? "你已移出學期社員中選名單。" : "學期社員候補中。若有名額釋出，請留意網站上的遞補結果。",
+          "目前無須繳交學期社費。若最終名單公布時未遞補為學期社員，你將成為單堂社員。"];
+      }
+    } else {
+      lines = [j.result === "member" ? (final ? "學期社員" : "學期社員中選，完成繳費並公布最終名單後生效") : "未錄取"];
+    }
     if (!final && j.result === "member") {
       lines.push("學期社費 NT$" + j.fee, j.due ? "繳費期限 " + j.due : "請查看網站的繳費說明", "如已繳費，請登入確認對帳狀態，勿重複匯款。");
     }

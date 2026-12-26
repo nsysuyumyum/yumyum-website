@@ -36,9 +36,21 @@ test("保留與遞補提供繳費資訊，免繳費與已確認不催款",()=>{
 });
 
 test("同一單堂社員結果依初選與定案顯示不同資格",()=>{
-  const job={...base,semester:"春季",result:"single"};
-  assert.match(renderMail({...job,kind:"published"}).body,/候補中/);
-  assert.match(renderMail({...job,kind:"finalized"}).body,/單堂社員/);
+  const job={...base,semester:"春季",result:"single",due:"2027-01-10"};
+  const initial=renderMail({...job,kind:"published"});
+  const final=renderMail({...job,kind:"finalized"});
+  assert.match(initial.body,/候補中/);
+  assert.match(final.subject,/單堂社員錄取通知/);
+  assert.match(final.body,/免繳學期社費/);
+  for(const mail of [initial,final]){
+    assert.equal(mail.to,job.to);
+    assert.match(mail.htmlBody,/href="https:\/\/nsysuyumyum\.github\.io\/yumyum-website\/membership\.html">查看錄取結果<\/a>/);
+    assert.match(mail.body,/查看錄取結果\nhttps:.*membership\.html/);
+    assert.doesNotMatch(mail.htmlBody + mail.body,/NT\$|繳費期限|2027-01-10|匯款資訊/);
+  }
+  const member=renderMail({...job,kind:"published",result:"member"});
+  assert.match(member.body,/學期社費 NT\$200/);
+  assert.match(member.body,/繳費期限 2027-01-10/);
 });
 
 test("配額保留，寄出結果不明時不重寄",()=>{
