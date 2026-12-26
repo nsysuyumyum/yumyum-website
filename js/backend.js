@@ -4,7 +4,7 @@
    - 開頁時把「這一頁需要、這個人有權限看的資料」讀進 Store（權限由資料庫的 RLS 決定），頁面照舊同步讀 Store
      · 每頁只抓需要的資料：列表頁只拿標題和封面，詳細頁才拿完整內容（PAGE_PLAN）
      · 能同時發的請求一起發：大部分頁面兩趟就讀完
-     · 先顯示上次看過的內容（存在瀏覽器），背景再換成最新資料（CACHE_PAGES；幹部不用）
+     · 先顯示上次看過的內容（存在瀏覽器），背景再換成最新資料（CACHE_PAGES；僅限訪客）
    - 頁面改資料後呼叫 Store.save()：這裡比對上次同步的內容，只把改過的欄位送回資料庫
    - 照片和 PDF 頁面存在 Supabase Storage（media 空間），資料庫只記網址；存檔時才上傳
    - 報名、申請等動作走資料庫函式（rpc），做完重新讀相關資料
@@ -16,11 +16,11 @@ const Backend = (function () {
   // 固定版本：網址不用轉址、瀏覽器可以長期記住；HTML 的 <head> 會先開始下載（build_pages.py 的 preload，版本要一致）
   const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
   const live = /\.github\.io$/i.test(location.hostname) || /[?&]live=1\b/.test(location.search);
+  const PRIVATE_ALBUMS = "club-albums";
   const BUCKET = "media";   // Supabase Storage 的空間名稱（schema.sql 會建立）
   const AUTH_KEY = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;   // supabase-js 在瀏覽器存登入狀態的位置
-  const CACHE_KEY = "ym-cache-v1:";
+  const CACHE_KEY = "ym-cache-v3:";
   const MOVED_KEY = "ym-media-moved-v1";
-  const STAFF_KEY = "ym-staff";   // 上次在這台瀏覽器登入的是幹部（只用來決定要不要提早發請求，權限一律由資料庫判斷）
 
   let client = null, session = null, profileMissing = false;
   let clientReady = null;   // SDK 載入、確認登入狀態之後才能呼叫資料庫
@@ -81,9 +81,9 @@ const Backend = (function () {
       from: r => ({ id: r.id, title: r.title || "", media: r.media || [], art: r.art, tone: r.tone }),
       to: r => ({ id: r.id, title: r.title || "", media: r.media || [], art: r.art || null, tone: r.tone || null }) },
     albums: { table: "albums",
-      from: r => ({ id: r.id, title: r.title || "", date: dot(r.date), photos: r.photos || [], art: r.art, tone: r.tone, link: r.link || "",
+      from: r => ({ id: r.id, title: r.title || "", date: dot(r.date), membersOnly: r.members_only === true, photos: r.photos || [], art: r.art, tone: r.tone, link: r.link || "",
         ...(r.photo_count != null ? { photoCount: r.photo_count } : {}) }),   // 列表頁只拿封面，張數另外算
-      to: a => ({ id: a.id, title: a.title || "", date: dash(a.date), photos: a.photos || [], art: a.art || null, tone: a.tone || null, link: a.link || null }) },
+      to: a => ({ id: a.id, title: a.title || "", date: dash(a.date), members_only: a.membersOnly === true, photos: a.photos || [], art: a.art || null, tone: a.tone || null, link: a.link || null }) },
     classes: { table: "classes",
       from: r => ({ id: r.id, type: r.type, title: r.title, desc: r.description || "", signup: r.signup, membersOnly: r.members_only, mode: r.mode,
         memberOpen: tw(r.member_open), singleOpen: tw(r.single_open), publicOpen: tw(r.public_open), fee: r.fee, memberPays: r.member_pays,
@@ -136,7 +136,9 @@ const Backend = (function () {
       return { user: s.user, access_token: s.access_token, valid: (s.expires_at || 0) * 1000 > Date.now() + 60e3 };
     } catch { return null; }
   }
-  const isStaffNow = () => { const u = session && db.users.find(x => x.id === session.user.id); return !!(u && u.role === "staff"); };
+  let scope = "none";
+  const canManage = area => scope === "both" || scope === area;
+  const isStaffNow = () => { const u = session && db.users.find(x => x.id === session.user.id); return !!(u && u.role === "staff" && canManage("operations")); };
 
   function remember(t, rows) {   // rows：網頁物件
     if (t === "classes") {
@@ -171,7 +173,7 @@ const Backend = (function () {
   const HEAVY = { news: "media", blog: "media", recipes: "media", classes: "media", albums: "photos" };   // 存照片的欄位
   const LIST_COLS = {   // 列表頁要的欄位（照片欄位另外只拿第一張）
     news: "id,date,type,title,body", blog: "id,date,author,title,body,art,tone", recipes: "id,title,art,tone",
-    albums: "id,title,date,art,tone,link,photo_count",
+    albums: "id,title,date,art,tone,link,members_only,photo_count",
     classes: "id,type,title,description,signup,members_only,mode,member_open,single_open,public_open,fee,member_pays,art,tone",
   };
   const partial = new WeakSet();   // 列表頁讀到的資料只有封面：存檔時不能把照片欄位送回去（會蓋掉其他照片）
@@ -183,14 +185,14 @@ const Backend = (function () {
   async function selectRows(t, mode) {
     const table = MAP[t].table, col = HEAVY[t];
     if (mode === "one" && pageId()) {
-      try { const rows = await rest(`${table}?select=*&id=eq.${encodeURIComponent(pageId())}`); if (rows.length) return { rows, mode: "one" }; }
-      catch (e) { console.warn(e); }
+      try { const rows = await rest(`${table}?select=*&id=eq.${encodeURIComponent(pageId())}`); if (rows.length || t === "albums") return { rows, mode: "one" }; }
+      catch (e) { if (t === "albums") throw e; reportError(e); }
     }
     if (mode === "list") {
       try {
         const rows = await rest(`${table}?${sel(`${LIST_COLS[t]},cover:${col}->0`)}`);
         return { rows: rows.map(({ cover, ...r }) => ({ ...r, [col]: cover ? [cover] : [] })), mode: "list" };
-      } catch (e) { console.warn(`${table}：改成讀整張表`, e); }   // 資料庫還沒更新（例如還沒有 photo_count）就退回整張表
+      } catch (e) { console.warn(`${table}：改成讀整張表`); }   // 資料庫還沒更新（例如還沒有 photo_count）就退回整張表
     }
     return { rows: await rest(`${table}?select=*`), mode: "full" };
   }
@@ -203,17 +205,28 @@ const Backend = (function () {
       return { rows: list, mode: m };
     }
     const { rows, mode: m } = await selectRows(t, mode);
+    if (t === "albums") {
+      const paths = rows.filter(a => a.members_only).flatMap(a => (a.photos || [])
+        .filter(p => p.src?.startsWith("private:")).map(p => p.src.slice(8)));
+      if (paths.length) {
+        await clientReady;
+        for (let i = 0; i < paths.length; i += 100) {
+          const signed = await q(client.storage.from(PRIVATE_ALBUMS).createSignedUrls(paths.slice(i, i + 100), 3600));
+          for (const file of signed) if (file.signedUrl) Media.setPrivateUrl(file.path, file.signedUrl);
+        }
+      }
+    }
     return { rows: rows.map(MAP[t].from), mode: m };
   }
   async function fetchSettings() {
-    const [rounds, sets] = await Promise.all([rest("application_rounds?select=*&order=created_at.desc&limit=1"), rest("settings?select=*")]);
+    const [rounds, sets] = await Promise.all([rest("application_rounds?select=*&order=created_at.desc&limit=1"), rest("settings?key=eq.about&select=key,value")]);
     const about = sets.find(s => s.key === "about");
     return { apply: rounds[0] ? ROUND.from(rounds[0]) : null, about: about ? about.value : null };
   }
   async function fetchSeats(classIds) {   // 指定社課的剩餘名額（報名後更新用）
     const seats = {};
     await Promise.all(classIds.map(async id => {
-      try { (await rest("rpc/seat_counts", { p_class: id })).forEach(r => { seats[r.session_id] = r.taken; }); } catch (e) { console.warn(e); }
+      try { (await rest("rpc/seat_counts", { p_class: id })).forEach(r => { seats[r.session_id] = r.taken; }); } catch (e) { reportError(e); }
     }));
     return seats;
   }
@@ -224,7 +237,7 @@ const Backend = (function () {
       const seats = {};
       (await rest("rpc/seat_counts_upcoming", {})).forEach(r => { seats[r.session_id] = r.taken; });
       return seats;
-    } catch (e) { console.warn("seat_counts_upcoming：改成逐堂查詢", e); return null; }
+    } catch (e) { console.warn("seat_counts_upcoming：改成逐堂查詢"); return null; }
   }
 
   // 讀這一頁要的全部資料：所有表、剩餘名額、伺服器時間同時發，一趟讀完
@@ -232,9 +245,7 @@ const Backend = (function () {
   async function fetchAll() {
     const data = { modes: {}, tables: {}, settings: null, seats: {} };
     const put = t => r => { data.tables[t] = r.rows; data.modes[t] = r.mode; };
-    let seats = null, expired = null;
-    // 上次在這台瀏覽器是幹部：取消逾期保留名額跟其他請求一起發（有取消才重讀報名）
-    const staffHint = !!session && (() => { try { return localStorage.getItem(STAFF_KEY) === session.user.id; } catch { return false; } })();
+    let seats = null;
     const settingsP = fetchSettings();
     // 「成為社員」頁要的自己的申請結果也一起發（不指定輪次＝最新一輪；資料庫還沒更新就等輪次資料再查）
     const wantApp = !!session && document.body.dataset.page === "membership";
@@ -244,16 +255,15 @@ const Backend = (function () {
       wantApp && rest("rpc/my_application", {})
         .catch(() => settingsP.then(s => s.apply ? rest("rpc/my_application", { p_round: s.apply.id }) : null))
         .then(value => settingsP.then(s => { prefetchedApp = { round: s.apply ? s.apply.id : null, value }; }))
-        .catch(e => console.warn(e)),
+        .catch(e => reportError(e)),
       plan.classes && fetchUpcomingSeats().then(s => { seats = s; }),
-      staffHint && rest("rpc/expire_holds", {}).catch(() => 0).then(n => { expired = n; }),
       ...CONTENT.filter(t => plan[t]).map(t => fetchTable(t, plan[t]).then(put(t))),
       ...(session ? PRIVATE : []).map(t => fetchTable(t).then(put(t))),
     ]);
     const me = session && data.tables.users.find(u => u.id === session.user.id), isStaff = !!(me && me.role === "staff");
-    try { if (isStaff) localStorage.setItem(STAFF_KEY, me.id); else localStorage.removeItem(STAFF_KEY); } catch {}
+    scope = isStaff ? await rest("rpc/staff_scope", {}) : "none";
     await Promise.all([
-      isStaff && (staffHint ? Promise.resolve(expired) : rest("rpc/expire_holds", {}).catch(() => 0))
+      canManage("operations") && rest("rpc/expire_holds", {}).catch(() => 0)
         .then(n => n ? fetchTable("registrations").then(put("registrations")) : null),
       data.tables.classes && !seats && fetchSeats(data.tables.classes.filter(isUpcoming).map(c => c.id)).then(s => { seats = s; }),
     ]);
@@ -299,28 +309,34 @@ const Backend = (function () {
 
   /* ---------- 照片和 PDF：存到 Supabase Storage，資料庫只記網址 ---------- */
   const isDataUrl = s => typeof s === "string" && s.startsWith("data:");
-  async function upload(dataUrl, folder) {
+  async function upload(dataUrl, folder, restricted = false) {
     const blob = await (await fetch(dataUrl)).blob();
     const ext = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif" }[blob.type] || "bin";
-    const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+    const name = `${crypto.randomUUID()}.${ext}`;
+    if (restricted) {
+      await q(client.storage.from(PRIVATE_ALBUMS).upload(name, blob, { contentType: blob.type, cacheControl: "0", upsert: false }));
+      return "private:" + name;
+    }
+    const path = folder + "/" + name;
     // 檔名不重複、內容不會變，瀏覽器可以一直記住（一年）
     const { error } = await client.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: "31536000", upsert: false });
     if (error) throw error;
     return client.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
   }
   // 存檔前：把剛上傳（還是 data: 開頭）的圖片傳到檔案空間，換成網址
-  // 上傳失敗（例如還沒建立 media 空間）就先照舊存進資料庫，網站不會壞
+  // 只有公開圖片可退回資料庫儲存。社員相簿上傳失敗時中止存檔。
   let storageBroken = false;
   async function uploadPending() {
-    if (storageBroken) return;
     for (const [t, col] of Object.entries(HEAVY)) for (const row of db[t]) {
-      if (partial.has(row)) continue;
+      const restricted = t === "albums" && row.membersOnly;
+      if (partial.has(row) || (storageBroken && !restricted)) continue;
       for (const it of row[col] || []) if (it && isDataUrl(it.src)) {
+        if (restricted) { it.src = await upload(it.src, t, true); continue; }
         try { it.src = await upload(it.src, t); }
         catch (e) {
-          storageBroken = true; console.warn(e);
+          storageBroken = true; reportError(e);
           (typeof toast === "function" ? toast : alert)("照片沒辦法上傳到檔案空間，這次先存進資料庫（請確認 Supabase 已執行最新的 schema.sql）");
-          return;
+          break;
         }
       }
     }
@@ -330,8 +346,11 @@ const Backend = (function () {
     await ready();
     let moved = 0;
     for (const [t, col] of Object.entries(HEAVY)) {
+      if (!canManage(t === "classes" ? "operations" : "content")) continue;
       const table = MAP[t].table;
-      for (const { id } of await q(client.from(table).select("id"))) {
+      const query = client.from(table).select("id");
+      if (t === "albums") query.eq("members_only", false);
+      for (const { id } of await q(query)) {
         const [row] = await q(client.from(table).select(col).eq("id", id));
         const items = (row && row[col]) || [];
         if (!items.some(it => it && isDataUrl(it.src))) continue;
@@ -349,24 +368,24 @@ const Backend = (function () {
     try { if (localStorage.getItem(MOVED_KEY)) return; } catch { return; }
     setTimeout(() => migrateMedia()
       .then(n => { try { localStorage.setItem(MOVED_KEY, "1"); } catch {} if (n && typeof toast === "function") toast(`已把 ${n} 筆資料的照片搬到檔案空間`); })
-      .catch(e => console.warn("照片搬到檔案空間失敗，下次開網頁再試", e)), 2000);
+      .catch(e => console.warn("照片搬到檔案空間失敗，下次開網頁再試")), 2000);
   }
 
   /* ---------- 上次看過的內容：存在瀏覽器，下次先顯示 ---------- */
-  function authUid() { try { const s = JSON.parse(localStorage.getItem(AUTH_KEY)); return (s && s.user && s.user.id) || ""; } catch { return ""; } }
   const cacheKey = () => `${CACHE_KEY}${document.body.dataset.page}:${pageId()}`;
   function readCache() {
+    if (session) return null;
     try {
       const c = JSON.parse(localStorage.getItem(cacheKey()));
-      return c && c.uid === authUid() && Date.now() - c.at < 7 * 864e5 ? c : null;   // 換了帳號或超過 7 天就不用
+      return c && Date.now() - c.at < 7 * 864e5 ? c : null;
     } catch { return null; }
   }
-  function writeCache(json) {
+  function writeCache(json, tables) {
     const key = cacheKey();
     if (!CACHE_PAGES.has(document.body.dataset.page)) return;
     try {
-      if (isStaffNow()) return localStorage.removeItem(key);   // 幹部不存（會員名單等個資不留在瀏覽器）
-      localStorage.setItem(key, JSON.stringify({ uid: session ? session.user.id : "", user: session ? { id: session.user.id, email: session.user.email } : null, at: Date.now(), data: json }));
+      if (session || tables.albums?.some(a => a.members_only) || PRIVATE.some(t => Object.hasOwn(tables, t))) return clearCache();
+      localStorage.setItem(key, JSON.stringify({ at: Date.now(), data: json }));
     } catch { try { localStorage.removeItem(key); } catch {} }   // 存不下（例如照片還沒搬到檔案空間、資料太大）就不存
   }
   function clearCache() { try { Object.keys(localStorage).filter(k => k.startsWith(CACHE_KEY)).forEach(k => localStorage.removeItem(k)); } catch {} }
@@ -437,7 +456,7 @@ const Backend = (function () {
           lastOk = true;
         } catch (e) {
           lastOk = false;
-          console.error(e);
+          reportError(e);
           (typeof toast === "function" ? toast : alert)(`儲存失敗：${errorText(e)}`);
           await reload([...ORDER.filter(t => t !== "sessions"), "settings"]).catch(() => {});
           if (typeof PAGES === "object" && PAGES[document.body.dataset.page]) PAGES[document.body.dataset.page]();
@@ -452,12 +471,18 @@ const Backend = (function () {
     return lastOk;
   }
   window.addEventListener("beforeunload", e => { if (pending > 0) { e.preventDefault(); e.returnValue = ""; } });
+  // 正式版不將伺服器的錯誤物件、查詢參數或使用者資料寫入主控台。
+  function reportError(e) {
+    if (!live) { console.warn(e); return; }
+    const status = Number.isInteger(e?.status) ? e.status : null;
+    console.warn(status && status >= 400 && status <= 599 ? "資料請求失敗 HTTP " + status : "資料請求失敗");
+  }
   const errorText = e => {
     const m = (e && (e.message || e.details)) || String(e);
     if (/profiles_sid_format/.test(m)) return "學號格式不對（1 個大寫英文字母＋9 位數字）";
     if (/duplicate key.*sid|profiles_sid_key/.test(m)) return "這個學號已經有人註冊了";
     if (/row-level security|permission denied/i.test(m)) return "沒有權限";
-    return m;
+    return live ? "請確認資料及網路連線後重試。" : m;
   };
   // 本機已經知道、不用送回資料庫的改變（例如逾期的保留名額，資料庫自己會處理）
   function acceptLocal(t, row) { if (snap[t]) snap[t].set(keyOf(t, row), JSON.stringify(MAP[t].to(row))); }
@@ -465,7 +490,7 @@ const Backend = (function () {
   /* ---------- 啟動 ---------- */
   function loadSdk() {
     if (window.supabase && window.supabase.createClient) return Promise.resolve();
-    return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = SDK; s.onload = ok; s.onerror = () => fail(new Error("無法載入 Supabase")); document.head.appendChild(s); });
+    return new Promise((ok, fail) => { const s = document.createElement("script"); s.integrity = "sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"; s.crossOrigin = "anonymous"; s.src = SDK; s.onload = ok; s.onerror = () => fail(new Error("無法載入 Supabase")); document.head.appendChild(s); });
   }
   // 一執行到這個檔案就開始讀資料（不等頁面載完、不等 SDK）：SDK 同時在背景下載，只有寫入和登入才需要
   // 例外：登入頁（Google 登入回來要先換憑證）、瀏覽器存的憑證過期了，要等 SDK 處理好登入狀態再讀
@@ -478,7 +503,15 @@ const Backend = (function () {
       client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } });
       const s = (await client.auth.getSession()).data.session;
       sdkSettled = true;
-      client.auth.onAuthStateChange((_event, next) => { if (sdkSettled && next) session = next; });
+      client.auth.onAuthStateChange((_event, next) => {
+        if (!sdkSettled) return;
+        if (_event === "SIGNED_OUT" && session) {
+          session = null;
+          scope = "none";
+          clearCache();
+          location.replace("index.html");
+        } else if (next) session = next;
+      });
       return s;
     })();
     chain = clientReady.catch(() => {});   // 存檔要等 SDK 好了
@@ -491,20 +524,25 @@ const Backend = (function () {
   // SDK 確認的登入身分跟一開始用的不一樣（例如在別的分頁登出了）就重讀；回傳 true 表示頁面要重畫
   async function verifySession() {
     let real;
-    try { real = await clientReady; } catch (e) { console.warn(e); return false; }
+    try { real = await clientReady; } catch (e) { reportError(e); return false; }
     const was = session ? session.user.id : "";
     session = real;
     if ((real ? real.user.id : "") === was || touched) return false;
     const data = await fetchAll(), json = JSON.stringify(data);
     applyAll(data);
-    writeCache(json);
+    writeCache(json, data.tables);
     return true;
   }
   // 有存上次內容的頁面：init 馬上回來讓頁面先畫出來；refreshed 等最新資料讀完（有變才回傳 true，頁面要重畫）
   async function init() {
     if (!live) return;
     document.documentElement.classList.add("live");
+    try {
+      Object.keys(localStorage).filter(k => /^ym-cache-v[12]:/.test(k)).forEach(k => localStorage.removeItem(k));
+    } catch {}
     if (!early) start();
+    if (session) clearCache();
+    try { localStorage.removeItem("ym-staff"); } catch {}
     const hooks = { save, flush, live: true };
     const cached = CACHE_PAGES.has(document.body.dataset.page) ? readCache() : null;
     if (cached) {
@@ -514,7 +552,7 @@ const Backend = (function () {
         const data = await early, json = JSON.stringify(data);
         let changed = json !== cached.data;
         if (changed && touched) changed = false;   // 讀取期間已經開始改資料：不覆蓋，下次開網頁再更新
-        else { if (changed) applyAll(data); writeCache(json); }
+        else { if (changed) applyAll(data); writeCache(json, data.tables); }
         const again = await verifySession();
         if (isStaffNow()) startMigration();
         return changed || again;
@@ -524,7 +562,7 @@ const Backend = (function () {
     const data = await early, json = JSON.stringify(data);
     applyAll(data);
     Store.attach(db, hooks);
-    writeCache(json);
+    writeCache(json, data.tables);
     refreshed = verifySession().then(again => { if (isStaffNow()) startMigration(); return again; });
   }
 
@@ -551,7 +589,7 @@ const Backend = (function () {
     let res;
     await ready();
     try { res = await q(client.rpc(name, args)); }
-    catch (e) { console.error(e); return { ok: false, code: "error", message: errorText(e) }; }
+    catch (e) { reportError(e); return { ok: false, code: "error", message: errorText(e) }; }
     if (after.length) await reload(after);
     return res;
   }
@@ -576,7 +614,7 @@ const Backend = (function () {
     async myApplication(roundId) {
       // 開頁時已經一起讀好的就直接用（只用一次；送出申請後重畫會重新查）
       if (prefetchedApp && prefetchedApp.round === roundId) { const v = prefetchedApp.value; prefetchedApp = null; return v; }
-      await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { console.error(e); return null; } },
+      await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { reportError(e); return null; } },
     submitSemesterFee: (last5, transferAt) => rpc("submit_semester_fee", { p_last5: last5, p_transfer_at: transferAt || "" }, ["users"]),
     staffPublish: roundId => rpc("staff_publish_results", { p_round: roundId }, ["users", "settings", "decisions", "applications"]),
     staffSetDecision: (roundId, sid, decision) => rpc("staff_set_decision", { p_round: roundId, p_sid: sid, p_decision: decision }, ["users", "decisions"]),
@@ -590,7 +628,7 @@ const Backend = (function () {
   };
 
   if (live && document.body) start();
-  return { live, init, auth, api, reload, acceptLocal, seats: seatMap, get client() { return client; }, get refreshed() { return refreshed; }, migrateMedia };
+  return { live, init, canManage, get scope() { return scope; }, auth, api, reload, acceptLocal, seats: seatMap, get client() { return client; }, get refreshed() { return refreshed; }, migrateMedia };
 })();
 
 // 正式版：Api 的每個函式改走資料庫（預覽版維持原本的模擬）

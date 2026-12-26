@@ -65,15 +65,16 @@ HEAD = """<!DOCTYPE html>
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV' 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' data: blob: https://atmnhnndhzpeseapbkxc.supabase.co; worker-src 'self' blob:">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{title}</title>
 {seo}
 <link rel="preconnect" href="https://atmnhnndhzpeseapbkxc.supabase.co" crossorigin>
-<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js">
+<link rel="preload" as="script" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<noscript><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-page="{page}">
@@ -282,9 +283,8 @@ pages["members"] = (f"社員管理｜{SITE}", "members", page_hero("MEMBERS", "�
 # Excel 匯出用的 xlsx 函式庫改成按下匯出時才下載（staff.js 的 loadXlsx），不放在頁面裡拖慢開頁
 EXTRA_SCRIPTS = {}
 
-ART_HOOK ="""<script>document.querySelectorAll('[data-art]').forEach(el=>el.innerHTML=art(el.dataset.art));</script>"""
 
 for name, (title, page, body) in pages.items():
-    html = HEAD.format(title=title, page=page, seo=seo_tags(name, title)) + body + FOOT.replace("{extra}", EXTRA_SCRIPTS.get(name, "")).replace("</body>", ART_HOOK + "\n</body>")
+    html = HEAD.format(title=title, page=page, seo=seo_tags(name, title)) + body + FOOT.replace("{extra}", EXTRA_SCRIPTS.get(name, ""))
     (out / f"{name}.html").write_text(html, encoding="utf-8")
     print("wrote", name)

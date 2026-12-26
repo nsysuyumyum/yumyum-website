@@ -4,6 +4,66 @@ create or replace function pg_temp.as_user(n int) returns void language sql as $
 create or replace function pg_temp.check(ok boolean, label text) returns text language plpgsql as $$
 begin if not ok then raise exception '❌ %', label; end if; return '✅ ' || label; end $$;
 
+select pg_temp.as_user(1);
+set role authenticated;
+select pg_temp.check(public.staff_scope()='mfa' and not public.is_staff() and not public.can_edit_content(), '未完成二次驗證不開放管理');
+select pg_temp.check((select count(*) from profiles)=1, '未驗證的幹部只讀自己的會員資料');
+do $$ begin
+  begin
+    insert into public.news(title) values ('權限測試');
+    raise exception '未驗證帳號不應發布公告';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform 1 from club_private.audit_log;
+    raise exception '網站不應讀取稽核資料';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set request.jwt.claims = '{"aal":"aal2"}';
+update club_private.staff_access set scope='content';
+set role authenticated;
+select pg_temp.check(public.can_edit_content() and not public.is_staff() and (select count(*) from profiles)=1, '內容編輯不能查會員名單');
+insert into public.news(id,title) values ('test-content','內容編輯');
+reset role;
+update club_private.staff_access set scope='operations';
+set role authenticated;
+select pg_temp.check(public.is_staff() and not public.can_edit_content(), '社務管理不能修改公告');
+delete from public.news where id='test-content';
+select pg_temp.check(exists(select from public.news where id='test-content'), '社務管理未刪除公告');
+reset role;
+select pg_temp.check(exists(select from club_private.audit_log where target='test-content' and entity='news' and actor=auth.uid()), '公告編輯有操作者紀錄');
+delete from public.news where id='test-content';
+update club_private.staff_access set scope='both';
+select pg_temp.check(exists(select from club_private.audit_log where entity='staff_access' and action='UPDATE'), '職務異動有紀錄');
+
+insert into public.settings values ('about','{}'),('private-test','{}');
+insert into public.albums(id, members_only) values ('public-test',false);
+insert into public.albums(id,photos) values ('private-test','[{"src":"private:00000000-0000-0000-0000-000000000000.jpg"}]');
+insert into storage.objects(bucket_id,name) values ('club-albums','00000000-0000-0000-0000-000000000000.jpg'),('club-albums','unused.jpg');
+select pg_temp.check(exists(select from storage.buckets where id='club-albums' and not public),'社員圖片使用私有儲存空間');
+select pg_temp.as_user(100);
+set role anon;
+select pg_temp.check((select count(*) from settings)=1 and exists(select from settings where key='about'),'訪客只讀公開介紹');
+select pg_temp.check((select count(*) from albums)=1 and exists(select from albums where id='public-test'),'訪客只讀公開相簿');
+reset role;
+set role authenticated;
+select pg_temp.check(not exists(select from albums where members_only) and not exists(select from storage.objects),'非社員無法讀取社員相簿及物件');
+reset role;
+select pg_temp.as_user(2);
+set role authenticated;
+select pg_temp.check(exists(select from albums where id='private-test') and (select count(*) from storage.objects)=1,'學期社員只讀相簿內的私有物件');
+reset role;
+select pg_temp.as_user(32);
+set role authenticated;
+select pg_temp.check(exists(select from storage.objects where name <> 'unused.jpg'),'單堂社員可讀取相簿圖片');
+reset role;
+delete from albums where id in ('public-test','private-test');
+set role authenticated;
+select pg_temp.check(not exists(select from storage.objects),'移除相簿後不能再取得圖片');
+reset role;
+delete from storage.objects;
+delete from settings where key in ('about','private-test');
+
 -- 1. 防重送：同一個請求編號送兩次只寫一筆
 select pg_temp.as_user(2);
 set role authenticated;
@@ -14,6 +74,21 @@ select pg_temp.check((select count(*) from registrations where request_id = '111
 
 -- 1b. 幹部不報名、不佔名額：報名、候補、抽籤都會被擋下
 select pg_temp.as_user(1); set role authenticated;
+do $$
+begin
+  begin
+    update public.profiles set role = 'general' where id = auth.uid();
+    raise exception '幹部不應自行卸任';
+  exception when raise_exception then
+    if sqlerrm <> '幹部任免請由資料庫管理員處理' then raise; end if;
+  end;
+  begin
+    update public.profiles set role = 'staff' where email = 'u2@t';
+    raise exception '幹部不應指派新幹部';
+  exception when raise_exception then
+    if sqlerrm <> '幹部任免請由資料庫管理員處理' then raise; end if;
+  end;
+end $$;
 select pg_temp.check(public.register_session('cls1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能報名社課');
 select pg_temp.check(public.register_session('race1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能報名活動');
 select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'staff_no_signup', '幹部不能候補');
@@ -261,7 +336,9 @@ select pg_temp.check((select sid from profiles where email = 'u902@t') = 'B90000
 select set_config('request.jwt.claim.sub', '', false);
 update public.profiles set role = 'staff', staff_title = '社長' where email = 'u902@t';
 select pg_temp.check((select role = 'staff' and staff_title = '社長' from profiles where email = 'u902@t'), '後台 SQL Editor 可以設定第一個幹部');
+insert into club_private.staff_access(user_id,scope) select id,'content' from profiles where email='u902@t';
 update public.profiles set role = 'general', staff_title = null where email = 'u902@t';
+select pg_temp.check(not exists(select from club_private.staff_access a join profiles p on p.id=a.user_id where p.email='u902@t'), '卸任後移除管理權');
 select pg_temp.as_user(902); set role authenticated;
 do $$ begin
   begin
@@ -275,7 +352,7 @@ end $$;
 reset role;
 select pg_temp.check((select role from profiles where email = 'u902@t') = 'general', '身分組維持非社員');
 -- 39. 相簿張數（列表頁只拿封面時用）
-insert into public.albums (id, title, photos) values ('t-count', '測試相簿', '[{"src": "a"}, {"src": "b"}]');
+insert into public.albums (id, members_only, title, photos) values ('t-count', false, '測試相簿', '[{"src": "a"}, {"src": "b"}]');
 select pg_temp.check((select public.photo_count(a) from public.albums a where id = 't-count') = 2, '相簿張數 photo_count');
 delete from public.albums where id = 't-count';
 -- 40. 一次查所有還沒結束社課的剩餘名額，結果要跟逐堂查詢一樣

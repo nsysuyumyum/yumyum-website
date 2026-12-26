@@ -182,10 +182,62 @@ language sql stable security definer set search_path = public as $$
   select role from public.profiles where id = auth.uid()
 $$;
 
-create or replace function public.is_staff() returns boolean
-language sql stable security definer set search_path = public as $$
-  select coalesce((select role = 'staff' from public.profiles where id = auth.uid()), false)
+
+create schema if not exists club_private;
+revoke all on schema club_private from public, anon, authenticated;
+create table if not exists club_private.staff_access (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  scope text not null check (scope in ('content','operations','both'))
+);
+create table if not exists club_private.audit_log (
+  logged_at timestamptz not null default clock_timestamp(),
+  actor uuid, entity text not null, action text not null, target text
+);
+revoke all on all tables in schema club_private from public, anon, authenticated;
+
+create or replace function public.staff_scope() returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select case
+    when a.scope is null then 'unassigned'
+    when auth.jwt()->>'aal' = 'aal2' then a.scope
+    else 'mfa' end
+    from public.profiles p left join club_private.staff_access a on a.user_id = p.id
+    where p.id = auth.uid() and p.role = 'staff'), 'none')
 $$;
+-- 原本使用 is_staff 的社員、活動及申請作業均要求社務權限。
+create or replace function public.is_staff() returns boolean
+language sql stable set search_path = '' as $$
+  select public.staff_scope() in ('operations','both')
+$$;
+create or replace function public.can_edit_content() returns boolean
+language sql stable set search_path = '' as $$
+  select public.staff_scope() in ('content','both')
+$$;
+create or replace function public.can_upload_media() returns boolean
+language sql stable set search_path = '' as $$
+  select public.staff_scope() in ('content','operations','both')
+$$;
+
+-- 既有相簿保持公開。新相簿預設限社員，避免將已公開的物件誤標為私密。
+alter table public.albums add column if not exists members_only boolean not null default false;
+alter table public.albums alter column members_only set default true;
+create or replace function club_private.check_album() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and new.members_only is distinct from old.members_only then
+    raise exception '相簿公開範圍建立後不可變更，請另建相簿';
+  end if;
+  if new.members_only and (coalesce(new.link,'') <> '' or exists (
+    select from jsonb_array_elements(new.photos) p
+    where coalesce(p->>'src','') !~ '^private:[0-9a-f-]{36}[.](webp|jpg|png|gif)$'
+  )) then
+    raise exception '社員相簿僅接受私有儲存空間的圖片';
+  end if;
+  return new;
+end $$;
+drop trigger if exists check_album on public.albums;
+create trigger check_album before insert or update on public.albums
+for each row execute function club_private.check_album();
 
 -- 實際生效的身分組：申請開放到最終名單定案之前，幹部以外一律是非社員
 create or replace function public.effective_role(p public.profiles) returns text
@@ -669,6 +721,12 @@ begin
   if current_user not in ('anon', 'authenticated') then
     return new;
   end if;
+  if new.id is distinct from old.id or new.created_at is distinct from old.created_at then
+    raise exception '會員識別碼與建立時間不可修改';
+  end if;
+  if new.role is distinct from old.role and (old.role = 'staff' or new.role = 'staff') then
+    raise exception '幹部任免請由資料庫管理員處理';
+  end if;
   -- submit_semester_fee() 會暫時開放修改學期社費欄位（只在那個函式裡、只限這次交易）
   if current_setting('app.fee_submit', true) = 'on' and new.role is not distinct from old.role and new.fee_paid is not distinct from old.fee_paid then
     return new;
@@ -714,11 +772,15 @@ create trigger protect_profile_insert before insert on public.profiles for each 
 
 -- 公開內容：大家都能看，幹部可以改
 do $$ declare t text; begin
-  foreach t in array array['classes', 'sessions', 'news', 'blog', 'recipes', 'albums', 'settings', 'application_rounds'] loop
+  foreach t in array array['classes', 'sessions', 'news', 'blog', 'recipes', 'application_rounds'] loop
     execute format('drop policy if exists %1$s_read on public.%1$s', t);
     execute format('create policy %1$s_read on public.%1$s for select using (true)', t);
     execute format('drop policy if exists %1$s_staff on public.%1$s', t);
-    execute format('create policy %1$s_staff on public.%1$s for all using (public.is_staff()) with check (public.is_staff())', t);
+    if t in ('news','blog','recipes') then
+      execute format('create policy %1$s_staff on public.%1$s for all using (public.can_edit_content()) with check (public.can_edit_content())', t);
+    else
+      execute format('create policy %1$s_staff on public.%1$s for all using (public.is_staff()) with check (public.is_staff())', t);
+    end if;
   end loop;
 end $$;
 
@@ -733,6 +795,21 @@ do $$ declare t text; begin
 end $$;
 
 -- 學期社員申請：只能透過 submit_application 送出；只有幹部能直接看名單（自己的結果用 my_application 查）
+drop policy if exists settings_read on public.settings;
+drop policy if exists settings_staff on public.settings;
+create policy settings_read on public.settings for select using (key = 'about');
+create policy settings_staff on public.settings for all to authenticated
+  using (key = 'about' and public.can_edit_content())
+  with check (key = 'about' and public.can_edit_content());
+
+drop policy if exists albums_read on public.albums;
+drop policy if exists albums_staff on public.albums;
+create policy albums_read on public.albums for select using (
+  not members_only or public.my_role() in ('member','single') or public.can_upload_media()
+);
+create policy albums_staff on public.albums for all to authenticated
+  using (public.can_edit_content()) with check (public.can_edit_content());
+
 drop policy if exists applications_read on public.applications;
 create policy applications_read on public.applications for select using (public.is_staff());
 drop policy if exists decisions_staff on public.application_decisions;
@@ -761,10 +838,51 @@ do $$ begin
   insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
     values ('media', 'media', true, 10485760, array['image/webp', 'image/jpeg', 'image/png', 'image/gif'])
     on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('club-albums', 'club-albums', false, 10485760, array['image/webp','image/jpeg','image/png','image/gif'])
+    on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+  execute 'drop policy if exists club_albums_read on storage.objects';
+  execute $p$create policy club_albums_read on storage.objects for select to authenticated using (
+    bucket_id = 'club-albums' and exists (
+      select from public.albums a where a.members_only
+        and a.photos @> jsonb_build_array(jsonb_build_object('src','private:' || storage.objects.name))
+    )
+  )$p$;
+  execute 'drop policy if exists club_albums_insert on storage.objects';
+  execute $p$create policy club_albums_insert on storage.objects for insert to authenticated with check (
+    bucket_id = 'club-albums' and public.can_edit_content()
+  )$p$;
   execute 'drop policy if exists media_staff_insert on storage.objects';
-  execute $p$create policy media_staff_insert on storage.objects for insert to authenticated with check (bucket_id = 'media' and public.is_staff())$p$;
+  execute $p$create policy media_staff_insert on storage.objects for insert to authenticated with check (bucket_id = 'media' and public.can_upload_media())$p$;
   execute 'drop policy if exists media_staff_update on storage.objects';
-  execute $p$create policy media_staff_update on storage.objects for update to authenticated using (bucket_id = 'media' and public.is_staff()) with check (bucket_id = 'media' and public.is_staff())$p$;
+  execute $p$create policy media_staff_update on storage.objects for update to authenticated using (bucket_id = 'media' and public.can_upload_media()) with check (bucket_id = 'media' and public.can_upload_media())$p$;
   execute 'drop policy if exists media_staff_delete on storage.objects';
-  execute $p$create policy media_staff_delete on storage.objects for delete to authenticated using (bucket_id = 'media' and public.is_staff())$p$;
+  execute $p$create policy media_staff_delete on storage.objects for delete to authenticated using (bucket_id = 'media' and public.can_upload_media())$p$;
+end $$;
+
+-- 僅記錄操作者及資料識別碼，避免將姓名、聯絡方式及繳費資訊複製進日誌。
+create or replace function club_private.log_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare row_data jsonb;
+begin
+  if tg_op = 'DELETE' then row_data := to_jsonb(old); else row_data := to_jsonb(new); end if;
+  if tg_table_name = 'profiles' and tg_op = 'UPDATE' then
+    if old.role = 'staff' and new.role <> 'staff' then
+      delete from club_private.staff_access where user_id = old.id;
+    end if;
+  end if;
+  if tg_table_name = 'staff_access' or auth.uid() is null or public.my_role() = 'staff' then
+    insert into club_private.audit_log(actor, entity, action, target)
+    values(auth.uid(), tg_table_name, tg_op, coalesce(row_data->>'id',row_data->>'user_id',row_data->>'key'));
+  end if;
+  return null;
+end $$;
+revoke all on function club_private.log_change() from public, anon, authenticated;
+do $$ declare t text; begin
+  foreach t in array array['public.profiles','public.classes','public.sessions','public.news','public.blog',
+    'public.recipes','public.albums','public.settings','public.registrations','public.lottery_entries',
+    'public.waitlist','public.applications','public.application_decisions','public.application_rounds','club_private.staff_access'] loop
+    execute format('drop trigger if exists club_log_change on %s',t);
+    execute format('create trigger club_log_change after insert or update or delete on %s for each row execute function club_private.log_change()',t);
+  end loop;
 end $$;

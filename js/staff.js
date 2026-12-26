@@ -7,7 +7,7 @@
    每個名單都能匯出 Excel 或複製貼到 Google 試算表。
    ========================================================= */
 
-const isStaff = () => { const u = typeof currentUser === "function" && currentUser(); return !!u && u.role === "staff"; };
+const isStaff = (area = "operations") => { const u = typeof currentUser === "function" && currentUser(); return !!u && u.role === "staff" && (!Store.live || Backend.canManage(area)); };
 const ROLE_OPTS = [["staff", "幹部"], ["member", "學期社員"], ["single", "單堂社員"], ["general", "非社員"]];
 const KIND_OPTS = [["member", "學期社員"], ["single", "單堂社員"], ["guest", "非社員"], ["reserved", "內定"]];
 const STATUS_OPTS = [["held", "保留名額・待完成"], ["reviewing", "已匯款・待對帳"], ["confirmed", "報名成功"], ["cancelled", "已取消"]];
@@ -39,6 +39,8 @@ function loadXlsx() {
   if (window.XLSX) return Promise.resolve();
   return xlsxLoading || (xlsxLoading = new Promise(ok => {
     const s = document.createElement("script");
+    s.integrity = "sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw";
+    s.crossOrigin = "anonymous";
     s.src = XLSX_SRC; s.onload = ok; s.onerror = () => { xlsxLoading = null; ok(); };
     document.head.appendChild(s);
   }));
@@ -53,15 +55,12 @@ async function downloadSheet(filename, cols, rows) {
       XLSX.writeFile(wb, `${filename}.xlsx`);
       return;
     }
-    const csv = "﻿" + data.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `${filename}.csv`;
-    a.click();
+    const csv = "﻿" + data.map(r => r.map(v => `"${sheetText(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${filename}.csv`);
   } catch { toast("這裡無法下載檔案，請改用「複製」貼到試算表"); }
 }
 async function copySheet(cols, rows) {
-  const tsv = exportRows(cols, rows).map(r => r.map(v => String(v).replace(/[\t\n]/g, " ")).join("\t")).join("\n");
+  const tsv = exportRows(cols, rows).map(sheetLine).join("\n");
   try { await navigator.clipboard.writeText(tsv); toast(`已複製 ${rows.length} 筆，可以直接貼到 Google 試算表或 Excel`); }
   catch { toast("無法自動複製，請改用匯出"); }
 }
@@ -74,6 +73,7 @@ function editableTable(table, cols, rows, opts = {}) {
   if (!rows.length) return `<p class="empty">${opts.empty || "沒有資料"}</p>`;
   const cell = (c, r) => {
     const v = r[c.key] ?? "";
+    if (c.readOnly?.(r)) return esc(c.text(r));
     if (c.html) return c.html(r);
     const lock = c.locked && c.locked(r);
     if (c.type === "select") return `<select data-k="${c.key}" ${lock ? `disabled title="${esc(lock)}"` : ""}>${c.options.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -327,18 +327,18 @@ const STAFF_HOOKS = {
   gallery() {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增相簿</button>`, "#gallery-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
-      title: "新增相簿", fields: ALBUM_FIELDS, value: { date: TODAY }, saveLabel: "建立",
-      onSave: v => { const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; go(`gallery-detail.html?id=${a.id}`); },
+      title: "新增相簿", fields: [...ALBUM_FIELDS, { key: "membersOnly", type: "check", label: "可見範圍", checkLabel: "限社員與已驗證幹部（取消勾選即公開）", hint: "建立後無法切換。社員限定相簿不可附雲端連結。" }], value: { date: TODAY, membersOnly: true }, saveLabel: "建立",
+      onSave: v => { if (v.membersOnly && v.link) { toast("社員限定相簿請移除雲端連結"); return false; } const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; go(`gallery-detail.html?id=${a.id}`); },
     }));
   },
   "gallery-detail"() {
-    const a = Store.get("albums", getParam("id")) || db("albums").slice().sort(byDateDesc)[0];
+    const a = getParam("id") ? Store.get("albums", getParam("id")) : db("albums").slice().sort(byDateDesc)[0];
     if (!a) return;
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯相簿</button>
       <label class="btn-sm caramel upload-btn">＋ 上傳照片／PDF<input type="file" accept="${Media.ACCEPT}" multiple hidden></label>
       <span class="form-hint upload-status"></span>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
-      title: "編輯相簿", fields: ALBUM_FIELDS, value: { ...a, date: isoDate(a.date) },
+      title: "編輯相簿", fields: a.membersOnly ? ALBUM_FIELDS.filter(f => f.key !== "link") : ALBUM_FIELDS, value: { ...a, date: isoDate(a.date) },
       onSave: v => { Store.update("albums", a.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
       onDelete: () => { Store.remove("albums", a.id); go("gallery.html"); },
     }));
@@ -719,7 +719,8 @@ function renderMembers() {
   const ucols = [
     { key: "name", label: "姓名", width: "6em" }, { key: "sid", label: "學號", width: "8em" }, { key: "dept", label: "系級", width: "6em" },
     { key: "email", label: "Email（Google 帳號）", width: "14em" },
-    { key: "role", label: "身分組", type: "select", options: ROLE_OPTS, text: r => optLabel(ROLE_OPTS, r.role), locked: u => Store.isDemoUser(u) && DEMO_USER_HINT },
+    { key: "role", label: "身分組", type: "select", options: Store.live ? ROLE_OPTS.filter(([v]) => v !== "staff") : ROLE_OPTS,
+      readOnly: r => Store.live && r.role === "staff", text: r => optLabel(ROLE_OPTS, r.role), locked: u => Store.isDemoUser(u) && DEMO_USER_HINT },
     { key: "staffTitle", label: "幹部職稱", width: "5em" },
   ];
   const urows = users.filter(u => (memberState.role === "all" || u.role === memberState.role) &&
@@ -730,7 +731,7 @@ function renderMembers() {
     <div class="stat-row">${ROLE_OPTS.map(([r, l]) => `<div><b>${count(r)}</b>${l}</div>`).join("")}</div>
     ${inRound ? `<div class="notice-box" style="max-width:none;text-align:left">學期社員名單還沒定案：下面顯示的是「上次定案的身分組」，但幹部以外的人報名時一律算非社員，定案後才更新。</div>` : ""}
     <p class="form-hint" style="margin:10px 0">學期社員申請、匯回抽選結果、公布結果和學期社費對帳，都在 <a href="membership.html" style="text-decoration:underline">成為社員</a> 頁。這裡可以個別修改某個人的身分組或資料。</p>
-    <p class="form-hint" style="margin:0 0 10px">只能刪除「非社員」的帳號；要刪除幹部、學期社員或單堂社員，請先把身分組改成「非社員」再刪除。</p>
+    <p class="form-hint" style="margin:0 0 10px">只能刪除「非社員」的帳號。幹部任免請由資料庫管理員處理。</p>
     <div class="admin-toolbar">
       <input class="search" placeholder="搜尋姓名、學號、系級" value="${esc(memberState.q)}" data-f="q">
       <select data-f="role"><option value="all">全部身分</option>${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${memberState.role === v ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -774,6 +775,7 @@ Object.keys(STAFF_HOOKS).forEach(k => {
   const orig = PAGES[k];
   PAGES[k] = function () {
     if (orig) orig();
-    if (k === "members" || isStaff()) STAFF_HOOKS[k]();
+    const area = ["event", "event-detail", "members"].includes(k) ? "operations" : "content";
+    if (k === "members" || isStaff(area)) STAFF_HOOKS[k]();
   };
 });

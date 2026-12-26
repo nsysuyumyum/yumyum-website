@@ -2,3 +2,15 @@
 .env
 .env.*
 *.local
+# 本機金鑰、憑證與 Supabase 暫存設定
+*.pem
+*.key
+*.p12
+*.pfx
+supabase/.temp/
+# 社員名單及對帳匯出檔
+*.xlsx
+*.xls
+*.csv
+*.tsv
+exports/

@@ -80,7 +80,7 @@ const Media = (function () {
 
   async function fromPdf(file, onProgress) {
     const lib = await loadPdfJs();
-    const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const doc = await lib.getDocument({ isEvalSupported: false, useWasm: false, data: new Uint8Array(await file.arrayBuffer()) }).promise;
     const pages = Math.min(doc.numPages, SPEC.pdfMaxPages);
     const out = [];
     for (let p = 1; p <= pages; p++) {
@@ -121,13 +121,26 @@ const Media = (function () {
     if (!item.w || !item.h) return "cover";
     return Math.abs(Math.log((item.w / item.h) / ratio)) < Math.log(1.25) ? "cover" : "contain";
   }
+  // 僅允許網站相對路徑、HTTPS 圖片及本機預覽的點陣圖。
+  const privateUrls = new Map();
+  function setPrivateUrl(path, url) {
+    privateUrls.set("private:" + path, url);
+  }
+  function imageAttr(value) {
+    if (typeof value === "string" && value.startsWith("private:")) value = privateUrls.get(value);
+    const src = String(value ?? "").trim();
+    if (/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/i.test(src)) return src;
+    if (!src || /[\x00-\x1f\\]/.test(src) || src.startsWith("//")) return "data:,";
+    if (/^[a-z][a-z0-9+.-]*:/i.test(src) && !/^https:\/\//i.test(src)) return "data:,";
+    return esc(src);
+  }
   function frame(item, frameName = "card", extraClass = "") {
     const ratio = FRAMES[frameName] || frameName;
     const mode = fitMode(item, ratio);
     const alt = esc(item.caption || item.name || "");
     return `<div class="frame fit-${mode} ${extraClass}" style="aspect-ratio:${ratio}">
-      ${mode === "contain" ? `<img class="frame-bg" src="${item.src}" alt="" aria-hidden="true">` : ""}
-      <img class="frame-img" src="${item.src}" alt="${alt}" loading="lazy"></div>`;
+      ${mode === "contain" ? `<img class="frame-bg" src="${imageAttr(item.src)}" alt="" aria-hidden="true">` : ""}
+      <img class="frame-img" src="${imageAttr(item.src)}" alt="${alt}" loading="lazy"></div>`;
   }
 
   /* 文章裡的附件：圖片照原比例；同一份 PDF 的頁面排成一疊紙 */
@@ -141,13 +154,13 @@ const Media = (function () {
     });
     return `<div class="media-gallery">${blocks.map(b => b.pdf
       ? `<div class="pdf-block"><div class="pdf-head"><span class="pdf-name">📄 ${esc(b.pdf)}</span><span class="pdf-pages">${b.items.length} 頁</span></div>
-          ${b.items.map(([it, i]) => `<figure class="pdf-page" data-i="${i}"><img src="${it.src}" alt="${esc(b.pdf)} 第 ${it.pdf.page} 頁" loading="lazy"></figure>`).join("")}
+          ${b.items.map(([it, i]) => `<figure class="pdf-page" data-i="${i}"><img src="${imageAttr(it.src)}" alt="${esc(b.pdf)} 第 ${esc(it.pdf.page)} 頁" loading="lazy"></figure>`).join("")}
           ${b.items[b.items.length - 1][0].note ? `<p class="form-hint">${esc(b.items[b.items.length - 1][0].note)}</p>` : ""}</div>`
-      : b.items.map(([it, i]) => `<figure class="media-img ${it.h > it.w * 1.15 ? "portrait" : ""}" data-i="${i}"><img src="${it.src}" alt="${esc(it.caption || it.name || "")}" loading="lazy">${it.caption ? `<figcaption>${esc(it.caption)}</figcaption>` : ""}</figure>`).join("")
+      : b.items.map(([it, i]) => `<figure class="media-img ${it.h > it.w * 1.15 ? "portrait" : ""}" data-i="${i}"><img src="${imageAttr(it.src)}" alt="${esc(it.caption || it.name || "")}" loading="lazy">${it.caption ? `<figcaption>${esc(it.caption)}</figcaption>` : ""}</figure>`).join("")
     ).join("")}</div>`;
   }
 
-  return { ACCEPT, SPEC, FRAMES, fromFiles, frame, gallery, fitMode };
+  return { setPrivateUrl, imageAttr, ACCEPT, SPEC, FRAMES, fromFiles, frame, gallery, fitMode };
 })();
 
 /* 封面：有上傳圖片就用第一張，沒有就用插圖 */

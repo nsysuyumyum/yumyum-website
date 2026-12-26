@@ -146,7 +146,7 @@ function openLightbox(photos, i) {
   const box = document.createElement("div");
   box.className = "lightbox";
   const show = () => { box.innerHTML = `<button class="lb-close" aria-label="關閉">✕</button>${photos.length > 1 ? `<button class="lb-prev" aria-label="上一張">‹</button><button class="lb-next" aria-label="下一張">›</button>` : ""}
-    <figure><img src="${photos[i].src}" alt=""><figcaption>${esc(photos[i].caption || "")}　${i + 1} / ${photos.length}</figcaption></figure>`; };
+    <figure><img src="${Media.imageAttr(photos[i].src)}" alt=""><figcaption>${esc(photos[i].caption || "")}　${i + 1} / ${photos.length}</figcaption></figure>`; };
   const move = d => { i = (i + d + photos.length) % photos.length; show(); };
   const key = e => { if (e.key === "Escape") close(); if (e.key === "ArrowLeft") move(-1); if (e.key === "ArrowRight") move(1); };
   const close = () => { box.remove(); document.removeEventListener("keydown", key); };
@@ -223,11 +223,11 @@ const PAGES = {
     grid.innerHTML = db("albums").slice().sort(byDateDesc).map(albumCard).join("") || `<p class="empty">還沒有相簿</p>`;
   },
   "gallery-detail"() {
-    const a = Store.get("albums", getParam("id")) || db("albums").slice().sort(byDateDesc)[0];
-    if (!a) return;
+    const a = getParam("id") ? Store.get("albums", getParam("id")) : db("albums").slice().sort(byDateDesc)[0];
+    if (!a) { $("#article").textContent = "相簿不存在或目前無權查看。社員請先登入。"; return; }
     document.title = `${a.title}｜${SITE.fullName}`;
     $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(a.date)}</span><span class="card-meta">${a.photos.length} 張照片</span></div>
-        <div class="head-row"><h1>${esc(a.title)}</h1>${/^https:\/\//i.test(a.link || "") ? `<a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">雲端相簿資料夾 →</a>` : ""}</div></div>
+        <div class="head-row"><h1>${a.membersOnly ? "🔒 社員限定 · " : ""}${esc(a.title)}</h1>${/^https:\/\//i.test(a.link || "") ? `<a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">雲端相簿資料夾 →</a>` : ""}</div></div>
       ${a.photos.length ? `<div class="photo-grid">${a.photos.map((p, i) => `<figure data-i="${i}">${Media.frame(p, "photo")}${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}</figure>`).join("")}</div>`
         : `<div class="card-thumb ${esc(a.tone)}" style="border-radius:var(--radius);max-width:320px;margin:0 auto">${art(a.art)}</div><p class="empty">照片整理中，敬請期待！</p>`}`;
     const grid = $(".photo-grid");
@@ -279,7 +279,7 @@ const PAGES = {
       const result = Grouping.makeGroupsBySession(data, { groupSize: size });
       const tsv = ["場次\t組別\t學號\t姓名"];
       out.innerHTML = result.map(s => {
-        s.groups.forEach((g, i) => g.forEach(p => tsv.push(`${s.session}\t第 ${i + 1} 組\t${p.id}\t${p.name}`)));
+        s.groups.forEach((g, i) => g.forEach(p => tsv.push(sheetLine([s.session, `第 ${i + 1} 組`, p.id, p.name]))));
         return `<div class="article" style="max-width:none;margin-bottom:20px">
           <div class="article-head"><h1>${esc(s.session)}　<small style="font-size:1rem;color:var(--muted)">${s.groups.reduce((a, g) => a + g.length, 0)} 人・${s.groups.length} 組</small></h1></div>
           <div class="grid grid-4">${s.groups.map((g, i) => `<div class="recipe-note"><strong>第 ${i + 1} 組</strong>（${g.length} 人）<br>${g.map(p => esc(p.name)).join("<br>")}</div>`).join("")}</div>
@@ -307,24 +307,42 @@ function filters(sel, opts, onPick) {
 
 /* ---------- 啟動 ---------- */
 document.addEventListener("DOMContentLoaded", async () => {
+  document.querySelectorAll("[data-art]").forEach(el => { el.innerHTML = art(el.dataset.art); });
   // 正式版：先從資料庫讀資料（預覽版直接用瀏覽器裡的範例資料）
   if (typeof Backend !== "undefined" && Backend.live) {
     try { await Backend.init(); }
     catch (e) {
-      console.error(e);
+      console.error("網站初始化失敗");
       document.querySelector("main") && document.querySelector("main").insertAdjacentHTML("afterbegin",
-        `<div class="container"><div class="notice-box" style="margin:30px auto">網站暫時連不上資料庫，請稍後重新整理。<br><small>${String(e && e.message || e).replace(/[<>&]/g, "")}</small></div></div>`);
+        `<div class="container"><div class="notice-box" style="margin:30px auto">網站暫時連不上資料庫，請稍後重新整理。</div></div>`);
       renderHeader(); renderFooter();
       return;
     }
   }
   renderHeader();
   renderFooter();
+  if (typeof Backend !== "undefined" && Backend.live && Backend.scope === "mfa" && document.body.dataset.page !== "profile") {
+    const link = document.createElement("a");
+    link.href = "profile.html";
+    link.className = "notice-box";
+    link.style.display = "block";
+    link.textContent = "幹部請到個人頁面完成雙因素驗證，以使用管理工具。";
+    document.querySelector("main")?.prepend(link);
+  }
   if (typeof renderDemoBar === "function") renderDemoBar();
   const p = PAGES[document.body.dataset.page];
   if (p) p();
   // 正式版：先顯示的是上次看過的內容，最新資料讀完有變化就重畫
   if (typeof Backend !== "undefined" && Backend.live && Backend.refreshed) {
-    Backend.refreshed.then(changed => { if (changed) { renderHeader(); if (p) p(); } }).catch(e => console.warn("更新資料失敗", e));
+    Backend.refreshed.then(changed => { if (changed) { renderHeader(); if (p) p(); } }).catch(() => console.warn("更新資料失敗"));
   }
 });
+// CSV 和剪貼簿會由試算表推斷型別。只在輸出時處理文字，不改變原始資料。
+function sheetText(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  const text = String(value ?? "").replace(/[\t\r\n\u2028\u2029]/g, " ");
+  return /^[\s\p{Cc}\p{Cf}]*[=+@\-＝＋＠－]/u.test(text) ? "'" + text : text;
+}
+function sheetLine(values) {
+  return values.map(sheetText).join("\t");
+}

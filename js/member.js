@@ -102,7 +102,7 @@ function currentUser() {
 function hasRole(u, r) { return !!u && u.roles.includes(r); }
 function roleBadges(u) {
   if (!u) return "";
-  return u.roles.map(r => `<span class="badge role-${ROLE[r].cls}">${r === "staff" && u.staffTitle ? u.staffTitle : ROLE[r].label}</span>`).join(" ");
+  return u.roles.map(r => `<span class="badge role-${ROLE[r].cls}">${r === "staff" && u.staffTitle ? esc(u.staffTitle) : ROLE[r].label}</span>`).join(" ");
 }
 
 /* ---------- 日期與時間 ---------- */
@@ -158,7 +158,7 @@ function feeLine(c) {
 }
 function taken(s) {
   // 正式版：一般人看不到別人的報名，名額用資料庫算好的數字；幹部看得到全部，直接算
-  if (typeof Backend !== "undefined" && Backend.live && !(currentUser() && currentUser().role === "staff") && Backend.seats[s.id] != null) return Backend.seats[s.id];
+  if (typeof Backend !== "undefined" && Backend.live && !Backend.canManage("operations") && Backend.seats[s.id] != null) return Backend.seats[s.id];
   return activeRegs().filter(r => r.sessionId === s.id).length;
 }
 function remaining(s) { return Math.max(0, (s.capacity || 0) - taken(s)); }
@@ -175,11 +175,11 @@ function classCard(c) {
     s0.time && `🕒 ${s0.time}`,
     s0.place && `📍 ${s0.place}`,
   ].filter(Boolean);
-  return `<a class="event-card" href="event-detail.html?id=${c.id}">
+  return `<a class="event-card" href="event-detail.html?id=${encodeURIComponent(c.id)}">
     ${f === NO_DATE ? `<div class="event-date"><div class="m">TBA</div><div class="d" style="font-size:1.1rem">未定</div></div>`
       : `<div class="event-date"><div class="m">${MONTH[d.getMonth()]}</div><div class="d">${d.getDate()}</div><div class="w">週${WEEK[d.getDay()]}</div></div>`}
-    <div class="event-info"><span class="badge ${c.type}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? ` <span class="badge only-member">社員限定</span>` : ""}${c.sessions.length > 1 ? ` <span class="badge">${c.sessions.length} 個場次</span>` : ""}
-      <h3>${c.title}</h3><p>${info.map(i => `<span>${i}</span>`).join("")}</p></div>
+    <div class="event-info"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? ` <span class="badge only-member">社員限定</span>` : ""}${c.sessions.length > 1 ? ` <span class="badge">${c.sessions.length} 個場次</span>` : ""}
+      <h3>${esc(c.title)}</h3><p>${info.map(i => `<span>${esc(i)}</span>`).join("")}</p></div>
     <span class="event-status ${ph.cls}">${ph.label}</span>
   </a>`;
 }
@@ -190,7 +190,7 @@ function sessionTable(c, showRemain) {
     <div class="session-row">
       <div class="session-date">${fmtDate(s.date)}</div>
       <div class="session-meta">${[s.time && `🕒 ${esc(s.time)}`, s.place && `📍 ${esc(s.place)}`].filter(Boolean).join("　")}</div>
-      ${s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${s.id}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
+      ${s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
     </div>`).join("")}</div>`;
 }
 
@@ -200,8 +200,8 @@ function regForm(c, user, role) {
   const opts = openSessions(c).map(s => {
     const left = remaining(s);
     const full = !guaranteed && !lottery && left <= 0;
-    return `<label class="session-pick ${full ? "full" : ""}" data-pick="${s.id}"><input type="radio" name="session" value="${s.id}" required>
-      <span><b>${fmtDate(s.date)}</b> ${esc(s.time || "")}</span><em>${guaranteed ? "學期社員保證名額" : lottery ? `名額 ${s.capacity} 位` : `<span data-left="${s.id}">${full ? "額滿" : `剩 ${left} 位`}</span>`}</em></label>`;
+    return `<label class="session-pick ${full ? "full" : ""}" data-pick="${esc(s.id)}"><input type="radio" name="session" value="${esc(s.id)}" required>
+      <span><b>${fmtDate(s.date)}</b> ${esc(s.time || "")}</span><em>${guaranteed ? "學期社員保證名額" : lottery ? `名額 ${s.capacity} 位` : `<span data-left="${esc(s.id)}">${full ? "額滿" : `剩 ${left} 位`}</span>`}</em></label>`;
   }).join("");
   return `<form id="reg-form" class="reg-form" data-mode="${lottery ? "lottery" : "first"}">
     <div class="form-row"><label>選擇場次<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
@@ -344,7 +344,7 @@ function actionBoxInner(c, user) {
 function waitlistBox(c, sessionId) {
   return `<p><b>名額已滿</b>。可以先排候補，有人取消時幹部會依身分順序和排隊先後遞補。</p>
     <form id="wait-form" class="reg-form" style="margin-top:12px">
-      <div class="form-row"><label>候補場次</label><select name="session">${openSessions(c).map(s => `<option value="${s.id}" ${s.id === sessionId ? "selected" : ""}>${fmtDate(s.date)} ${esc(s.time || "")}</option>`).join("")}</select></div>
+      <div class="form-row"><label>候補場次</label><select name="session">${openSessions(c).map(s => `<option value="${esc(s.id)}" ${s.id === sessionId ? "selected" : ""}>${fmtDate(s.date)} ${esc(s.time || "")}</option>`).join("")}</select></div>
       <button class="btn outline" type="submit" style="width:100%;justify-content:center">加入候補 →</button>
       <div class="reg-msg" id="wait-msg" role="status" aria-live="polite"></div>
     </form>`;
@@ -545,14 +545,14 @@ Object.assign(PAGES, {
     const ph = phaseOf(c);
     document.title = `${c.title}｜${SITE.fullName}`;
     // 幹部：只留社課管理（內容由 staff.js 的 renderClassStaff 畫）
-    if (user && user.role === "staff") {
+    if (user && user.role === "staff" && (!Store.live || Backend.canManage("operations"))) {
       clearInterval(countdownTimer); clearTimeout(seatTimer);
       $("#article").innerHTML = `<div id="staff-class"></div>`;
       return;
     }
     $("#article").innerHTML = `
-      <div class="article-head"><div class="meta"><span class="badge ${c.type}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? `<span class="badge only-member">社員限定</span>` : ""}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(PHASE[tierIndex(ph) >= 0 && allFull(c) ? "full" : ph])}</div>
-        <h1>${c.title}</h1></div>
+      <div class="article-head"><div class="meta"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? `<span class="badge only-member">社員限定</span>` : ""}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(PHASE[tierIndex(ph) >= 0 && allFull(c) ? "full" : ph])}</div>
+        <h1>${esc(c.title)}</h1></div>
       <div class="detail-grid">
         <div class="cover-box">${coverHTML(c, "square")}</div>
         <div>${c.desc ? `<p>${esc(c.desc)}</p>` : ""}${c.fee && hasSignup(c) ? `<p class="form-hint" style="margin-top:8px">${feeLine(c)}</p>` : ""}</div>
@@ -582,23 +582,23 @@ Object.assign(PAGES, {
       const s = c && c.sessions.find(x => x.id === r.sessionId);
       if (!c || !s) return "";
       const st = REG_STATUS[r.status];
-      return `<a class="session-row" href="event-detail.html?id=${c.id}">
+      return `<a class="session-row" href="event-detail.html?id=${encodeURIComponent(c.id)}">
         <div class="session-date">${fmtDate(s.date)}</div>
-        <div class="session-meta"><b>${c.title}</b>${r.group ? `　第 ${r.group} 組` : ""}</div>
+        <div class="session-meta"><b>${esc(c.title)}</b>${r.group ? `　第 ${r.group} 組` : ""}</div>
         <span class="event-status ${st.cls}">${st.label}</span></a>`;
     }).join("");
     el.innerHTML = `
       <div class="member-card">
         <div class="member-card-top"><span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.enName}</small></span><span>${art("whisk").replace("<svg", '<svg width="34" height="34"')}</span></div>
-        <div class="member-name">${user.name}</div>
+        <div class="member-name">${esc(user.name)}</div>
         <div class="member-roles">${roleBadges(user)}</div>
-        <div class="member-meta"><span>${user.dept || ""}</span><span>學號 ${user.sid}</span><span>加入 ${user.joined}</span></div>
+        <div class="member-meta"><span>${esc(user.dept)}</span><span>學號 ${esc(user.sid)}</span><span>加入 ${esc(user.joined)}</span></div>
       </div>
       <div class="profile-grid${isStaff ? " single" : ""}">
         <div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">身分組</h3>
           ${isStaff
-            ? `<p>你是 <b>${user.staffTitle || "幹部"}</b>，不需要報名社課和活動、也不佔名額，可以使用幹部工具管理社課、名單與公告。</p>`
+            ? `<p>你是 <b>${esc(user.staffTitle || "幹部")}</b>，不需要報名社課和活動、也不佔名額，可依職務使用管理工具。</p><div id="staff-access" class="notice-box"></div>`
             : isMember
             ? `<p>你是本學期的 <b>學期社員</b>，每堂社課都有保留名額，在學期社員報名期間選場次就好。</p>
                <p style="margin-top:8px">學期社費：${{ paid: `<span class="event-status open">已繳清</span>`, reviewing: `<span class="event-status soon">已匯款・待對帳</span>` }[user.feeStatus] || `<span class="event-status soon">待繳費</span>`}
@@ -621,6 +621,7 @@ Object.assign(PAGES, {
         </div>`}
       </div>
       <p class="form-hint" style="text-align:center;margin-top:20px"><button class="view-more" id="logout" type="button">登出</button></p>`;
+    if (isStaff && Store.live) renderStaffAccess($("#staff-access"));
     $("#logout").addEventListener("click", async () => {
       if (typeof Backend !== "undefined" && Backend.live) await Backend.auth.signOut(); else setRoleKey("guest");
       location.href = "index.html";
@@ -636,7 +637,7 @@ Object.assign(PAGES, {
       const showForm = () => { $("#login-step").hidden = true; $("#profile-step").hidden = false; $("#o-email").value = Backend.auth.user.email || ""; $("#o-name").focus(); };
       if (Backend.auth.user && Backend.auth.profileMissing) showForm();
       $("#google-login").addEventListener("click", async () => {
-        try { await Backend.auth.signIn(); } catch (err) { toast(`登入失敗：${err.message || err}`); }
+        try { await Backend.auth.signIn(); } catch { toast("登入失敗，請稍後重試。"); }
       });
       $("#onboard-form").addEventListener("submit", async e => {
         e.preventDefault();
@@ -677,3 +678,79 @@ PAGES.home = function () {
   _home();
   $("#home-events").innerHTML = upcomingClasses().slice(0, 2).map(classCard).join("") || `<p class="empty">目前沒有即將舉行的社課</p>`;
 };
+// 只在個人頁面按下按鈕後建立 TOTP，密鑰不寫入本機儲存。
+function renderStaffAccess(box) {
+  const labels = { content: "內容編輯", operations: "社務管理", both: "內容編輯與社務管理" };
+  if (Backend.scope !== "mfa") {
+    box.textContent = labels[Backend.scope] ? "已完成雙因素驗證，可使用" + labels[Backend.scope] + "工具。" : "尚未指派管理權限，請聯絡社團管理員。";
+    return;
+  }
+  const start = document.createElement("button");
+  start.type = "button";
+  start.className = "btn";
+  start.textContent = "設定或驗證身分驗證器";
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  box.replaceChildren(start, status);
+  start.onclick = async () => {
+    start.disabled = true;
+    status.textContent = "正在載入驗證方式…";
+    try {
+      await Backend.refreshed;
+      const mfa = Backend.client.auth.mfa;
+      const list = await mfa.listFactors();
+      if (list.error) throw list.error;
+      const form = document.createElement("form");
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", "身分驗證器");
+      const factors = list.data.totp.filter(f => f.status === "verified");
+      if (factors.length) {
+        factors.forEach((f, i) => select.add(new Option(f.friendly_name || "驗證器 " + (i + 1), f.id)));
+        if (factors.length > 1) form.append(select);
+        status.textContent = "請輸入身分驗證器顯示的六位數驗證碼。";
+      } else {
+        const result = await mfa.enroll({ factorType: "totp", issuer: "NSYSU YumYum" });
+        if (result.error) throw result.error;
+        select.add(new Option("新驗證器", result.data.id));
+        const qr = document.createElement("img");
+        qr.alt = "身分驗證器綁定 QR Code";
+        qr.width = 200;
+        qr.src = result.data.totp.qr_code;
+        status.textContent = "用身分驗證器掃描下圖，再輸入六位數驗證碼。請勿分享此圖。";
+        form.append(qr, document.createElement("br"));
+      }
+      const code = document.createElement("input");
+      code.inputMode = "numeric";
+      code.autocomplete = "one-time-code";
+      code.pattern = "[0-9]{6}";
+      code.maxLength = 6;
+      code.required = true;
+      code.setAttribute("aria-label", "六位數驗證碼");
+      const submit = document.createElement("button");
+      submit.className = "btn";
+      submit.textContent = "確認驗證";
+      form.append(code, submit);
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        submit.disabled = true;
+        try {
+          const result = await mfa.challengeAndVerify({ factorId: select.value, code: code.value });
+          if (result.error) throw result.error;
+          box.replaceChildren();
+          location.reload();
+        } catch {
+          status.textContent = "驗證失敗，請確認時間與驗證碼後重試。";
+          code.value = "";
+          submit.disabled = false;
+          code.focus();
+        }
+      };
+      start.replaceWith(form);
+      code.focus();
+    } catch {
+      start.disabled = false;
+      status.textContent = "無法載入驗證器。請稍後重試或聯絡管理員。";
+    }
+  };
+}

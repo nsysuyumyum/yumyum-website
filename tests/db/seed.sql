@@ -46,3 +46,5 @@ insert into public.sessions (id, class_id, date, capacity) values ('hold1', 'hol
 insert into public.classes (id, type, title, member_open, single_open, public_open, fee, member_pays)
 values ('paid', 'class', '學期社員也收費', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 200, true);
 insert into public.sessions (id, class_id, date, capacity) values ('paid1', 'paid', current_date + 6, 10);
+
+insert into club_private.staff_access(user_id, scope) select id,'both' from public.profiles where role='staff';
