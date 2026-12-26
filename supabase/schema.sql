@@ -197,6 +197,53 @@ revoke all on all tables in schema club_private from public, anon, authenticated
 alter table club_private.staff_access enable row level security;
 alter table club_private.audit_log enable row level security;
 
+-- 任免權獨立於職稱和一般幹部職務，僅能由資料庫管理員指定一個社團帳號。
+alter table club_private.staff_access add column if not exists appointing_account boolean not null default false;
+create unique index if not exists one_appointing_account on club_private.staff_access(appointing_account)
+  where appointing_account;
+
+create or replace function public.club_staff_directory() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select case when auth.jwt()->>'aal' = 'aal2' and exists (
+    select from club_private.staff_access a join public.profiles p on p.id=a.user_id
+    where a.user_id=auth.uid() and a.appointing_account and a.scope='both' and p.role='staff'
+  ) then (select jsonb_object_agg(user_id::text, scope) from club_private.staff_access) end
+$$;
+
+create or replace function public.club_set_staff(p_user uuid, p_expected_role text, p_expected_scope text,
+  p_action text, p_title text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  old_role text;
+  old_scope text;
+  staff_job boolean := p_action in ('content','operations','both');
+begin
+  if public.club_staff_directory() is null or p_user is null or p_user=auth.uid() then
+    return jsonb_build_object('ok',false,'code','forbidden');
+  end if;
+  if p_action is null or (not staff_job and p_action not in ('member','single','general'))
+     or char_length(coalesce(p_title,'')) > 40 then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  select role into old_role from public.profiles where id=p_user for update;
+  select scope into old_scope from club_private.staff_access where user_id=p_user for update;
+  if old_role is null or old_role is distinct from p_expected_role or old_scope is distinct from p_expected_scope
+     or (not staff_job and old_role <> 'staff') then
+    return jsonb_build_object('ok',false,'code','stale');
+  end if;
+  update public.profiles set role=case when staff_job then 'staff' else p_action end,
+    staff_title=case when staff_job then nullif(btrim(p_title),'') end where id=p_user;
+  if staff_job then
+    insert into club_private.staff_access(user_id,scope) values(p_user,p_action)
+    on conflict(user_id) do update set scope=excluded.scope;
+  else
+    delete from club_private.staff_access where user_id=p_user;
+  end if;
+  return jsonb_build_object('ok',true);
+end $$;
+revoke all on function public.club_staff_directory(), public.club_set_staff(uuid,text,text,text,text) from public, anon;
+grant execute on function public.club_staff_directory(), public.club_set_staff(uuid,text,text,text,text) to authenticated;
+
 create or replace function public.staff_scope() returns text
 language sql stable security definer set search_path = '' as $$
   select coalesce((select case
@@ -727,7 +774,7 @@ begin
     raise exception '會員識別碼與建立時間不可修改';
   end if;
   if new.role is distinct from old.role and (old.role = 'staff' or new.role = 'staff') then
-    raise exception '幹部任免請由資料庫管理員處理';
+    raise exception '請由社團帳號使用幹部任免功能';
   end if;
   -- submit_semester_fee() 會暫時開放修改學期社費欄位（只在那個函式裡、只限這次交易）
   if current_setting('app.fee_submit', true) = 'on' and new.role is not distinct from old.role and new.fee_paid is not distinct from old.fee_paid then

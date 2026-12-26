@@ -3,7 +3,7 @@
 先在測試專案確認 Supabase Auth 已啟用 TOTP 註冊和驗證，並以兩個測試帳號驗收。備份資料庫，保留管理端登入。前端與 schema 需配合更新，請安排同一維護時段。
 
 1. 在 SQL Editor 套用同版本的 schema.sql。現有幹部未指派職務時無管理權，職稱不會自動轉成權限。
-2. 使用下方查詢核對身分，以實際 UUID 取代範例，逐一指派。只有資料庫管理員能任免幹部。
+2. 使用下方查詢核對身分，以實際 UUID 取代範例，逐一指派。日常任免由指定的社團帳號在網站完成。
 3. 部署前端。幹部登入後從個人頁面綁定驗證器或輸入驗證碼。測試未驗證、驗證成功與登出後的權限，確認不同職務看到正確工具。
 
 | scope | 權限 |
@@ -31,6 +31,12 @@ on conflict (user_id) do update set scope = excluded.scope;
 select logged_at, actor, entity, action, target
 from club_private.audit_log order by logged_at desc limit 100;
 ```
+
+## 網站任免
+
+社團帳號完成雙因素驗證後，前往「社員管理」，搜尋對象並核對學號，在名單左側按「任命」或「調整／卸任」。選擇職務與職稱，卸任時指定轉回的社員身分。原有繳費資料會保留。完成後請確認名單已更新。
+
+任免權只給 staff_access 中 appointing_account 為 true 且 scope 為 both 的唯一帳號。職稱不影響權限。更換社團帳號時才需要由資料庫管理員重新指定。不可透過網站任免自己。
 
 ## 相簿與網站設定
 

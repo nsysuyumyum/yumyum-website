@@ -137,6 +137,7 @@ const Backend = (function () {
     } catch { return null; }
   }
   let scope = "none";
+  let staffDirectory = null;
   const canManage = area => scope === "both" || scope === area;
   const isStaffNow = () => { const u = session && db.users.find(x => x.id === session.user.id); return !!(u && u.role === "staff" && canManage("operations")); };
 
@@ -262,6 +263,8 @@ const Backend = (function () {
     ]);
     const me = session && data.tables.users.find(u => u.id === session.user.id), isStaff = !!(me && me.role === "staff");
     scope = isStaff ? await rest("rpc/staff_scope", {}) : "none";
+    staffDirectory = scope === "both" && document.body.dataset.page === "members"
+      ? await rest("rpc/club_staff_directory", {}) : null;
     await Promise.all([
       canManage("operations") && rest("rpc/expire_holds", {}).catch(() => 0)
         .then(n => n ? fetchTable("registrations").then(put("registrations")) : null),
@@ -508,6 +511,7 @@ const Backend = (function () {
         if (_event === "SIGNED_OUT" && session) {
           session = null;
           scope = "none";
+          staffDirectory = null;
           clearCache();
           location.replace("index.html");
         } else if (next) session = next;
@@ -595,6 +599,11 @@ const Backend = (function () {
   }
   const classOfSession = id => (db.classes.find(c => c.sessions.some(s => s.id === id)) || {}).id;
   const api = {
+    getStaffDirectory: () => staffDirectory,
+    setStaff: (user, action, title) => rpc("club_set_staff", {
+      p_user: user.id, p_expected_role: user.role, p_expected_scope: staffDirectory?.[user.id] ?? null,
+      p_action: action, p_title: title,
+    }),
     async serverNow() { await ready(); return new Date(await q(client.rpc("server_now"))); },
     async seatCounts(classId) {
       await ready();

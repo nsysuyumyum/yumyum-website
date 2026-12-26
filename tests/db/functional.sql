@@ -4,6 +4,27 @@ create or replace function pg_temp.as_user(n int) returns void language sql as $
 create or replace function pg_temp.check(ok boolean, label text) returns text language plpgsql as $$
 begin if not ok then raise exception '❌ %', label; end if; return '✅ ' || label; end $$;
 
+update club_private.staff_access set appointing_account=true where user_id=(select id from public.profiles where email='u1@t');
+select pg_temp.as_user(1);
+set role authenticated;
+select pg_temp.check(public.club_staff_directory() is null,'未完成 MFA 不顯示任免功能');
+reset role;
+set request.jwt.claims='{"aal":"aal2"}';
+set role authenticated;
+select pg_temp.check(public.club_staff_directory() is not null,'社團帳號可讀取幹部職務');
+select pg_temp.check(public.club_set_staff(auth.uid(),'staff','both','general','')->>'code'='forbidden','社團帳號不能自行卸任');
+select pg_temp.check(public.club_set_staff(id,'general',null,'content','編輯')->>'ok'='true','社團帳號可任命') from profiles where email='u100@t';
+select pg_temp.check(public.club_set_staff(id,'general',null,'both','')->>'code'='stale','舊名單不能覆寫異動') from profiles where email='u100@t';
+select pg_temp.check(public.club_set_staff(id,'staff','content','both','社團')->>'ok'='true','社團帳號可調整職務') from profiles where email='u100@t';
+select pg_temp.as_user(100);
+select pg_temp.check(public.is_staff() and public.club_staff_directory() is null,'兼任者職稱為社團也沒有任免權');
+select pg_temp.check(public.club_set_staff(id,'general',null,'both','')->>'code'='forbidden','其他幹部不得任命') from profiles where email='u101@t';
+select pg_temp.as_user(1);
+select pg_temp.check(public.club_set_staff(id,'staff','both','general','')->>'ok'='true','社團帳號可卸任') from profiles where email='u100@t';
+reset role;
+select pg_temp.check(exists(select from public.profiles where email='u100@t' and role='general' and staff_title is null)
+  and (select count(*) from club_private.staff_access)=1,'卸任同步清除幹部權限及職稱');
+set request.jwt.claims='{}';
 select pg_temp.as_user(1);
 set role authenticated;
 select pg_temp.check(public.staff_scope()='mfa' and not public.is_staff() and not public.can_edit_content(), '未完成二次驗證不開放管理');
@@ -80,13 +101,13 @@ begin
     update public.profiles set role = 'general' where id = auth.uid();
     raise exception '幹部不應自行卸任';
   exception when raise_exception then
-    if sqlerrm <> '幹部任免請由資料庫管理員處理' then raise; end if;
+    if sqlerrm <> '請由社團帳號使用幹部任免功能' then raise; end if;
   end;
   begin
     update public.profiles set role = 'staff' where email = 'u2@t';
     raise exception '幹部不應指派新幹部';
   exception when raise_exception then
-    if sqlerrm <> '幹部任免請由資料庫管理員處理' then raise; end if;
+    if sqlerrm <> '請由社團帳號使用幹部任免功能' then raise; end if;
   end;
 end $$;
 select pg_temp.check(public.register_session('cls1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能報名社課');
