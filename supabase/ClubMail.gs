@@ -1,0 +1,101 @@
+// Standalone Google Apps Script. Only the club Gmail owner should have edit access.
+const SITE = "https://nsysuyumyum.github.io/yumyum-website/";
+const RPC = "https://atmnhnndhzpeseapbkxc.supabase.co/rest/v1/rpc/club_mail_worker";
+const PUBLIC_KEY = "sb_publishable_83XZ7qPl6ttUPTjMCbgFiw_QrhK8Bpa";
+const RESERVE = 20;
+
+function worker(action, id, results) {
+  const key = PropertiesService.getScriptProperties().getProperty("MAIL_KEY");
+  if (!key) throw Error("請先設定 MAIL_KEY");
+  const response = UrlFetchApp.fetch(RPC, {
+    method: "post", contentType: "application/json", headers: {apikey: PUBLIC_KEY},
+    payload: JSON.stringify({p_key:key, p_action:action, p_id:id || null, p_results:!!results}),
+    muteHttpExceptions:true, followRedirects:false
+  });
+  const code = response.getResponseCode();
+  if (code !== 200) throw Error("通知服務連線失敗 HTTP " + code);
+  const data = JSON.parse(response.getContentText() || "null");
+  if (action !== "claim" && !data?.ok) throw Error("通知狀態未更新");
+  return data;
+}
+
+function renderMail(j) {
+  if (!/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(j.to)) throw Error("收件地址格式錯誤");
+  const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  let heading, title, lines, url, button;
+  if (["published","finalized"].includes(j.kind)) {
+    const final = j.kind === "finalized";
+    heading = final ? "社員最終結果" : "社員初選結果";
+    title = j.semester;
+    url = SITE + "membership.html";
+    button = "查看我的申請結果";
+    const result = final
+      ? {member:"學期社員", single:"單堂社員", none:"未錄取"}
+      : {member:"學期社員中選，完成繳費並公布最終名單後生效", single:j.demoted ? "已移出中選名單" : "學期社員候補中，最終身分請以定案結果為準", none:"未錄取"};
+    lines = [result[j.result]];
+    if (!final && j.result === "member") {
+      lines.push("學期社費 NT$" + j.fee, j.due ? "繳費期限 " + j.due : "請查看網站的繳費說明", "如已繳費，請登入確認對帳狀態，勿重複匯款。");
+    }
+  } else {
+    const done = j.kind === "confirmed";
+    heading = done ? "報名成功" : j.kind === "promoted" ? "候補遞補成功" : "名額已保留";
+    title = j.title;
+    lines = [j.date + "　" + (j.time || "時間待定"), j.place || "地點待定"];
+    url = SITE + "event-detail.html?id=" + encodeURIComponent(j.classId);
+    button = done ? "查看報名紀錄" : "完成報名";
+    if (done) lines.push("報名已確認，期待與你見面！");
+    else {
+      heading += j.fee > 0 ? "・請完成繳費" : "・請完成報名";
+      lines.push("截止時間 " + j.deadline + "（台灣時間）",
+        j.fee > 0 ? "應繳 NT$" + j.fee + "。請登入查看匯款資訊，匯款後填寫末五碼及時間，待幹部確認。" : "本場免繳費，請登入送出報名資料。",
+        "逾期未完成將釋出名額。");
+    }
+  }
+  const subject = ("【YUMYUM】" + heading + "｜" + title).replace(/[\r\n]+/g," ").slice(0,200);
+  const foot = "中山大學甜點研究社｜最新狀態以登入後的網站紀錄為準。";
+  return {to:j.to, name:"YUMYUM 甜點研究社", subject,
+    body:[heading,title,...lines,button,url,foot].join("\n"),
+    htmlBody:'<div style="background:#f7efe3;color:#3b2a24;padding:24px;max-width:540px;margin:auto;line-height:1.7">' +
+      '<b>YUMYUM　甜點研究社</b><h2>' + escape(heading) + '</h2><h3>' + escape(title) + '</h3>' +
+      lines.map(line=>'<p>'+escape(line)+'</p>').join("") +
+      '<a style="display:inline-block;background:#523629;color:white;padding:10px 18px;border-radius:24px" href="' + url + '">' + button + '</a><p>' + foot + '</p></div>'};
+}
+
+function checkSetup() {
+  worker("check");
+  console.log("連線成功，今日剩餘收件人配額 " + MailApp.getRemainingDailyQuota());
+}
+
+function sendClubMail() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    const start = Date.now();
+    let quota = MailApp.getRemainingDailyQuota();
+    for (let n=0; n<10 && quota>0 && Date.now()-start<45000; n++) {
+      const job = worker("claim", null, quota>RESERVE);
+      if (!job) break;
+      let mail;
+      try { mail = renderMail(job); }
+      catch (_) { worker("failed",job.id); continue; }
+      try { MailApp.sendEmail(mail); }
+      catch (_) {
+        worker("uncertain",job.id);
+        throw Error("寄送結果不明，請核對 Gmail 與通知佇列");
+      }
+      quota--;
+      worker("sent",job.id);
+    }
+  } finally { lock.releaseLock(); }
+}
+
+function enableClubMail() {
+  checkSetup();
+  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction()==="sendClubMail"))
+    ScriptApp.newTrigger("sendClubMail").timeBased().everyMinutes(1).create();
+}
+
+function pauseClubMail() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction()==="sendClubMail")
+    .forEach(t=>ScriptApp.deleteTrigger(t));
+}
