@@ -96,7 +96,9 @@ test("頁面安全政策與兩個外部腳本的完整性設定保持一致", ()
     const html = fs.readFileSync(root + file, "utf8");
     const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
     for (const hash of hashes) assert.ok(policy.includes("'" + hash + "'"), file);
-    assert.ok(html.includes('integrity="' + hashes[0] + '" crossorigin="anonymous"'));
+    const preload = html.match(/<link rel="preload" as="script"[^>]+>/);
+    if (["login.html", "event-detail.html"].includes(file)) assert.ok(preload);
+    if (preload) assert.ok(preload[0].includes('integrity="' + hashes[0] + '" crossorigin="anonymous"'));
     assert.doesNotMatch(html, /<script>|\son(?:load|error|click)=/i);
     assert.doesNotMatch(policy.match(/script-src [^;]+/)[0], /unsafe-/);
   }

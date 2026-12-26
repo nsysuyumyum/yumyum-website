@@ -579,3 +579,27 @@ a.session-row:hover { background: var(--cream-2); }
 .stage-more > summary { cursor: pointer; font-weight: 700; }
 .about-text h1 { font-size: 1.6rem; margin-bottom: 14px; }
 .admin-toolbar .btn-sm:disabled, .btn-sm:disabled { opacity: .45; cursor: not-allowed; }
+
+/* 等待動態內容時保留空間，讓頁尾不會跳到畫面中央。 */
+main { min-height: 64vh; }
+:is(#article, #news-list, #gallery-grid, #recipe-grid, #members, #profile, #about, #membership-system, #event-upcoming, #home-news):empty {
+  min-height: 9rem;
+}
+.loading-data :is(#article, #news-list, #gallery-grid, #recipe-grid, #members, #profile, #about, #membership-system, #event-upcoming, #home-news):empty::before {
+  content: "載入中…";
+  display: block;
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 2.5rem 0;
+  color: var(--muted);
+  animation: load-hint .18s .18s both;
+}
+@keyframes load-hint { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .13s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .loading-data main :empty::before { animation: none; }
+}

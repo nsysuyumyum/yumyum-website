@@ -4,7 +4,13 @@
     python3 scripts/build_pages.py .
 改完這個檔案後重新執行，再執行 node scripts/build_sitemap.js 更新網站地圖。
 """
-import sys, pathlib, json
+import sys, pathlib, json, subprocess, hashlib
+
+root = pathlib.Path(__file__).resolve().parents[1]
+
+def asset(path):
+    digest = hashlib.sha256((root / path).read_bytes()).hexdigest()[:12]
+    return f"{path}?v={digest}"
 
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 
@@ -71,31 +77,21 @@ HEAD = """<!DOCTYPE html>
 <title>{title}</title>
 {seo}
 <link rel="preconnect" href="https://atmnhnndhzpeseapbkxc.supabase.co" crossorigin>
-<link rel="preload" as="script" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js">
+{preload}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<link id="site-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{style}">
+{scripts}
 </head>
 <body data-page="{page}">
-<div id="site-header"></div>
+<div id="site-header">{header}</div>
 <main>
 """
 
 FOOT = """
 </main>
-<div id="site-footer"></div>
-<script src="js/data.js"></script>
-<script src="js/store.js"></script>
-<script src="js/media.js"></script>
-<script src="js/main.js"></script>
-<script src="js/member.js"></script>
-<script src="js/api.js"></script>
-<script src="js/backend.js"></script>
-<script src="js/grouping.js"></script>
-<script src="js/staff.js"></script>
-<script src="js/membership.js"></script>
-{extra}
+<div id="site-footer">{footer}</div>
 </body>
 </html>
 """
@@ -281,10 +277,23 @@ pages["members"] = (f"社員管理｜{SITE}", "members", page_hero("MEMBERS", "�
 </section>""")
 
 # Excel 匯出用的 xlsx 函式庫改成按下匯出時才下載（staff.js 的 loadXlsx），不放在頁面裡拖慢開頁
-EXTRA_SCRIPTS = {}
-
+shell = json.loads(subprocess.check_output(
+    ["node", str(root / "scripts/render_shell.js"), *(page for _, page, _ in pages.values())],
+    encoding="utf-8",
+))
 
 for name, (title, page, body) in pages.items():
-    html = HEAD.format(title=title, page=page, seo=seo_tags(name, title)) + body + FOOT.replace("{extra}", EXTRA_SCRIPTS.get(name, ""))
+    modules = ["navigation", "data", "store", "media", "main", "member", "api", "backend"]
+    if page in ("event-detail", "grouping"):
+        modules.append("grouping")
+    modules.append("staff")
+    if page == "membership":
+        modules.append("membership")
+    scripts = "\n".join(f'<script defer src="{asset("js/" + m + ".js")}"></script>' for m in modules)
+    preload = '<link rel="preload" as="script" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js">' if page in ("login", "event-detail") else ""
+    head = HEAD.format(preload=preload, title=title, page=page, seo=seo_tags(name, title),
+                       header=shell["headers"][page], style=asset("css/style.css"), scripts=scripts)
+    body = body.replace('data-art="cupcake"></div>', 'data-art="cupcake">' + shell["cupcake"] + '</div>')
+    html = head + body + FOOT.format(footer=shell["footer"])
     (out / f"{name}.html").write_text(html, encoding="utf-8")
     print("wrote", name)

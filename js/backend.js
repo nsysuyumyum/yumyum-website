@@ -19,7 +19,7 @@ const Backend = (function () {
   const PRIVATE_ALBUMS = "club-albums";
   const BUCKET = "media";   // Supabase Storage 的空間名稱（schema.sql 會建立）
   const AUTH_KEY = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;   // supabase-js 在瀏覽器存登入狀態的位置
-  const CACHE_KEY = "ym-cache-v3:";
+  const CACHE_KEY = "ym-cache-v4:";
   const MOVED_KEY = "ym-media-moved-v1";
 
   let client = null, session = null, profileMissing = false;
@@ -156,7 +156,7 @@ const Backend = (function () {
        one ：詳細頁，只拿網址 ?id= 的那一筆（沒有 id 或找不到就整張表）
        full：整張表
      沒列出的內容表那一頁就不抓；沒列在這裡的頁面一律整張表。
-     會員相關的表（會員資料、報名、候補、抽籤、申請）和設定：登入就每頁都抓（一般人只看得到自己的，資料量小） */
+     私人資料依頁面讀取，無需名單的頁面只查本人。 */
   const PAGE_PLAN = {
     home: { news: "list", albums: "list", classes: "list" },
     news: { news: "list" }, "news-detail": { news: "one" },
@@ -164,13 +164,20 @@ const Backend = (function () {
     gallery: { albums: "list" }, "gallery-detail": { albums: "one" },
     recipe: { recipes: "list" }, "recipe-detail": { recipes: "one" },
     event: { classes: "list" }, "event-detail": { classes: "full" },
-    profile: { classes: "list" }, members: { classes: "list" }, membership: { classes: "list" },
+    profile: { classes: "list" }, members: {}, membership: {},
     about: {}, faq: {}, grouping: {}, login: {},
   };
   // 先顯示上次看過的內容的頁面：只看不填表、沒有倒數計時的頁面（報名、Profile、登入每次都重新讀）
   const CACHE_PAGES = new Set(["home", "news", "news-detail", "blog", "blog-detail", "gallery", "gallery-detail", "recipe", "recipe-detail", "about", "faq", "event"]);
   const CONTENT = ["classes", "news", "blog", "recipes", "albums"];
   const PRIVATE = ["users", "registrations", "waitlist", "lottery", "applications", "decisions"];
+  const PRIVATE_PLAN = {
+    profile: ["users", "registrations"],
+    "event-detail": ["users", "registrations", "waitlist", "lottery"],
+    membership: ["users", "applications", "decisions"],
+  };
+  const rosterPages = new Set(["members", "membership", "event-detail"]);
+  const seatPages = new Set(["home", "event", "event-detail"]);
   const HEAVY = { news: "media", blog: "media", recipes: "media", classes: "media", albums: "photos" };   // 存照片的欄位
   const LIST_COLS = {   // 列表頁要的欄位（照片欄位另外只拿第一張）
     news: "id,date,type,title,body", blog: "id,date,author,title,body,art,tone", recipes: "id,title,art,tone",
@@ -185,6 +192,10 @@ const Backend = (function () {
 
   async function selectRows(t, mode) {
     const table = MAP[t].table, col = HEAVY[t];
+    if (session && !rosterPages.has(document.body.dataset.page) && (t === "users" || t === "registrations")) {
+      const key = t === "users" ? "id" : "user_id";
+      return { rows: await rest(table + "?select=*&" + key + "=eq." + encodeURIComponent(session.user.id)), mode };
+    }
     if (mode === "one" && pageId()) {
       try { const rows = await rest(`${table}?select=*&id=eq.${encodeURIComponent(pageId())}`); if (rows.length || t === "albums") return { rows, mode: "one" }; }
       catch (e) { if (t === "albums") throw e; reportError(e); }
@@ -220,7 +231,11 @@ const Backend = (function () {
     return { rows: rows.map(MAP[t].from), mode: m };
   }
   async function fetchSettings() {
-    const [rounds, sets] = await Promise.all([rest("application_rounds?select=*&order=created_at.desc&limit=1"), rest("settings?key=eq.about&select=key,value")]);
+    const page = document.body.dataset.page;
+    const [rounds, sets] = await Promise.all([
+      (session || page === "membership") ? rest("application_rounds?select=*&order=created_at.desc&limit=1") : [],
+      page === "about" ? rest("settings?key=eq.about&select=key,value") : [],
+    ]);
     const about = sets.find(s => s.key === "about");
     return { apply: rounds[0] ? ROUND.from(rounds[0]) : null, about: about ? about.value : null };
   }
@@ -247,28 +262,32 @@ const Backend = (function () {
     const data = { modes: {}, tables: {}, settings: null, seats: {} };
     const put = t => r => { data.tables[t] = r.rows; data.modes[t] = r.mode; };
     let seats = null;
+    const page = document.body.dataset.page;
+    const needsSeats = seatPages.has(page);
     const settingsP = fetchSettings();
+    const privateTables = session ? (PRIVATE_PLAN[page] || ["users"]) : [];
     // 「成為社員」頁要的自己的申請結果也一起發（不指定輪次＝最新一輪；資料庫還沒更新就等輪次資料再查）
     const wantApp = !!session && document.body.dataset.page === "membership";
     await Promise.all([
-      rest("rpc/server_now", {}).then(t => { serverOffset = new Date(t).getTime() - Date.now(); }).catch(() => {}),
+      (needsSeats || ["membership","members","profile"].includes(page)) && rest("rpc/server_now", {}).then(t => { serverOffset = new Date(t).getTime() - Date.now(); }).catch(() => {}),
       settingsP.then(s => { data.settings = s; }),
       wantApp && rest("rpc/my_application", {})
         .catch(() => settingsP.then(s => s.apply ? rest("rpc/my_application", { p_round: s.apply.id }) : null))
         .then(value => settingsP.then(s => { prefetchedApp = { round: s.apply ? s.apply.id : null, value }; }))
         .catch(e => reportError(e)),
-      plan.classes && fetchUpcomingSeats().then(s => { seats = s; }),
+      session && rest("rpc/staff_scope", {}).then(value => { scope = value; }),
+      session && page === "members" && rest("rpc/club_staff_directory", {}).then(value => { staffDirectory = value; }),
+      needsSeats && fetchUpcomingSeats().then(s => { seats = s; }),
       ...CONTENT.filter(t => plan[t]).map(t => fetchTable(t, plan[t]).then(put(t))),
-      ...(session ? PRIVATE : []).map(t => fetchTable(t).then(put(t))),
+      ...privateTables.map(t => fetchTable(t).then(put(t))),
     ]);
     const me = session && data.tables.users.find(u => u.id === session.user.id), isStaff = !!(me && me.role === "staff");
-    scope = isStaff ? await rest("rpc/staff_scope", {}) : "none";
-    staffDirectory = scope === "both" && document.body.dataset.page === "members"
-      ? await rest("rpc/club_staff_directory", {}) : null;
+    if (!isStaff) scope = "none";
+    if (scope !== "both" || page !== "members") staffDirectory = null;
     await Promise.all([
-      canManage("operations") && rest("rpc/expire_holds", {}).catch(() => 0)
+      page === "event-detail" && canManage("operations") && rest("rpc/expire_holds", {}).catch(() => 0)
         .then(n => n ? fetchTable("registrations").then(put("registrations")) : null),
-      data.tables.classes && !seats && fetchSeats(data.tables.classes.filter(isUpcoming).map(c => c.id)).then(s => { seats = s; }),
+      needsSeats && data.tables.classes && !seats && fetchSeats(data.tables.classes.filter(isUpcoming).map(c => c.id)).then(s => { seats = s; }),
     ]);
     data.seats = seats || {};
     return data;
@@ -430,7 +449,7 @@ const Backend = (function () {
   }
   async function pushSettings() {
     const r = db.settings.apply;
-    if (r) {
+    if (document.body.dataset.page === "membership" && r) {
       if (!isUuid(r.id)) r.id = crypto.randomUUID();
       const out = ROUND.to(r), js = JSON.stringify(out);
       if (js !== snap.apply) {
@@ -441,7 +460,7 @@ const Backend = (function () {
       }
     }
     const about = db.settings.about, ajs = about ? JSON.stringify(about) : null;
-    if (ajs && ajs !== snap.about) { await q(client.from("settings").upsert({ key: "about", value: about })); snap.about = ajs; }
+    if (document.body.dataset.page === "about" && ajs && ajs !== snap.about) { await q(client.from("settings").upsert({ key: "about", value: about })); snap.about = ajs; }
   }
   // 送回資料庫是非同步的：頁面要重新整理或換頁前，先用 flush() 等送完（不然會被中斷、沒存到）
   let chain = Promise.resolve(), scheduled = false, pending = 0, lastOk = true, touched = false;
@@ -501,7 +520,10 @@ const Backend = (function () {
   function start() {
     const page = document.body.dataset.page;
     plan = PAGE_PLAN[page] || Object.fromEntries(CONTENT.map(t => [t, "full"]));
-    clientReady = (async () => {
+    const stored = storedSession();
+    const needSdk = page === "login" || /[?&]code=/.test(location.search) || (stored && !stored.valid);
+    // 一般訪客透過公開 REST 讀取內容，登入及即時查詢名額才需要 SDK。
+    clientReady = !stored && !needSdk && page !== "event-detail" ? Promise.resolve(null) : (async () => {
       await loadSdk();
       client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } });
       const s = (await client.auth.getSession()).data.session;
@@ -519,9 +541,7 @@ const Backend = (function () {
       return s;
     })();
     chain = clientReady.catch(() => {});   // 存檔要等 SDK 好了
-    const stored = storedSession();
     session = stored;   // 先用瀏覽器記得的登入身分，SDK 好了再確認
-    const needSdk = page === "login" || /[?&]code=/.test(location.search) || (stored && !stored.valid);
     early = (async () => { if (needSdk) session = await clientReady; return fetchAll(); })();
     early.catch(() => {});   // 錯誤由 init 處理
   }
@@ -542,13 +562,13 @@ const Backend = (function () {
     if (!live) return;
     document.documentElement.classList.add("live");
     try {
-      Object.keys(localStorage).filter(k => /^ym-cache-v[12]:/.test(k)).forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => /^ym-cache-v[123]:/.test(k)).forEach(k => localStorage.removeItem(k));
     } catch {}
     if (!early) start();
     if (session) clearCache();
     try { localStorage.removeItem("ym-staff"); } catch {}
     const hooks = { save, flush, live: true };
-    const cached = CACHE_PAGES.has(document.body.dataset.page) ? readCache() : null;
+    const cached = !session && CACHE_PAGES.has(document.body.dataset.page) ? readCache() : null;
     if (cached) {
       applyAll(JSON.parse(cached.data));
       Store.attach(db, hooks);

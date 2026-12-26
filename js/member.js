@@ -157,8 +157,8 @@ function feeLine(c) {
   return `費用：${c.memberPays ? `學期社員、${who}` : who} NT$${c.fee}${c.memberPays ? "" : `・${member}`}${c.membersOnly ? "・非社員不開放" : ""}・報名成功後才繳費`;
 }
 function taken(s) {
-  // 正式版：一般人看不到別人的報名，名額用資料庫算好的數字；幹部看得到全部，直接算
-  if (typeof Backend !== "undefined" && Backend.live && !Backend.canManage("operations") && Backend.seats[s.id] != null) return Backend.seats[s.id];
+  // 正式版：列表直接使用名額統計，僅幹部管理單一活動時依本地名單即時計算
+  if (typeof Backend !== "undefined" && Backend.live && (document.body.dataset.page !== "event-detail" || !Backend.canManage("operations")) && Backend.seats[s.id] != null) return Backend.seats[s.id];
   return activeRegs().filter(r => r.sessionId === s.id).length;
 }
 function remaining(s) { return Math.max(0, (s.capacity || 0) - taken(s)); }

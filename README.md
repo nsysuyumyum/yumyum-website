@@ -1,5 +1,9 @@
 # YUMYUM｜中山大學 甜點研究社 官方網站
 
+## 重新產生頁面
+
+修改 JS、CSS、頁首或頁尾後，請在專案根目錄執行 `python scripts/build_pages.py .`（需 Node.js），再執行 `node --test tests/*.test.js`。建置會用 `scripts/render_shell.js` 產生共用導覽與頁尾，並更新檔案版本以避免瀏覽器沿用舊快取。發布時一併提交產生的 HTML。
+
 純 HTML / CSS / JavaScript 的靜態網站，可直接用 GitHub Pages 架設。
 
 ## 怎麼更新內容

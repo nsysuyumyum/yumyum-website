@@ -2,16 +2,6 @@
    共用：頁首、頁尾、插圖、各頁面內容渲染
    ========================================================= */
 
-const NAV = [
-  { href: "index.html", en: "HOME", zh: "首頁", key: "home" },
-  { href: "news.html", en: "NEWS", zh: "最新公告", key: "news" },
-  { href: "event.html", en: "EVENT", zh: "社課活動", key: "event" },
-  { href: "gallery.html", en: "GALLERY", zh: "活動相簿", key: "gallery" },
-  { href: "recipe.html", en: "RECIPE", zh: "食譜", key: "recipe" },
-  { href: "membership.html", en: "MEMBERSHIP", zh: "成為社員", key: "membership" },
-  { href: "about.html", en: "ABOUT", zh: "關於我們", key: "about" },
-];
-
 const NEWS_TYPE = { class: "社課", event: "活動", member: "社員", notice: "公告" };
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 const MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -40,66 +30,9 @@ function accountLinks() {
   return `<a href="profile.html" class="btn-pill solid user-pill">PROFILE<span>${role}</span></a>`;
 }
 
-function renderHeader() {
-  const el = document.getElementById("site-header");
-  if (!el) return;
-  const page = document.body.dataset.page;
-  const logo = SITE.logo ? `<img src="${SITE.logo}" alt="${SITE.fullName}">` : art("whisk").replace("<svg", '<svg width="30" height="30"');
-  el.innerHTML = `
-  <header class="site-header">
-    <div class="header-bar"><div class="container header-top">
-      <a href="index.html" class="logo" aria-label="回到首頁">
-        <span class="logo-mark">${logo}</span>
-        <span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.fullName}</small></span>
-      </a>
-      <div class="account-links">
-        ${accountLinks()}
-        <button class="menu-toggle" aria-label="開啟選單" aria-expanded="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
-      </div>
-    </div></div>
-    <nav class="main-nav"><div class="container"><ul>
-      ${NAV.map(n => `<li><a href="${n.href}" class="${n.key === page ? "active" : ""}">${n.en}<span>${n.zh}</span></a></li>`).join("")}
-    </ul></div></nav>
-  </header>
-  <svg class="drip" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h1200v8c-30 0-30 14-50 14s-18-14-46-14-24 10-52 10-30-10-60-10-26 18-50 18-26-18-56-18-30 8-60 8-28-8-58-8-24 16-48 16-26-16-56-16-30 10-58 10-26-10-54-10-28 14-52 14-24-14-56-14-30 9-60 9-26-9-54-9-26 17-50 17-26-17-58-17-28 10-56 10-28-10-58-10-24 12-48 12S48 8 24 8 0 12 0 12z"/></svg>`;
-
-  const toggle = el.querySelector(".menu-toggle");
-  const nav = el.querySelector(".main-nav");
-  // 上半（Logo、登入）固定在最上面；手機版打開的選單接在固定列下方
-  const bar = el.querySelector(".header-bar");
-  const setBarH = () => document.documentElement.style.setProperty("--bar-h", `${bar.offsetHeight}px`);
-  setBarH(); addEventListener("resize", setBarH);
-  toggle.addEventListener("click", () => {
-    setBarH();
-    const open = nav.classList.toggle("open");
-    toggle.setAttribute("aria-expanded", open);
-  });
-}
-
-function renderFooter() {
-  const el = document.getElementById("site-footer");
-  if (!el) return;
-  el.innerHTML = `
-  <footer class="site-footer">
-    <svg class="drip" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h1200v8c-30 0-30 14-50 14s-18-14-46-14-24 10-52 10-30-10-60-10-26 18-50 18-26-18-56-18-30 8-60 8-28-8-58-8-24 16-48 16-26-16-56-16-30 10-58 10-26-10-54-10-28 14-52 14-24-14-56-14-30 9-60 9-26-9-54-9-26 17-50 17-26-17-58-17-28 10-56 10-28-10-58-10-24 12-48 12S48 8 24 8 0 12 0 12z"/></svg>
-    <div class="container footer-inner">
-      <div class="footer-about">
-        <a href="index.html" class="logo"><span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.fullName}</small></span></a>
-        <p>一起用奶油、麵粉和糖，做出讓人開心的甜點。<br>${SITE.enName}</p>
-        <div class="social">
-          <a href="${SITE.instagram}" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
-          <a href="mailto:${SITE.email}" aria-label="Email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
-        </div>
-      </div>
-      <div><h4>SUPPORT</h4><ul>
-        <li><a href="faq.html">常見問題</a></li><li><a href="mailto:${SITE.email}">聯絡我們</a></li>
-        <li><a href="faq.html#privacy">隱私權政策</a></li>
-      </ul></div>
-    </div>
-    <div class="copyright">© ${new Date().getFullYear()} ${SITE.fullName} ${SITE.enName}. All rights reserved.</div>
-  </footer>`;
+function updateAccount() {
+  const link = document.querySelector("#site-header .account-links > a");
+  if (link) link.outerHTML = accountLinks();
 }
 
 /* ---------- 共用元件 ---------- */
@@ -307,20 +240,25 @@ function filters(sel, opts, onPick) {
 
 /* ---------- 啟動 ---------- */
 document.addEventListener("DOMContentLoaded", async () => {
-  document.querySelectorAll("[data-art]").forEach(el => { el.innerHTML = art(el.dataset.art); });
+  document.documentElement.classList.add("loading-data");
   // 正式版：先從資料庫讀資料（預覽版直接用瀏覽器裡的範例資料）
   if (typeof Backend !== "undefined" && Backend.live) {
+    if (Backend.auth.user) {
+      const account = document.querySelector("#site-header .account-links > a");
+      account.href = "profile.html";
+      account.textContent = "PROFILE";
+    }
     try { await Backend.init(); }
     catch (e) {
       console.error("網站初始化失敗");
       document.querySelector("main") && document.querySelector("main").insertAdjacentHTML("afterbegin",
         `<div class="container"><div class="notice-box" style="margin:30px auto">網站暫時連不上資料庫，請稍後重新整理。</div></div>`);
-      renderHeader(); renderFooter();
+      document.documentElement.classList.remove("loading-data");
       return;
     }
   }
-  renderHeader();
-  renderFooter();
+  document.documentElement.classList.remove("loading-data");
+  updateAccount();
   if (typeof Backend !== "undefined" && Backend.live && Backend.scope === "mfa" && document.body.dataset.page !== "profile") {
     const link = document.createElement("a");
     link.href = "profile.html";
@@ -334,7 +272,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (p) p();
   // 正式版：先顯示的是上次看過的內容，最新資料讀完有變化就重畫
   if (typeof Backend !== "undefined" && Backend.live && Backend.refreshed) {
-    Backend.refreshed.then(changed => { if (changed) { renderHeader(); if (p) p(); } }).catch(() => console.warn("更新資料失敗"));
+    Backend.refreshed.then(changed => { if (changed) { updateAccount(); if (p) p(); } }).catch(() => console.warn("更新資料失敗"));
   }
 });
 // CSV 和剪貼簿會由試算表推斷型別。只在輸出時處理文字，不改變原始資料。
