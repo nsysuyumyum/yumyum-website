@@ -279,7 +279,9 @@ function regResultHTML(c, reg, user) {
   const fee = reg.fee ?? feeFor(c, user.role);
   const head = `<p><span class="event-status ${st.cls}">${st.label}</span></p>`;
   if (reg.status === "held") {
-    if (fee && !bankReady()) return `${head}<p>${when} 保留至 ${holdUntil(reg)}</p>${bankNotice()}`;
+    const cancel = `<button class="btn outline" type="button" id="cancel-hold" data-reg="${esc(reg.id)}" data-paid="${fee > 0}" style="width:100%;justify-content:center;margin-top:12px">取消保留名額，回到上一步</button>
+      <div class="reg-msg" id="cancel-msg" role="status"></div>`;
+    if (fee && !bankReady()) return `${head}<p>${when} 保留至 ${holdUntil(reg)}</p>${bankNotice()}${cancel}`;
     return `${head}<p style="margin-top:10px">已為你保留 ${when} 的名額！${fee ? siteCopy("signup","pay") : "再填一下共同參與人送出，就完成報名。"}</p>
       ${fee ? bankInfo(fee, holdUntil(reg)) : ""}
       <form id="done-form" class="reg-form" style="margin-top:14px" data-reg="${esc(reg.id)}">
@@ -293,7 +295,7 @@ function regResultHTML(c, reg, user) {
         ${fee ? "" : `<p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。</p>`}
         <button class="btn" type="submit" id="done-submit" style="width:100%;justify-content:center">${fee ? "送出繳費資料，等待對帳 →" : "完成報名 →"}</button>
         <div class="reg-msg" id="done-msg" role="status" aria-live="polite"></div>
-      </form>`;
+      </form>${cancel}`;
   }
   if (reg.status === "reviewing") {
     return `${head}<p style="margin-top:10px"><b>尚未完成報名。</b>已保留 ${when} 的名額，${siteCopy("signup","review")}</p>
@@ -308,8 +310,9 @@ function regResultHTML(c, reg, user) {
 // 之前保留的名額逾期被取消：在報名區上方提醒
 function actionBox(c, user) {
   const html = actionBoxInner(c, user);
-  const expired = user && !user.registrations.some(r => r.classId === c.id) &&
-    Store.all("registrations").some(r => r.classId === c.id && r.userId === user.id && r.cancelReason === "expired");
+  const latest = user && Store.all("registrations").filter(r => r.classId === c.id && r.userId === user.id)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  const expired = latest?.cancelReason === "expired" && !user.registrations.some(r => r.classId === c.id);
   return expired && phaseOf(c) !== "done"
     ? `<p class="reg-msg" style="margin:0 0 12px"><b>你之前保留的名額超過 ${HOLD_HOURS} 小時沒有完成，已自動取消，請重新報名。</b></p>${html}` : html;
 }
@@ -326,6 +329,7 @@ function actionBoxInner(c, user) {
   const entry = Store.all("lottery").find(e => e.classId === c.id && e.userId === user.id);
   if (entry) {
     const s = c.sessions.find(x => x.id === entry.sessionId) || {};
+    if (entry.result === "won") return "<p>中籤名額已取消。如需協助，請聯絡幹部。</p>";
     return entry.result === "lost" ? `<p><span class="event-status closed">未抽中</span></p><p style="margin-top:10px">很可惜這次沒抽中 ${sessionSummary(s)} 場次，下次再試試！</p>`
       : `<p><span class="event-status soon">已登記抽籤</span></p><p style="margin-top:10px">你登記了 <b>${sessionSummary(s)}</b>，截止後抽籤，結果會寄信通知並顯示在這裡。</p>`;
   }
@@ -499,6 +503,34 @@ function clearCompanions() {
   } catch {}
 }
 function bindCompletion(c) {
+  const cancel = $("#cancel-hold");
+  const submit = $("#done-submit");
+  cancel?.addEventListener("click", async () => {
+    if (cancel.disabled || submit?.disabled) return;
+    const warning = cancel.dataset.paid === "true" ? "\n\n若已匯款，請保留名額並聯絡幹部。" : "";
+    if (!confirm("確定要取消保留名額嗎？\n取消後將立即釋出名額，無法保證能再次報名原場次。" + warning)) return;
+    cancel.disabled = true;
+    if (submit) submit.disabled = true;
+    const msg = $("#cancel-msg");
+    msg.textContent = "正在取消保留名額…";
+    const id = cancel.dataset.reg;
+    try {
+      const res = await Api.cancelHold(id);
+      if (!res.ok && !["changed", "not_found"].includes(res.code)) throw Error("cancelHold");
+      try { sessionStorage.removeItem(`ym-companions:${currentUserId()}:${id}`); } catch {}
+      await refreshSeats(c);
+      PAGES["event-detail"]();
+      const box = $("#action-box");
+      box.tabIndex = -1;
+      box.focus({ preventScroll: true });
+      box.scrollIntoView({ block: "center" });
+      toast(!res.ok ? "報名狀態已變更，請確認目前狀態" : res.code === "expired" ? "保留名額已逾期" : "已取消保留名額");
+    } catch {
+      msg.textContent = "無法確認取消結果，請重新整理確認報名狀態。";
+      cancel.disabled = false;
+      if (submit) submit.disabled = false;
+    }
+  });
   const f = $("#done-form");
   if (!f) return;
   const key = `ym-companions:${currentUserId()}:${f.dataset.reg}`;
@@ -528,7 +560,7 @@ function bindCompletion(c) {
     e.preventDefault();
     if (!f.reportValidity()) return;
     const btn = $("#done-submit"), msg = $("#done-msg");
-    if (btn.disabled) return;
+    if (btn.disabled || cancel?.disabled) return;
     btn.disabled = true;
     const label = btn.textContent;
     btn.innerHTML = `<span class="spinner"></span> 送出中…`;

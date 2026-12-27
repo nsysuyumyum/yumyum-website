@@ -654,6 +654,7 @@ const Backend = (function () {
       await reload(["registrations"]);
       return rows.length === 1 && rows[0].status === "confirmed";
     },
+    cancelHold: regId => rpc("cancel_registration_hold", { p_reg: regId }, ["registrations", "waitlist"]),
     complete: (regId, friends, last5, transferAt) => rpc("complete_registration", { p_reg: regId, p_friends: friends || "", p_last5: last5 || "", p_transfer_at: transferAt || "" }, ["registrations"]),
     joinWaitlist: sessionId => rpc("join_waitlist", { p_session: sessionId }, ["waitlist"]),
     lotteryEnter: (sessionId, requestId) => rpc("lottery_enter", { p_session: sessionId, p_request: requestId || null }, ["lottery"]),

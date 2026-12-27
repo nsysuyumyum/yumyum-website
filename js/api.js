@@ -89,6 +89,18 @@ const Api = (function () {
       return { ok: true, code: "registered", status: r.status, fee, left: s.capacity - cnt - 1 };
     },
 
+    async cancelHold(regId) {
+      await delay();
+      const p = me();
+      const r = Store.get("registrations", regId);
+      if (!p || !r || r.userId !== p.id) return { ok: false, code: "not_found" };
+      if (r.status === "cancelled" && r.cancelReason === "user_cancelled") return { ok: true, code: "user_cancelled" };
+      if (r.status !== "held") return { ok: false, code: "changed" };
+      const code = holdExpired(r) ? "expired" : "user_cancelled";
+      Store.update("registrations", r.id, { status: "cancelled", cancelReason: code });
+      return { ok: true, code };
+    },
+
     // 第二步：完成報名。正式版：supabase.rpc("complete_registration", { p_reg, p_friends, p_last5, p_transfer_at })
     async confirmPayment(r) {
       if (me()?.role !== "staff" || r.status !== "reviewing" || !(r.fee > 0)) return false;
