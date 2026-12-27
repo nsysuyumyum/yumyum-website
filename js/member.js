@@ -642,7 +642,7 @@ Object.assign(PAGES, {
         <h1>${esc(c.title)}</h1></div>
       ${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}
       <div class="detail-grid">
-        <div class="cover-box">${coverHTML(c, "square")}</div>
+        <div class="cover-box">${c.media?.[0] || c.photos?.[0] ? coverHTML(c, "square") : ""}</div>
         <div>${c.desc ? paras(c.desc) : ""}${hasSignup(c) ? `<p class="form-hint" style="margin-top:8px">${feeLine(c)}</p>` : ""}</div>
       </div>
       ${c.media && c.media.length ? `<h3 class="sub-h">海報與附件</h3>${Media.gallery(c.media)}` : ""}
