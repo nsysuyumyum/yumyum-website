@@ -92,7 +92,7 @@ function albumCard(a) {
 
 function recipeCard(r) {
   return `<a class="card" href="recipe-detail.html?id=${esc(r.id)}">
-    <div class="card-cover">${coverHTML(r)}</div>
+    <div class="card-cover">${coverHTML(r, "recipe")}</div>
     <div class="card-body"><h3 class="card-title">${esc(r.title)}</h3>${r.media?.length ? "" : `<span class="card-meta">${siteCopy("home","recipeTag")}</span>`}</div></a>`;
 }
 

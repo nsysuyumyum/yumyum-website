@@ -400,13 +400,21 @@ function bankNotice(staff = false) {
     ? "收款資料未完成，請由授權幹部至「網站內容管理」設定銀行代碼與帳號，再開放收費。"
     : `目前暫停收費，請先不要匯款。如已保留名額，請立即<a style="text-decoration:underline" href="${esc(SITE.email ? "mailto:" + SITE.email : SITE.instagram)}" target="_blank" rel="noopener">聯絡幹部</a>確認期限。`}</div>`;
 }
-function bankDetails(fee) {
-  return `<strong>銀行代碼 ${esc(BANK.bank)}</strong><br>
-    <strong>帳號 ${esc(BANK.account)}</strong>
-    <button class="btn-sm" type="button" data-copy-bank>複製帳號</button>
-    <span role="status"></span><br>
-    轉帳金額 NT$${Number(fee).toLocaleString("zh-TW")}<br>
-    匯款時請備註姓名（範例：王小明）`;
+function bankInfo(fee, until) {
+  return `<div class="recipe-note transfer-info">
+    <strong class="transfer-title">匯款資訊</strong>
+    <div class="transfer-fields">
+      <strong>銀行代碼</strong><span>${esc(BANK.bank)}</span>
+      <strong>帳號</strong><div class="transfer-account">
+        <span>${esc(BANK.account)}</span>
+        <button class="btn-sm" type="button" data-copy-bank>複製帳號</button>
+        <span role="status"></span>
+      </div>
+      <strong>轉帳金額</strong><span>NT$${Number(fee).toLocaleString("zh-TW")}</span>
+    </div>
+    <div><strong>匯款時請備註姓名</strong>（範例：王小明）</div>
+    ${until ? `<div>請於 <strong>${esc(until)}</strong> 前匯款並送出末五碼，逾期自動取消</div>` : ""}
+  </div>`;
 }
 document.addEventListener("click", async e => {
   const btn = e.target.closest("[data-copy-bank]");
@@ -415,12 +423,6 @@ document.addEventListener("click", async e => {
   try { await navigator.clipboard.writeText(BANK.account); status.textContent = "已複製"; }
   catch { status.textContent = "請長按帳號手動複製"; }
 });
-function bankInfo(fee, until) {
-  return `<div class="recipe-note" style="margin-top:12px"><strong>匯款資訊</strong><br>
-    ${bankDetails(fee)}
-    ${until ? `<br><strong>請於 ${esc(until)} 前匯款並送出末五碼，逾期自動取消</strong>` : ""}</div>`;
-}
-
 /* ---------- 權益對照 ---------- */
 function benefitsHTML(only) {
   const list = only ? BENEFITS.filter(b => b.role === only) : BENEFITS;

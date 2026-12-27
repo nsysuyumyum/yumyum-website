@@ -15,7 +15,8 @@ const Media = (function () {
 
   /* 框架規格：網站上每種位置用的比例 */
   const FRAMES = {
-    card: 4 / 3,     // 卡片縮圖（相簿、食譜、日誌）
+    card: 4 / 3,     // 卡片縮圖（相簿、日誌）
+    recipe: 210 / 297, // 直式 A4 食譜
     square: 1,       // 社課詳細頁封面
     banner: 16 / 7,  // 首頁輪播
     photo: 4 / 3,    // 相簿照片格
@@ -136,7 +137,7 @@ const Media = (function () {
   }
   function frame(item, frameName = "card", extraClass = "") {
     const ratio = FRAMES[frameName] || frameName;
-    const mode = fitMode(item, ratio);
+    const mode = frameName === "recipe" ? "paper" : fitMode(item, ratio);
     const alt = esc(item.caption || item.name || "");
     return `<div class="frame fit-${mode} ${extraClass}" style="aspect-ratio:${ratio}">
       ${mode === "contain" ? `<img class="frame-bg" src="${imageAttr(item.src)}" alt="" aria-hidden="true">` : ""}

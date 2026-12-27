@@ -304,7 +304,7 @@ const BLOG_FIELDS = [
 ];
 const RECIPE_FIELDS = [
   { key: "title", label: "名稱", required: true },
-  { key: "media", label: "食譜 PDF", type: "media", pdfOnly: true },
+  { key: "media", label: "食譜 PDF", type: "media", frame: "recipe", pdfOnly: true },
 ];
 const ALBUM_FIELDS = [
   { key: "title", label: "相簿名稱", required: true },
