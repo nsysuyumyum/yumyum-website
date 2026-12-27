@@ -234,7 +234,7 @@ function transferTimeField(id) {
       <span class="hm-group"><input name="transferHour" class="transfer-hm" inputmode="numeric" maxlength="2" autocomplete="off" required pattern="([01][0-9]|2[0-3])" placeholder="時" title="00–23，2 位數字" aria-label="匯款時（24 小時制，00–23）"><span>:</span>
       <input name="transferMinute" class="transfer-hm" inputmode="numeric" maxlength="2" autocomplete="off" required pattern="[0-5][0-9]" placeholder="分" title="00–59，2 位數字" aria-label="匯款分（00–59）"></span>
     </div>
-    <span class="form-hint">請選匯款日期（點日期框會停在今天）；時、分各打 2 位數字（24 小時制，例如晚上 9 點 5 分打 21 和 05）</span></div>`;
+    <span class="form-hint">請選匯款日期（點日期框會停在今天）；時、分各打 2 位數字（24小時制，例:21:05）</span></div>`;
 }
 // 讀出 "YYYY-MM-DD HH:MM"；沒填完或格式不對回傳空字串
 function readTransferTime(form) {
@@ -413,7 +413,7 @@ function bankInfo(fee, until) {
       <strong>轉帳金額</strong><span>NT$${Number(fee).toLocaleString("zh-TW")}</span>
     </div>
     <div><strong>匯款時請備註姓名</strong>（範例：王小明）</div>
-    ${until ? `<div>請於 <strong>${esc(until)}</strong> 前匯款並送出末五碼，逾期自動取消</div>` : ""}
+    ${until ? `<div>請於 <strong>${esc(until)}</strong> 前匯款並送出匯款資訊，逾期自動取消</div>` : ""}
   </div>`;
 }
 document.addEventListener("click", async e => {

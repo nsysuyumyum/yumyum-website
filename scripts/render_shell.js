@@ -46,7 +46,7 @@ function footer() {
     <div class="container footer-inner">
       <div class="footer-about">
         <a href="index.html" class="logo"><span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.fullName}</small></span></a>
-        <p>一起用奶油、麵粉和糖，做出讓人開心的甜點。<br>${SITE.enName}</p>
+        <p>${SITE.enName}</p>
         <div class="social">
           <a href="${SITE.instagram}" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
           <a href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}" aria-label="Email" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>

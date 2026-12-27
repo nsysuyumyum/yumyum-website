@@ -6,7 +6,6 @@ const SiteContent = (() => {
     brand: ["社團資料", "content", {
       name:["社團簡稱", SITE.name], fullName:["中文全名", SITE.fullName], enName:["英文全名", SITE.enName],
       instagram:["社團 Instagram 網址", SITE.instagram, "url"], email:["社團信箱", SITE.email, "email"],
-      slogan:["頁尾標語","一起用奶油、麵粉和糖，做出讓人開心的甜點。","long"],
       contact:["聯絡連結名稱","聯絡我們"]
     }],
     home: ["首頁與內容列表", "content", {
@@ -140,8 +139,7 @@ const SiteContent = (() => {
     put(".logo-text strong,.slide-tag",SITE.name);
     put(".logo-text small",SITE.fullName);
     put(".copyright",`© ${new Date().getFullYear()} ${SITE.fullName} ${SITE.enName}. All rights reserved.`);
-    const footer = $(".footer-about p");
-    footer.replaceChildren(text("brand","slogan"),document.createElement("br"),SITE.enName);
+    put(".footer-about p",SITE.enName);
     $('.social a[aria-label="Instagram"]').href=SITE.instagram;
     const mail = $('.social a[aria-label="Email"]');
     mail.style.display = SITE.email ? "" : "none";
