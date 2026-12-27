@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 360" fill="#fffdf9" stroke="#3b2a24" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <path id="spark" d="M0-20Q2-3 16 0Q2 3 0 20Q-2 3-16 0Q-2-3 0-20Z"/>
+  </defs>
+  <ellipse cx="250" cy="320" rx="144" ry="13" fill="#efe2cf" stroke="none"/>
+  <g transform="rotate(-6 250 180)">
+    <path fill="#c98b5a" d="M139 192h222l-26 105q-2 11-13 11H178q-11 0-13-11Z"/>
+    <path stroke="#a86c3f" stroke-width="11" d="M184 216l12 74m21-76 5 76m28-79v79m32-76-5 76m39-74-12 74"/>
+    <path d="M143 219c-53-13-26-71 13-79-5-35 37-49 69-56 42-9 38-36 38-36 41 4 68 34 60 67 22 5 37 22 34 43 53 13 40 69-6 61-14 18-41 18-56 1-15 20-64 20-84 0-23 20-54 17-68-1Z"/>
+    <path d="M156 140q24-19 68-21m99-4q-17-8-42-5m76 48-12-5" fill="none"/>
+    <g fill="#3b2a24" stroke="none">
+      <ellipse cx="204" cy="171" rx="7" ry="10"/>
+      <ellipse cx="294" cy="171" rx="7" ry="10"/>
+    </g>
+    <path d="M234 179q15 22 30 0" fill="none"/>
+    <path stroke="#c98b5a" stroke-width="8" d="M179 187h10m120 0h10"/>
+    <g transform="translate(208 72) rotate(-18)">
+      <circle r="36" fill="#c98b5a"/>
+      <path d="M1-28q1-30 32-36" fill="none"/>
+      <path d="M7-49q-33 10-39-18 25-8 39 18Z" fill="#b8c96a"/>
+      <path d="M-23-5q1-10 11-14" fill="none" stroke="#fffdf9" stroke-width="6"/>
+    </g>
+  </g>
+  <g transform="translate(398 78) rotate(16)" stroke-width="4">
+    <circle r="37" fill="#c98b5a"/>
+    <circle r="29" fill="#efe2cf" stroke="none"/>
+    <path d="M-17-8l3-8 6 5-1 6Zm24 20 7-7 5 9-8 4Zm-24 3 4-5 5 6-7 3ZM7-16l5-4 4 9-9 1Z" fill="#4a362e"/>
+    <path d="M-3 1h1m22-3h1M0 23h1" stroke="#c98b5a"/>
+  </g>
+  <g transform="translate(70 164) rotate(-32)" stroke-width="4">
+    <rect x="-8" width="16" height="64" rx="8" fill="#c98b5a"/>
+    <path d="M0 1C-76-105 76-105 0 1Z"/>
+    <path d="M0 1C-30-105 30-105 0 1V-78" fill="none" stroke-width="3"/>
+  </g>
+  <g fill="#f2d45c" stroke-width="3.5">
+    <use href="#spark" x="113" y="60"/><use href="#spark" x="427" y="224"/>
+    <use href="#spark" transform="translate(55 264) scale(.7)"/>
+  </g>
+  <path stroke="#a86c3f" stroke-width="7" d="m321 32 4-9m-221 263 9-6m328-122 9-7M17 197l7 4"/>
+  <path stroke="#b8c96a" stroke-width="8" d="m389 284 6 9M78 94l8 3m318 51-5-9"/>
+</svg>

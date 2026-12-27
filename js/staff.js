@@ -661,7 +661,7 @@ function renderClassStaff() {
       <div class="sub-panel">
         <h4>自動分組</h4>
         <p class="form-hint">依「想同組的人」，同場次的人排同一組，每個場次分開排，已取消的不列入。</p>
-        <div style="display:flex;gap:8px;align-items:end;margin-top:8px"><div><label>每組人數上限</label><input type="number" id="group-size" min="2" max="20" value="4" style="width:6em"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px"><div><label>每組人數上限</label><input type="number" id="group-size" min="2" max="20" value="4" style="width:6em"></div>
           <button class="btn-sm caramel" data-group type="button">產生分組</button>
           <button class="btn-sm" data-signin type="button">🖨 簽到表</button></div>
         <p class="form-hint" style="margin-top:6px">分好組後按「簽到表」，先在畫面上顯示 A4 簽到表，確認後再下載 PDF（每個場次一頁，上面的場次篩選選「全部」就一次產生所有場次）。</p>
