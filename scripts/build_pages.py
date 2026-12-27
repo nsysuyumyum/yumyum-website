@@ -115,41 +115,22 @@ SITE = "中山大學 甜點研究社 YUMYUM"
 pages = {}
 
 pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "home", """
-<section class="hero">
-  <div class="container hero-inner">
-    <div class="hero-copy">
-      <p>NSYSU BAKING CLUB</p>
-      <h1>中山大學<br>甜點研究社</h1>
+<section class="hero container">
+  <div class="slide s-cream hero-card">
+    <div>
+      <span class="slide-tag">YUMYUM</span>
+      <h2>中山大學<br>甜點研究社</h2>
       <a href="login.html" class="btn" id="hero-login">用 Google 登入 →</a>
     </div>
-    <img src="assets/cupcake.svg" width="500" height="360" alt="">
+    <div class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
   </div>
 </section>
-
-<nav class="container shortcuts" aria-label="社團快捷連結">
-  <a href="event.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>
-    社課活動
-  </a>
-  <a href="membership.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0m3-12v6m-3-3h6"/></svg>
-    成為社員
-  </a>
-  <a href="recipe.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9l4 .5M5 13l4 .5M15 9.5l4-.5m-4 4.5 4-.5"/></svg>
-    社課食譜
-  </a>
-  <a href="gallery.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/></svg>
-    活動相簿
-  </a>
-</nav>
 
 <section class="section alt">
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">NEWS</span><span class="zh">最新公告</span></h2>
-      <a class="view-more" href="news.html">查看全部 →</a>
+      <a class="view-more" href="news.html">VIEW MORE →</a>
     </div>
     <ul class="news-list" id="home-news"></ul>
   </div>
@@ -159,7 +140,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期社課・活動</span></h2>
-      <a class="view-more" href="event.html">查看全部 →</a>
+      <a class="view-more" href="event.html">VIEW MORE →</a>
     </div>
     <div class="event-list" id="home-events"></div>
   </div>
@@ -169,7 +150,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">GALLERY</span><span class="zh">活動相簿</span></h2>
-      <a class="view-more" href="gallery.html">查看全部 →</a>
+      <a class="view-more" href="gallery.html">VIEW MORE →</a>
     </div>
     <div class="grid grid-4" id="home-gallery"></div>
   </div>
@@ -229,7 +210,7 @@ pages["profile"] = (f"PROFILE｜{SITE}", "profile", page_hero("PROFILE", "我的
 pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入", "LOGIN") + """
 <section class="container">
   <div class="form-card" style="max-width:460px;text-align:center" id="login-step">
-    <img src="assets/cupcake.svg" width="120" height="86" style="margin:0 auto 10px" alt="">
+    <div style="color:var(--caramel);width:80px;margin:0 auto 10px" data-art="cupcake"></div>
     <h3 style="font-family:var(--font-hand);font-size:1.4rem;margin-bottom:6px">歡迎來到 YUMYUM</h3>
     <p class="form-hint" style="margin-bottom:22px">用 Google 帳號登入，不用另外記密碼。<br>第一次登入就會自動建立帳號。</p>
     <button class="google-btn" id="google-login" type="button">
@@ -312,6 +293,7 @@ for name, (title, page, body) in pages.items():
     preload = '<link rel="preload" as="script" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js">' if page in ("login", "event-detail") else ""
     head = HEAD.format(preload=preload, title=title, page=page, seo=seo_tags(name, title),
                        header=shell["headers"][page], style=asset("css/style.css"), scripts=scripts)
+    body = body.replace('data-art="cupcake"></div>', 'data-art="cupcake">' + shell["cupcake"] + '</div>')
     html = head + body + FOOT.format(footer=shell["footer"])
     (out / f"{name}.html").write_text(html, encoding="utf-8")
     print("wrote", name)

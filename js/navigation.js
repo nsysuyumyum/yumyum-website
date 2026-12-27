@@ -8,38 +8,68 @@
   const el = document.getElementById("site-header");
   const toggle = el.querySelector(".menu-toggle");
   const nav = el.querySelector(".main-nav");
+  // 上半（Logo、登入）固定在最上面；手機版打開的選單接在固定列下方
   const bar = el.querySelector(".header-bar");
-  const setBarH = () => document.documentElement.style.setProperty("--bar-h", bar.getBoundingClientRect().height + "px");
-  setBarH();
-  if ("ResizeObserver" in window) new ResizeObserver(setBarH).observe(bar);
-  else addEventListener("resize", setBarH);
-
-  const setOpen = open => {
-    nav.classList.toggle("open", open);
-    toggle.setAttribute("aria-expanded", String(open));
+  const setBarH = () => {
+    const style = document.documentElement.style;
+    style.setProperty("--bar-h", bar.getBoundingClientRect().height + "px");
+    style.setProperty("--nav-h", nav.getBoundingClientRect().height + "px");
   };
-  const closeMenu = () => setOpen(false);
+  setBarH();
+  if ("ResizeObserver" in window) {
+    const sizes = new ResizeObserver(setBarH);
+    sizes.observe(bar);
+    sizes.observe(nav);
+  } else addEventListener("resize", setBarH);
+  const narrow = matchMedia("(max-width: 780px)");
+  let hideTimer;
+  const keepOpen = () => clearTimeout(hideTimer);
+  const closeMenu = () => {
+    keepOpen();
+    nav.classList.remove("open", "peek", "reveal");
+    toggle.setAttribute("aria-expanded", "false");
+  };
+  // 使用原導覽列，捲動時保持原本的版面高度。跨過選單邊界時留一點時間。
+  bar.addEventListener("pointerenter", e => {
+    if (e.pointerType !== "mouse" || nav.classList.contains("open")) return;
+    keepOpen();
+    setBarH();
+    if (narrow.matches || scrollY > 8) nav.classList.add("reveal");
+    nav.classList.add("peek");
+    if (narrow.matches) {
+      toggle.setAttribute("aria-expanded", "true");
+      setBarH();
+    }
+  });
+  nav.addEventListener("pointerenter", keepOpen);
+  const leave = () => {
+    keepOpen();
+    if (nav.classList.contains("peek")) hideTimer = setTimeout(closeMenu, 160);
+  };
+  bar.addEventListener("pointerleave", leave);
+  nav.addEventListener("pointerleave", leave);
+  narrow.addEventListener("change", closeMenu);
   toggle.addEventListener("click", () => {
-    setOpen(!nav.classList.contains("open"));
-    if (nav.classList.contains("open")) nav.querySelector("a").focus({ preventScroll: true });
+    keepOpen();
+    nav.classList.remove("peek", "reveal");
+    const open = nav.classList.toggle("open");
+    setBarH();
+    toggle.setAttribute("aria-expanded", open);
   });
   nav.addEventListener("click", closeMenu);
-  document.addEventListener("pointerdown", e => {
-    if (!bar.contains(e.target)) closeMenu();
-  });
   document.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || !nav.classList.contains("open")) return;
+    if (e.key !== "Escape" || !nav.matches(".open, .peek, :focus-within")) return;
+    if (!narrow.matches && nav.contains(document.activeElement)) bar.querySelector(".logo").focus({ preventScroll: true });
     closeMenu();
-    toggle.focus({ preventScroll: true });
+    if (narrow.matches) toggle.focus({ preventScroll: true });
   });
-  matchMedia("(max-width: 960px)").addEventListener("change", closeMenu);
   addEventListener("pageshow", closeMenu);
 
   // 只預取使用者停留的站內靜態頁面，不碰會員資料或登入流程。
   const network = navigator.connection;
   if (network?.saveData || /2g/.test(network?.effectiveType || "")) return;
   const warmed = new Set();
-  for (const a of nav.querySelectorAll("a:not([aria-current])")) {
+  for (const a of nav.querySelectorAll("a:not(.active)")) {
     let timer;
     const warm = () => {
       if (warmed.has(a.href) || a.origin !== location.origin || warmed.size >= 3) return;

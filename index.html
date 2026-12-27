@@ -20,16 +20,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link id="site-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=LXGW+WenKai+TC&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=37e499423553">
-<script defer src="js/navigation.js?v=e2f48c4f985d"></script>
+<link rel="stylesheet" href="css/style.css?v=fc1adcc80a54">
+<script defer src="js/navigation.js?v=e86f7ed67204"></script>
 <script defer src="js/data.js?v=7e783a3ccc5e"></script>
 <script defer src="js/store.js?v=13562b969309"></script>
 <script defer src="js/media.js?v=9a35645f60db"></script>
-<script defer src="js/main.js?v=16bd3fe296bc"></script>
+<script defer src="js/main.js?v=96edb267161f"></script>
 <script defer src="js/member.js?v=be60168f58b0"></script>
 <script defer src="js/api.js?v=95549afaf764"></script>
 <script defer src="js/backend.js?v=739deda9b04c"></script>
-<script defer src="js/staff.js?v=40e55df15a61"></script>
+<script defer src="js/staff.js?v=ec70c4cd9f4a"></script>
 </head>
 <body data-page="home">
 <div id="site-header">
@@ -39,55 +39,36 @@
         <span class="logo-mark"><svg width="30" height="30" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M60 14v30"/><rect x="54" y="8" width="12" height="40" rx="6"/><path d="M60 48c-22 10-24 52 0 60 24-8 22-50 0-60z"/><path d="M60 48c-10 12-10 48 0 60 10-12 10-48 0-60z"/><path d="M60 48v60"/></svg></span>
         <span class="logo-text"><strong>YUMYUM</strong><small>中山大學 甜點研究社</small></span>
       </a>
-      <nav class="main-nav" id="main-nav" aria-label="主要導覽"><ul>
-        <li><a href="index.html" aria-current="page">首頁</a></li><li><a href="news.html">最新公告</a></li><li><a href="event.html">社課活動</a></li><li><a href="gallery.html">活動相簿</a></li><li><a href="recipe.html">食譜</a></li><li><a href="membership.html">成為社員</a></li><li><a href="about.html">關於我們</a></li>
-      </ul></nav>
       <div class="account-links">
-        <a href="login.html" class="btn-pill solid">登入</a>
-        <button class="menu-toggle" aria-label="主選單" aria-controls="main-nav" aria-expanded="false">
+        <a href="login.html" class="btn-pill solid">LOGIN</a>
+        <button class="menu-toggle" aria-label="開啟選單" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
       </div>
     </div></div>
+    <nav class="main-nav"><div class="container"><ul>
+      <li><a href="index.html" class="active">HOME<span>首頁</span></a></li><li><a href="news.html" class="">NEWS<span>最新公告</span></a></li><li><a href="event.html" class="">EVENT<span>社課活動</span></a></li><li><a href="gallery.html" class="">GALLERY<span>活動相簿</span></a></li><li><a href="recipe.html" class="">RECIPE<span>食譜</span></a></li><li><a href="membership.html" class="">MEMBERSHIP<span>成為社員</span></a></li><li><a href="about.html" class="">ABOUT<span>關於我們</span></a></li>
+    </ul></div></nav>
   </header>
   <svg class="drip" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h1200v8c-30 0-30 14-50 14s-18-14-46-14-24 10-52 10-30-10-60-10-26 18-50 18-26-18-56-18-30 8-60 8-28-8-58-8-24 16-48 16-26-16-56-16-30 10-58 10-26-10-54-10-28 14-52 14-24-14-56-14-30 9-60 9-26-9-54-9-26 17-50 17-26-17-58-17-28 10-56 10-28-10-58-10-24 12-48 12S48 8 24 8 0 12 0 12z"/></svg></div>
 <main>
 
-<section class="hero">
-  <div class="container hero-inner">
-    <div class="hero-copy">
-      <p>NSYSU BAKING CLUB</p>
-      <h1>中山大學<br>甜點研究社</h1>
+<section class="hero container">
+  <div class="slide s-cream hero-card">
+    <div>
+      <span class="slide-tag">YUMYUM</span>
+      <h2>中山大學<br>甜點研究社</h2>
       <a href="login.html" class="btn" id="hero-login">用 Google 登入 →</a>
     </div>
-    <img src="assets/cupcake.svg" width="500" height="360" alt="">
+    <div class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"><svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M30 64h60l-8 36H38z"/><path d="M44 64l4 36M60 64v36M76 64l-4 36"/><path d="M26 64c-6-14 8-24 18-18 0-14 32-14 32 0 10-6 24 4 18 18z"/><circle cx="60" cy="26" r="6"/><path d="M60 20c2-6 6-8 10-8"/></svg></div></div>
   </div>
 </section>
-
-<nav class="container shortcuts" aria-label="社團快捷連結">
-  <a href="event.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>
-    社課活動
-  </a>
-  <a href="membership.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0m3-12v6m-3-3h6"/></svg>
-    成為社員
-  </a>
-  <a href="recipe.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9l4 .5M5 13l4 .5M15 9.5l4-.5m-4 4.5 4-.5"/></svg>
-    社課食譜
-  </a>
-  <a href="gallery.html">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/></svg>
-    活動相簿
-  </a>
-</nav>
 
 <section class="section alt">
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">NEWS</span><span class="zh">最新公告</span></h2>
-      <a class="view-more" href="news.html">查看全部 →</a>
+      <a class="view-more" href="news.html">VIEW MORE →</a>
     </div>
     <ul class="news-list" id="home-news"></ul>
   </div>
@@ -97,7 +78,7 @@
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期社課・活動</span></h2>
-      <a class="view-more" href="event.html">查看全部 →</a>
+      <a class="view-more" href="event.html">VIEW MORE →</a>
     </div>
     <div class="event-list" id="home-events"></div>
   </div>
@@ -107,7 +88,7 @@
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">GALLERY</span><span class="zh">活動相簿</span></h2>
-      <a class="view-more" href="gallery.html">查看全部 →</a>
+      <a class="view-more" href="gallery.html">VIEW MORE →</a>
     </div>
     <div class="grid grid-4" id="home-gallery"></div>
   </div>

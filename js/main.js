@@ -25,9 +25,9 @@ function art(name) { return ART[name] || ART.cupcake; }
 /* ---------- 頁首 / 頁尾 ---------- */
 function accountLinks() {
   const u = typeof currentUser === "function" ? currentUser() : null;
-  if (!u) return `<a href="login.html" class="btn-pill solid">登入</a>`;
+  if (!u) return `<a href="login.html" class="btn-pill solid">LOGIN</a>`;
   const role = { staff: "幹部", member: "學期社員", single: "單堂社員", general: "非社員" }[u.role] || "";
-  return `<a href="profile.html" class="btn-pill solid user-pill">我的帳戶<span>${role}</span></a>`;
+  return `<a href="profile.html" class="btn-pill solid user-pill">PROFILE<span>${role}</span></a>`;
 }
 
 function updateAccount() {
@@ -135,7 +135,7 @@ const PAGES = {
     $("#home-gallery").innerHTML = db("albums").slice().sort(byDateDesc).slice(0, 4).map(albumCard).join("");
     // 首頁主畫面：已登入就改成前往 Profile
     const login = $("#hero-login");
-    if (login && typeof currentUser === "function" && currentUser()) { login.href = "profile.html"; login.textContent = "我的帳戶 →"; }
+    if (login && typeof currentUser === "function" && currentUser()) { login.href = "profile.html"; login.textContent = "我的 Profile →"; }
   },
   news() {
     const list = $("#news-list");
@@ -246,7 +246,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (Backend.auth.user) {
       const account = document.querySelector("#site-header .account-links > a");
       account.href = "profile.html";
-      account.textContent = "我的帳戶";
+      account.textContent = "PROFILE";
     }
     try { await Backend.init(); }
     catch (e) {
