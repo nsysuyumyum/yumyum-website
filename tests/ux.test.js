@@ -27,10 +27,10 @@ test("手機選填，支援國碼及常用分隔符號", () => {
 
 test("收款設定缺漏、未替換範例時停用付費表單", () => {
   const member = read("member");
-  const BANK = { bank:"000", account:"00000000", name:"測試用" };
+  const BANK = { bank:"000", account:"00000000" };
   const ready = vm.runInNewContext(member.slice(member.indexOf("function bankReady"), member.indexOf("function bankNotice")) + "\nbankReady", { BANK });
   assert.equal(ready(), true);
-  for (const [key, value] of [["bank",""], ["account","（帳號）"], ["name"," "], ["name","（戶名）"], ["bank","1234"]]) {
+  for (const [key, value] of [["bank",""], ["account","（帳號）"], ["bank","1234"]]) {
     const old = BANK[key];
     BANK[key] = value;
     assert.equal(ready(), false);

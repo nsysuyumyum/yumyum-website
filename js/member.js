@@ -283,14 +283,14 @@ function regResultHTML(c, reg, user) {
     return `${head}<p style="margin-top:10px">已為你保留 ${when} 的名額！${fee ? siteCopy("signup","pay") : "再填一下共同參與人送出，就完成報名。"}</p>
       ${fee ? bankInfo(fee, holdUntil(reg)) : ""}
       <form id="done-form" class="reg-form" style="margin-top:14px" data-reg="${esc(reg.id)}">
-        <div class="form-row"><label for="friends">共同參與人</label>
-          <input id="friends" name="friends" value="${esc(reg.friends || "")}" placeholder="想同組的人：姓名或學號，多人用頓號隔開；沒有可以空白">
-          <span class="form-hint">${siteCopy("signup","friends")}</span></div>
         ${fee ? `<div class="form-row"><label for="last5">匯款帳號末五碼<span class="req">*</span></label>
           <input id="last5" name="last5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required placeholder="5 位數字，例如 12345" title="5 位阿拉伯數字" autocomplete="off">
           <span class="form-hint">只能填 5 位阿拉伯數字；請在匯款完成後再送出，幹部會用末五碼對帳</span></div>
         ${transferTimeField("reg-transfer")}` : ""}
-        <p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。${siteCopy("signup","attendance")}</p>
+        <div class="form-row"><label for="friends">共同參與人</label>
+          <input id="friends" name="friends" value="${esc(reg.friends || "")}" placeholder="想同組的人：姓名或學號，多人用頓號隔開；沒有可以空白">
+          <span class="form-hint">${siteCopy("signup","friends")}</span></div>
+        <p class="form-hint" style="margin-bottom:12px">${fee ? "" : `請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。`}${siteCopy("signup","attendance")}</p>
         <button class="btn" type="submit" id="done-submit" style="width:100%;justify-content:center">${fee ? "送出繳費資料，等待對帳 →" : "完成報名 →"}</button>
         <div class="reg-msg" id="done-msg" role="status" aria-live="polite"></div>
       </form>`;
@@ -392,19 +392,21 @@ async function callWithRetry(fn, tries = 3) {
 const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 function bankReady() {
-  const { bank, account, name } = BANK;
-  return /^[0-9]{3}$/.test(bank) && /^[0-9]{6,20}$/.test(account) &&
-    Boolean(name?.trim()) && !/戶名|範例|待設定/.test(name);
+  const { bank, account } = BANK;
+  return /^[0-9]{3}$/.test(bank) && /^[0-9]{6,20}$/.test(account);
 }
 function bankNotice(staff = false) {
   return `<div class="notice-box" role="status">${staff
-    ? "收款資料未完成，請由授權幹部至「網站內容管理」設定銀行代碼、帳號與戶名，再開放收費。"
+    ? "收款資料未完成，請由授權幹部至「網站內容管理」設定銀行代碼與帳號，再開放收費。"
     : `目前暫停收費，請先不要匯款。如已保留名額，請立即<a style="text-decoration:underline" href="${esc(SITE.email ? "mailto:" + SITE.email : SITE.instagram)}" target="_blank" rel="noopener">聯絡幹部</a>確認期限。`}</div>`;
 }
-function bankDetails(memo) {
-  return `銀行代碼 ${esc(BANK.bank)}<br>帳號 <b>${esc(BANK.account)}</b>
+function bankDetails(fee) {
+  return `<strong>銀行代碼 ${esc(BANK.bank)}</strong><br>
+    <strong>帳號 ${esc(BANK.account)}</strong>
     <button class="btn-sm" type="button" data-copy-bank>複製帳號</button>
-    <span role="status"></span><br>戶名：${esc(BANK.name)}<br>備註：${esc(memo)}`;
+    <span role="status"></span><br>
+    轉帳金額 NT$${Number(fee).toLocaleString("zh-TW")}<br>
+    匯款時請備註姓名（範例：王小明）`;
 }
 document.addEventListener("click", async e => {
   const btn = e.target.closest("[data-copy-bank]");
@@ -414,9 +416,9 @@ document.addEventListener("click", async e => {
   catch { status.textContent = "請長按帳號手動複製"; }
 });
 function bankInfo(fee, until) {
-  return `<div class="recipe-note" style="margin-top:12px"><strong>匯款資訊</strong>${fee ? `（NT$${fee}）` : ""}<br>
-    ${bankDetails(BANK.memo)}
-    ${until ? `<br><b>請於 ${until} 前匯款並送出末五碼，逾期自動取消</b>` : ""}</div>`;
+  return `<div class="recipe-note" style="margin-top:12px"><strong>匯款資訊</strong><br>
+    ${bankDetails(fee)}
+    ${until ? `<br><strong>請於 ${esc(until)} 前匯款並送出末五碼，逾期自動取消</strong>` : ""}</div>`;
 }
 
 /* ---------- 權益對照 ---------- */

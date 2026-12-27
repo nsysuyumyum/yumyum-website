@@ -18,7 +18,7 @@ Email 通知模板可逐封編輯。通用信件可按「前往 Gmail 撰寫」�
 
 1. 已建好幹部權限的 Supabase 專案依序套用 supabase/site_update.sql、supabase/content.sql、supabase/registration_checks.sql。新資料庫直接使用 supabase/schema.sql。
 2. 有使用寄信功能時，套用 supabase/gmail.sql，更新 Apps Script 的 supabase/ClubMail.gs。依 supabase/GMAIL.md 管理寄信金鑰，不要分享執行結果。修改通知模板只會影響之後領取的信件，不會補寄。
-3. 一併發布重建的 HTML、CSS、JS。由授權幹部驗證登入、發布與回復。未設定信箱時使用社團 Instagram。正式收款資料請在「匯款與繳費設定」填入，銀行代碼須三位、帳號須 6 至 20 位純數字。只填可公開的社團收款資訊。缺漏時前台暫停付費報名，已有的保留期限仍會繼續計時。
+3. 一併發布重建的 HTML、CSS、JS。由授權幹部驗證登入、發布與回復。未設定信箱時使用社團 Instagram。正式收款資料請在「匯款與繳費設定」填入，銀行代碼須三位、帳號須 6 至 20 位純數字，匯款備註固定提示填寫姓名。只填可公開的社團收款資訊。缺漏時前台暫停付費報名，已有的保留期限仍會繼續計時。
 
 發布內容透過資料庫讀取。靜態 HTML 的搜尋與分享摘要、系統驗證及交易規則仍由程式控制。Email 的日期、金額、報名狀態也由系統帶入，請勿在自訂內文重複填寫。
 

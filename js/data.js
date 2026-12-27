@@ -151,7 +151,7 @@ const APPLY = {
 
 
 
-const BANK = { bank: "", account: "", name: "", memo: "姓名（範例：王小明）" };
+const BANK = { bank: "", account: "" };
 
 /* 預覽用的假帳號（之後換成真正的登入） */
 /* 身分組（擇一）：staff 幹部 / member 學期社員 / single 單堂社員（申請學期社員未抽中）/ general 非社員；未登入不能報名 */

@@ -39,7 +39,7 @@ function mountContentEditor(root, faqOnly) {
   const notes = {
     brand:"以下資訊會顯示在網站頁尾，供訪客聯絡社團。",
     faq:"新增、刪除或調整順序後，預覽整份問答再發布。",
-    bank:"發布後會公開收款資訊，請核對戶名和帳號。社課費用及學期社費共用同一則匯款備註。",
+    bank:"發布後會公開收款資訊，請核對銀行代碼和帳號。",
     mail:"選擇一封信件編輯。發布只更新所選模板，不會立即寄信。"
   };
   let mailKey="general", savedMail={};
@@ -222,7 +222,7 @@ function mountContentEditor(root, faqOnly) {
       if(!reset&&el.required&&!data[el.name])return message("請填寫"+el.parentNode.textContent);
     }
     if(id==="brand"&&(!cms.instagram(data.instagram)||(data.email&&!cms.email(data.email))))return message("請確認 Instagram 個人頁網址及信箱格式。");
-    if(id==="bank"&&!reset&&(!/^[0-9]{3}$/.test(data.bank)||!/^[0-9]{6,20}$/.test(data.account)||/戶名|範例|待設定/.test(data.name)))return message("請核對銀行代碼、純數字帳號與實際戶名。");
+    if(id==="bank"&&!reset&&(!/^[0-9]{3}$/.test(data.bank)||!/^[0-9]{6,20}$/.test(data.account)))return message("請核對銀行代碼及純數字帳號。");
     if(new Blob([JSON.stringify(data)]).size>95000)return message("內容過長，請縮短後重試。");
     ticket++;
     show("發布預覽 · "+(id==="mail"?cms.mailGroups[mailKey][0]:cms.sections[id][0]));

@@ -21,7 +21,7 @@ begin
   if r#>>'{versions,1,body,email}' is distinct from 'A' then raise exception 'history';end if;
   perform public.club_content('brand',2,r#>'{versions,1,body}');
   if (select value#>>'{body,email}' from public.settings where key='cms_brand') is distinct from 'A' then raise exception 'restore';end if;
-  perform public.club_content('bank',0,'{"bank":"000","account":"00000000","name":"測試用"}');
+  perform public.club_content('bank',0,'{"bank":"000","account":"00000000"}');
   perform public.club_content('mail',0,'{"sender":"社團"}');
   perform pg_temp.expect_denied('privacy');
   update public.settings set value='{}' where key='cms_bank';

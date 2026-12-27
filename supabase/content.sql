@@ -51,12 +51,11 @@ begin
     raise exception 'text fields required';
   end if;
   if (p_section='brand' and (p_body - array['instagram','email']) <> '{}'::jsonb)
-     or (p_section='bank' and (p_body - array['bank','account','name','memo']) <> '{}'::jsonb) then
+     or (p_section='bank' and (p_body - array['bank','account']) <> '{}'::jsonb) then
     raise exception 'unsupported field';
   end if;
   if p_section='bank' and p_body <> '{}'::jsonb and
-    (coalesce(p_body->>'bank','') !~ '^[0-9]{3}$' or coalesce(p_body->>'account','') !~ '^[0-9]{6,20}$'
-     or btrim(coalesce(p_body->>'name',''))='' or p_body->>'name' ~ '戶名|範例|待設定') then
+    (coalesce(p_body->>'bank','') !~ '^[0-9]{3}$' or coalesce(p_body->>'account','') !~ '^[0-9]{6,20}$') then
     raise exception 'invalid bank';
   end if;
   insert into public.settings(key,value) values(k,'{"revision":0,"body":{}}') on conflict (key) do nothing;
@@ -68,6 +67,10 @@ begin
   update public.settings set value=entry where key=k;
   return jsonb_build_object('ok',true,'entry',entry);
 end $$;
+-- 僅保留現行公開設定的銀行代碼與帳號，歷史版本不變。
+update public.settings
+set value=jsonb_set(value,'{body}',(value->'body') - array['name','memo','feeMemo'])
+where key='cms_bank' and (value->'body') ?| array['name','memo','feeMemo'];
 revoke all on function public.club_content(text,integer,jsonb) from public,anon;
 grant execute on function public.club_content(text,integer,jsonb) to authenticated;
 commit;

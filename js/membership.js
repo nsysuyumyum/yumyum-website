@@ -70,7 +70,7 @@ function membershipStatusHTML(r, user, app) {
       ${pendingFinal ? `<p class="form-hint">${siteCopy("member","chosen")}</p>${due}` : ""}
       <p>學期社費：<span class="event-status ${FEE_STATUS[fs][1]}">${FEE_STATUS[fs][0]}</span></p>
       ${fs === "unpaid" && !bankReady() ? bankNotice() : fs === "unpaid" ? `
-        <div class="recipe-note" style="margin-top:12px"><strong>繳費方式</strong>（NT$${r.semesterFee}）<br>${bankDetails(BANK.memo)}</div>
+        <div class="recipe-note" style="margin-top:12px"><strong>匯款資訊</strong><br>${bankDetails(r.semesterFee)}</div>
         <form id="fee-form" class="reg-form" style="margin-top:14px">
           <div class="form-row"><label for="fee-last5">匯款帳號末五碼<span class="req">*</span></label>
             <input id="fee-last5" name="last5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required placeholder="5 位數字，例如 12345" title="5 位阿拉伯數字" autocomplete="off">

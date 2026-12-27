@@ -64,8 +64,7 @@ const SiteContent = (() => {
       done:["活動結束","已經結束囉，期待下一次！"], change:["資料更正","資料填錯或需要更改場次，請"]
     }],
     bank:["匯款與繳費設定","both",{
-      bank:["銀行代碼（3 位）",BANK.bank], account:["帳號",BANK.account],
-      name:["戶名",BANK.name], memo:["匯款備註",BANK.memo]
+      bank:["銀行代碼（3 位）",BANK.bank], account:["帳號",BANK.account]
     }],
     mail:["Email 通知模板","both",{
       sender:["寄件人顯示名稱","YUMYUM 甜點研究社"], prefix:["主旨前綴","【YUMYUM】"],
@@ -106,7 +105,6 @@ const SiteContent = (() => {
   function normalize(id, body={}) {
     const data = {...body};
     if (id==="brand" && (!data.email || "fullName" in data)) data.email = baseSite.email;
-    if (id==="bank" && "feeMemo" in data) data.memo = baseBank.memo;
     return data;
   }
 
