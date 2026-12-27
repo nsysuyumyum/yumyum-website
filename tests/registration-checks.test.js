@@ -38,3 +38,19 @@ test("名單比對同輪、同帳號與同學號，修正後能公布",async()=>
   assert.equal((await ctx.api.staffPublish(r.id)).ok,true);
   assert.equal(r.published,true);
 });
+
+test("只匯入中選者時自動補齊本輪有效候補，排除他輪、幹部及帳號不符者",async()=>{
+  const {ctx,r,db,student,actor}=setup();
+  ctx.roundState=()=>"closed";
+  const other={id:"other",role:"general",sid:"B000000003"};
+  const absent={id:"absent",role:"general",sid:"B000000004"};
+  db.users.push(other,absent);
+  for (const u of [student,other,actor]) db.applications.push({roundId:r.id,userId:u.id,sid:u.sid.toLowerCase()});
+  db.applications.push({roundId:"old",userId:absent.id,sid:absent.sid},{roundId:r.id,userId:actor.id,sid:absent.sid});
+  const result=await ctx.api.staffPublish(r.id);
+  assert.equal(result.member,1);
+  assert.equal(result.single,1);
+  assert.equal(db.decisions.find(d=>d.decision==="single").sid,other.sid);
+  assert.equal((await ctx.api.staffPublish(r.id)).code,"already_published");
+  assert.equal(db.decisions.length,2);
+});

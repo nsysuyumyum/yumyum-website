@@ -6,13 +6,22 @@
    ========================================================= */
 
 // 同一輪、同一帳號和同一學號才可匯入錄取名單。
-function invalidApplicants(roundId, sids) {
+function eligibleApplicants(roundId) {
   const users = new Map(Store.all("users").filter(u => u.role !== "staff" && u.sid)
     .map(u => [u.sid.toUpperCase(), u.id]));
-  const applied = new Set(Store.all("applications")
+  return new Set(Store.all("applications")
     .filter(a => a.roundId === roundId && a.userId && a.sid && users.get(a.sid.toUpperCase()) === a.userId)
     .map(a => a.sid.toUpperCase()));
+}
+
+function invalidApplicants(roundId, sids) {
+  const applied = eligibleApplicants(roundId);
   return sids.filter(sid => !applied.has(sid.toUpperCase()));
+}
+
+function validPhone(phone) {
+  const raw = (phone ?? "").trim();
+  return !raw || (raw.length <= 30 && /^(?:09[0-9]{8}|\+8869[0-9]{8}|\+(?!886)[1-9][0-9]{7,14})$/.test(raw.replace(/[ ()-]/g, "")));
 }
 
 const Api = (function () {
@@ -145,6 +154,7 @@ const Api = (function () {
       if (!p.sid) return { ok: false, code: "profile_incomplete" };
       const r = currentRound();
       if (!r || r.id !== roundId) return { ok: false, code: "not_found" };
+      if (!validPhone(phone)) return { ok: false, code: "invalid_phone" };
       const st = roundState(r);
       if (st === "before" || st === "none") return { ok: false, code: "not_open" };
       if (st !== "open") return { ok: false, code: "closed" };
@@ -186,6 +196,13 @@ const Api = (function () {
       if (!d.some(x => x.decision === "member")) return { ok:false, code:"empty" };
       if (invalidApplicants(roundId,d.map(x=>x.sid)).length) return { ok:false, code:"not_applied" };
       const listed = new Set(d.map(x => x.sid.toUpperCase()));
+      for (const sid of eligibleApplicants(roundId)) {
+        if (listed.has(sid)) continue;
+        const entry = {id:`d-${roundId}-${sid}`, roundId, sid, decision:"single"};
+        Store.all("decisions").push(entry);
+        d.push(entry);
+        listed.add(sid);
+      }
       Store.all("users").filter(u => u.role !== "staff" && listed.has(String(u.sid || "").toUpperCase()))
         .forEach(u => { u.feePaid = false; u.feeStatus = "unpaid"; u.feeLast5 = ""; u.feeTransferAt = ""; });
       Store.setSetting("apply", { ...r, published: true, finalized: false, publishedAt: new Date().toISOString() });

@@ -49,11 +49,11 @@ function footer() {
         <p>一起用奶油、麵粉和糖，做出讓人開心的甜點。<br>${SITE.enName}</p>
         <div class="social">
           <a href="${SITE.instagram}" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
-          <a href="mailto:${SITE.email}" aria-label="Email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
+          <a href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}" aria-label="Email" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
         </div>
       </div>
       <div><h4>SUPPORT</h4><ul>
-        <li><a href="faq.html">常見問題</a></li><li><a href="mailto:${SITE.email}">聯絡我們</a></li>
+        <li><a href="faq.html">常見問題</a></li><li><a data-contact href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}">聯絡我們</a></li>
         <li><a href="faq.html#privacy">隱私權政策</a></li>
       </ul></div>
     </div>

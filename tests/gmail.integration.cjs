@@ -26,7 +26,10 @@ for(let i=1;i<=4;i++){
     insert into registrations(class_id,session_id,user_id,kind,status,fee,created_at)
     values ('c','s','${uid}','guest','held',${i===4?0:300},now()-interval '${[0,17,19,25,19][i]} hours');`);
 }
-assert.equal((await claim()).to,"user2@example.org");
+await db.exec(`insert into public.settings(key,value) values ('cms_mail','{"revision":1,"body":{"held":"匯款提醒"}}')`);
+const firstMail=await claim();
+assert.equal(firstMail.to,"user2@example.org");
+assert.equal(firstMail.copy.held,"匯款提醒");
 assert.equal(await claim(),null);
 await db.exec("update registrations set created_at=now()-interval '18 hours' where user_id=(select id from public.profiles where sid='B123456781')");
 assert.equal((await claim()).to,"user1@example.org");

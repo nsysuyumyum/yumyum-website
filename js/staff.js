@@ -135,12 +135,25 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
   wrap.className = "modal";
   const input = f => {
     const v = value[f.key] ?? "";
+    if (f.type === "albumAccess") {
+      const locked = !!value.photos?.length;
+      return `<select name="albumScope" aria-label="可見範圍" ${locked ? "disabled" : ""}>
+        <option value="public">完全公開</option>
+        <option value="activity" ${value.membersOnly ? "selected" : ""}>指定活動參與者及幹部</option></select>
+        ${locked ? '<span class="form-hint">公開與限定照片分開儲存。若要切換，請另建相簿。</span>' : ""}
+        <div data-activity><label for="album-event">選擇活動</label><select id="album-event" name="classId" required>
+        <option value="">請選擇社課或活動</option>${allClasses().filter(hasSignup).map(c =>
+          `<option value="${esc(c.id)}" ${c.id === value.classId ? "selected" : ""}>${esc(c.title)} ${esc(firstDate(c) || "")}</option>`).join("")}</select>
+        <span class="form-hint">僅限報名已確認的參與者及幹部查看。</span></div>`;
+    }
+    if (f.type === "payers") return `<div class="payer-options" role="group" aria-label="收費對象">${TIERS.map(({role,label,pay}) =>
+      `<label class="check-line"><input type="checkbox" name="${role}Pays" ${(value[role+"Pays"] ?? pay) ? "checked" : ""}>${label}</label>`).join("")}</div>`;
     if (f.type === "sessions") return '<div class="schedule-editor"><div data-slots></div><button class="btn-sm" type="button" data-more-slot>＋ 新增時間與地點</button></div>';
     if (f.type === "textarea") return `<textarea name="${f.key}" rows="${f.rows || 5}" ${f.required ? "required" : ""}>\n${esc(v)}</textarea>`;
     if (f.type === "select") return `<select name="${f.key}">${f.options.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     if (f.type === "check") return `<label class="check-line"><input type="checkbox" name="${f.key}" ${v ? "checked" : ""}> ${esc(f.checkLabel || "")}</label>`;
     if (f.type === "media") return `<div class="media-field" data-media="${f.key}"></div>`;
-    return `<input type="${f.type || "text"}" name="${f.key}" value="${esc(v)}" ${f.required ? "required" : ""}>`;
+    return `<input type="${f.type || "text"}" name="${f.key}" value="${esc(v)}" ${f.required ? "required" : ""} ${f.type==="number" ? 'min="0" max="2147483647" step="1"' : ""}>`;
   };
   wrap.innerHTML = `<div class="modal-box" role="dialog" aria-label="${esc(title)}">
     <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close type="button" aria-label="關閉">✕</button></div>
@@ -163,6 +176,17 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     }
   });
   const mediaState = {};
+  const scope = wrap.querySelector('[name="albumScope"]');
+  if (scope) {
+    const form = scope.form.elements;
+    const syncScope = () => {
+      const restricted = scope.value === "activity";
+      wrap.querySelector("[data-activity]").hidden = form.classId.disabled = !restricted;
+      form.link.closest(".form-row").hidden = form.link.disabled = restricted;
+    };
+    scope.addEventListener("change", syncScope);
+    syncScope();
+  }
   const slots = wrap.querySelector("[data-slots]");
   const readSlots = slots && setupSlots(slots, value.sessions || []);
   fields.filter(f => f.type === "media").forEach(f => {
@@ -179,11 +203,21 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
       if (!out.sessions) return;
     }
     fields.forEach(f => {
+      if (f.type === "albumAccess") {
+        out.membersOnly = scope.value === "activity";
+        out.classId = out.membersOnly ? e.target.elements.classId.value : null;
+        return;
+      }
+      if (f.type === "payers") {
+        for (const key of ["memberPays","singlePays","generalPays"]) out[key] = e.target.elements[key].checked;
+        return;
+      }
       if (f.type === "sessions") return;
       if (f.type === "media") { out[f.key] = mediaState[f.key]; return; }
       const el = e.target.elements[f.key];
       out[f.key] = f.type === "check" ? el.checked : f.type === "number" ? +el.value : f.type === "textarea" ? el.value : el.value.trim();
     });
+    if (scope && out.membersOnly) out.link = "";
     if (onSave(out) !== false) close();
   });
   document.body.appendChild(wrap);
@@ -258,7 +292,6 @@ const NEWS_FIELDS = [
   { key: "title", label: "標題", required: true },
   { key: "body", label: "內容", type: "textarea", rows: 8, hint: "保留換行與空白行" },
   { key: "media", label: "海報、圖片或 PDF", type: "media" },
-  { key: "notify", label: "通知", type: "check", checkLabel: "同時寄信通知全部會員（正式版才會真的寄出）" },
 ];
 const BLOG_FIELDS = [
   { key: "date", label: "日期", type: "date", required: true },
@@ -276,6 +309,7 @@ const RECIPE_FIELDS = [
 const ALBUM_FIELDS = [
   { key: "title", label: "相簿名稱", required: true },
   { key: "date", label: "日期", type: "date", required: true },
+  { key: "albumScope", label: "可見範圍", type: "albumAccess" },
   { key: "link", label: "雲端資料夾連結", type: "url", hint: "貼上 https:// 開頭的分享連結；留空就不顯示按鈕。請確認資料夾的檢視權限" },
 ];
 const bodyText = b => Array.isArray(b) ? b.join("\n") : (b || "");
@@ -285,15 +319,15 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增公告</button>`, "#news-filters");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增公告", fields: NEWS_FIELDS, value: { date: TODAY, type: "notice" }, saveLabel: "發布",
-      onSave: v => { const n = Store.insert("news", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; toast(v.notify ? "已發布並排入寄信（預覽版不會真的寄）" : "已發布"); if (!storageOk()) return false; go(`news-detail.html?id=${n.id}`); },
+      onSave: v => { const n = Store.insert("news", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; toast("已發布"); if (!storageOk()) return false; go(`news-detail.html?id=${n.id}`); },
     }));
   },
   "news-detail"() {
-    const n = Store.get("news", getParam("id")) || db("news").slice().sort(byDateDesc)[0];
+    const n = Store.get("news", getParam("id"));
     if (!n) return;
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯這則公告</button>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
-      title: "編輯公告", fields: NEWS_FIELDS, value: { ...n, date: isoDate(n.date), body: bodyText(n.body), notify: false },
+      title: "編輯公告", fields: NEWS_FIELDS, value: { ...n, date: isoDate(n.date), body: bodyText(n.body), type: newsCategory(n) },
       onSave: v => { Store.update("news", n.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
       onDelete: () => { Store.remove("news", n.id); go("news.html"); },
     }));
@@ -307,7 +341,7 @@ const STAFF_HOOKS = {
     }));
   },
   "blog-detail"() {
-    const b = Store.get("blog", getParam("id")) || db("blog").slice().sort(byDateDesc)[0];
+    const b = Store.get("blog", getParam("id"));
     if (!b) return;
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯這篇日誌</button>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
@@ -325,7 +359,7 @@ const STAFF_HOOKS = {
     }));
   },
   "recipe-detail"() {
-    const r = Store.get("recipes", getParam("id")) || db("recipes")[0];
+    const r = Store.get("recipes", getParam("id"));
     if (!r) return;
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯這份食譜</button>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
@@ -338,18 +372,18 @@ const STAFF_HOOKS = {
   gallery() {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增相簿</button>`, "#gallery-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
-      title: "新增相簿", fields: [...ALBUM_FIELDS, { key: "membersOnly", type: "check", label: "可見範圍", checkLabel: "限社員與已驗證幹部（取消勾選即公開）", hint: "建立後無法切換。社員限定相簿不可附雲端連結。" }], value: { date: TODAY, membersOnly: true }, saveLabel: "建立",
-      onSave: v => { if (v.membersOnly && v.link) { toast("社員限定相簿請移除雲端連結"); return false; } const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; go(`gallery-detail.html?id=${a.id}`); },
+      title: "新增相簿", fields: ALBUM_FIELDS, value: { date: TODAY, membersOnly: true }, saveLabel: "建立",
+      onSave: v => { const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; go(`gallery-detail.html?id=${a.id}`); },
     }));
   },
   "gallery-detail"() {
-    const a = getParam("id") ? Store.get("albums", getParam("id")) : db("albums").slice().sort(byDateDesc)[0];
+    const a = Store.get("albums", getParam("id"));
     if (!a) return;
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯相簿</button>
       <label class="btn-sm caramel upload-btn">＋ 上傳照片／PDF<input type="file" accept="${Media.ACCEPT}" multiple hidden></label>
       <span class="form-hint upload-status"></span>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
-      title: "編輯相簿", fields: a.membersOnly ? ALBUM_FIELDS.filter(f => f.key !== "link") : ALBUM_FIELDS, value: { ...a, date: isoDate(a.date) },
+      title: "編輯相簿", fields: ALBUM_FIELDS, value: { ...a, date: isoDate(a.date) },
       onSave: v => { Store.update("albums", a.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
       onDelete: () => { Store.remove("albums", a.id); go("gallery.html"); },
     }));
@@ -468,8 +502,8 @@ const CLASS_FIELDS = [
   { key: "memberOpen", label: "① 學期社員開始報名", type: "datetime-local", required: true },
   { key: "singleOpen", label: "② 單堂社員開始報名", type: "datetime-local", required: true },
   { key: "publicOpen", label: "③ 非社員開始報名", type: "datetime-local", hint: "建議錯開時間（例如晚上 9 點）；每一級從開放時間起可以報名，前面的人也還能繼續報；社員限定活動不用填" },
-  { key: "fee", label: "費用", type: "number", hint: "單堂社員、非社員都是這個金額，保留名額後 24 小時內匯款" },
-  { key: "memberPays", label: "學期社員收費", type: "check", checkLabel: "學期社員也要收費（付上面同樣的金額）；不勾＝學期社員免費" },
+  { key: "fee", label: "費用", type: "number", required: true },
+  { key: "payers", label: "收費對象", type: "payers" },
   { key: "media", label: "社課海報、圖片或 PDF（第一張當封面）", type: "media", frame: "square" },
 ];
 /* ---------- 簽到表 PDF（A4，每個場次一頁；每列兩組，每人一格名字＋一格簽名） ----------
@@ -584,7 +618,7 @@ const rosterState = { session: "all", pendingOnly: false };
 function renderClassStaff() {
   const box = $("#staff-class");
   if (!box) return;
-  const c = findClass(getParam("id")) || upcomingClasses()[0] || allClasses()[0];
+  const c = findClass(getParam("id"));
   const rerender = () => PAGES["event-detail"]();
   if (!hasSignup(c)) {
     box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・活動管理</h3><span class="spacer"></span><button class="btn-sm" data-edit type="button">✎ 編輯活動資訊</button>
@@ -629,6 +663,7 @@ function renderClassStaff() {
       <button class="btn-sm" data-edit type="button">✎ 編輯${c.type === "class" ? "社課" : "活動"}資訊</button></div>
 
     ${paras(c.desc)}
+    ${hasPayingTier(c) && !bankReady() ? bankNotice(true) : ""}
     <p class="form-hint" style="margin-top:8px">各身分開放：${tiersFor(c).map((t, i) => `${t.label} ${fmtDate(openDate(c, i))}`).join("　→　")}　｜　額滿為止；保留名額後 ${HOLD_HOURS} 小時內沒完成會自動取消</p>
 
     <h4 class="staff-h">場次與名額</h4>
@@ -652,16 +687,16 @@ function renderClassStaff() {
       <form id="add-reserved" class="sub-panel">
         <h4>新增內定人選</h4>
         <div class="field-grid">
-          <div><label>姓名</label><input name="name" required></div><div><label>學號</label><input name="sid"></div>
-          <div><label>系級</label><input name="dept"></div>
-          <div><label>場次</label><select name="sessionId">${sessOpts.map(([v, l]) => `<option value="${v}" ${rosterState.session === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+          <div><label for="reserved-name">姓名</label><input id="reserved-name" name="name" required></div><div><label for="reserved-sid">學號</label><input id="reserved-sid" name="sid"></div>
+          <div><label for="reserved-dept">系級</label><input id="reserved-dept" name="dept"></div>
+          <div><label for="reserved-sessionId">場次</label><select id="reserved-sessionId" name="sessionId">${sessOpts.map(([v, l]) => `<option value="${v}" ${rosterState.session === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
         </div>
         <button class="btn-sm dark" type="submit" style="margin-top:10px">＋ 加入名單</button>
       </form>
       <div class="sub-panel">
         <h4>自動分組</h4>
-        <p class="form-hint">依「想同組的人」，同場次的人排同一組，每個場次分開排，已取消的不列入。</p>
-        <div style="display:flex;gap:8px;align-items:end;margin-top:8px"><div><label>每組人數上限</label><input type="number" id="group-size" min="2" max="20" value="4" style="width:6em"></div>
+        <p class="form-hint">${siteCopy("signup","grouped")}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px"><div><label for="group-size">每組人數上限</label><input type="number" id="group-size" min="2" max="20" value="4" style="width:6em"></div>
           <button class="btn-sm caramel" data-group type="button">產生分組</button>
           <button class="btn-sm" data-signin type="button">🖨 簽到表</button></div>
         <p class="form-hint" style="margin-top:6px">分好組後按「簽到表」，先在畫面上顯示 A4 簽到表，確認後再下載 PDF（每個場次一頁，上面的場次篩選選「全部」就一次產生所有場次）。</p>
@@ -687,7 +722,7 @@ function renderClassStaff() {
   });
   box.querySelector("[data-edit]").addEventListener("click", () => openEditor({
     title: "編輯社課資訊", fields: CLASS_FIELDS, value: c,
-    onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); },   // 費用只有一個；學期社員要不要收費看 memberPays
+    onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); },
     onDelete: () => {
       if (all.some(r => r.status !== "cancelled")) { toast("已經有人報名，請先取消所有報名再刪除"); return; }
       const d = Store.all("classes"); d.splice(d.indexOf(c), 1); Store.save(); go("event.html");
@@ -742,6 +777,7 @@ function renderClassStaff() {
     }
   });
   box.querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", async () => {
+    if (b.dataset.paid === "true" && !bankReady()) return toast("請先完成收款設定");
     b.disabled = true;
     const r = await Api.staffPromote(b.dataset.promote);
     toast(r.ok ? `已遞補 ${r.name}，他會看到保留名額並完成報名（自動寄送遞補通知）` : r.code === "session_over" ? "這個場次已結束，不能遞補" : r.code === "full" ? "這個場次還是滿的" : "沒有人在候補");
@@ -749,6 +785,11 @@ function renderClassStaff() {
   }));
   const runLot = box.querySelector("[data-run-lottery]");
   if (runLot) runLot.addEventListener("click", async () => {
+    if (!bankReady() && Store.all("lottery").some(entry => {
+      if (entry.classId !== c.id || entry.result !== "pending" || !openSessions(c).some(s => s.id === entry.sessionId)) return false;
+      const u = Store.get("users", entry.userId);
+      return feeFor(c, u ? effectiveRole(u) : "general") > 0;
+    })) return toast("請先完成收款設定");
     if (runLot.dataset.sure !== "1") { runLot.dataset.sure = "1"; runLot.textContent = "確定執行抽籤？再按一次"; return; }
     runLot.disabled = true;
     const r = await Api.staffRunLottery(c.id);
@@ -775,7 +816,7 @@ function waitlistPanel(c) {
         .sort((a, b) => tierIndex(a.u.role) - tierIndex(b.u.role) || a.w.createdAt.localeCompare(b.w.createdAt));
       return `<div class="sub-panel"><b>${sessionSummary(s)}</b>　剩 ${remaining(s)} 位・候補 ${q.length} 人
         <ol class="wait-list">${q.map(({ u }) => `<li>${esc(u.name)} <span class="badge role-${ROLE[u.role].cls}">${ROLE[u.role].label}</span></li>`).join("") || "<li class='form-hint'>沒有人</li>"}</ol>
-        ${q.length ? `<button class="btn-sm dark" data-promote="${esc(s.id)}" type="button" ${s.date < TODAY ? "disabled title='場次已結束'" : remaining(s) <= 0 ? "disabled title='沒有空位'" : ""}>遞補下一位</button>` : ""}</div>`;
+        ${q.length ? `<button class="btn-sm dark" data-promote="${esc(s.id)}" data-paid="${feeFor(c, effectiveRole(q[0].u)) > 0}" type="button" ${s.date < TODAY ? "disabled title='場次已結束'" : remaining(s) <= 0 ? "disabled title='沒有空位'" : ""}>遞補下一位</button>` : ""}</div>`;
     }).join("")}</div>`;
 }
 function lotteryPanel(c) {
@@ -821,7 +862,7 @@ async function submitStaffJob(user, action, title) {
     if (!await Store.flush()) return toast("請先確認名單變更已儲存");
     const result = await Api.setStaff(user, action, title);
     if (result.ok) return location.reload();
-    toast(({ forbidden: "請使用已完成雙因素驗證的社團帳號", stale: "身分已變更，請重新整理名單", invalid: "請檢查職務與職稱" })[result.code] || "任免失敗，請重新整理確認");
+    toast(({ forbidden: "請使用有任免權的社團帳號", stale: "身分已變更，請重新整理名單", invalid: "請檢查職務與職稱" })[result.code] || "任免失敗，請重新整理確認");
   } catch { toast("無法確認任免結果，請重新整理名單"); }
 }
 function renderMembers() {
@@ -849,9 +890,9 @@ function renderMembers() {
     <div class="stat-row">${ROLE_OPTS.map(([r, l]) => `<div><b>${count(r)}</b>${l}</div>`).join("")}</div>
     ${inRound ? `<div class="notice-box" style="max-width:none;text-align:left">學期社員名單還沒定案：下面顯示的是「上次定案的身分組」，但幹部以外的人報名時一律算非社員，定案後才更新。</div>` : ""}
     <p class="form-hint" style="margin:10px 0">學期社員申請、匯回抽選結果、公布結果和學期社費對帳，都在 <a href="membership.html" style="text-decoration:underline">成為社員</a> 頁。這裡可以個別修改某個人的身分組或資料。</p>
-    <p class="form-hint" style="margin:0 0 10px">只能刪除「非社員」的帳號。${directory ? "使用名單中的「任命」或「調整／卸任」管理幹部。新幹部須完成雙因素驗證。" : "僅限社團帳號任免幹部。"}</p>
+    <p class="form-hint" style="margin:0 0 10px">只能刪除「非社員」的帳號。${directory ? "使用名單中的「任命」或「調整／卸任」管理幹部。" : "僅限社團帳號任免幹部。"}</p>
     <div class="admin-toolbar">
-      <input class="search" placeholder="搜尋姓名、學號、系級" value="${esc(memberState.q)}" data-f="q">
+      <input class="search" aria-label="搜尋姓名、學號、系級" placeholder="搜尋姓名、學號、系級" value="${esc(memberState.q)}" data-f="q">
       <select data-f="role"><option value="all">全部身分</option>${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${memberState.role === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <span class="spacer"></span>${exportButtons("users")}
     </div>

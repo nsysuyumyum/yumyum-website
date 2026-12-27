@@ -75,3 +75,17 @@ test("配額保留，寄出結果不明時不重寄",()=>{
     assert.deepEqual(calls,fail?["claim","uncertain"]:["claim","sent","claim"]);
   }
 });
+
+test("網站信件模板保留動態狀態、金額與期限，輸入只呈現文字",()=>{
+  const copy={sender:"社團",held:"自訂催繳",heldBody:"請留意",actionButton:"<按鈕>",footer:"<信尾>",prefix:"[通知]",confirmed:"已確認",single:"單堂錄取",singleBody:"歡迎加入"};
+  const msg=renderMail({...base,kind:"held",copy});
+  assert.equal(msg.name,"社團");
+  assert.match(msg.subject,/^\[通知\]自訂催繳/);
+  assert.ok(msg.body.includes("請留意")&&msg.body.includes(base.deadline)&&msg.body.includes("NT$200"));
+  assert.ok(msg.htmlBody.includes("&lt;按鈕&gt;")&&msg.htmlBody.includes("&lt;信尾&gt;"));
+  assert.doesNotMatch(renderMail({...base,kind:"confirmed",copy}).body,/應繳|匯款提醒/);
+  const single=renderMail({...base,kind:"finalized",result:"single",semester:"春季",copy});
+  assert.match(single.subject,/單堂錄取/);
+  assert.match(single.body,/歡迎加入/);
+  assert.match(single.body,/免繳學期社費/);
+});

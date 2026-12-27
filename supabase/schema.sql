@@ -84,7 +84,7 @@ create table if not exists public.registrations (
 );
 -- 沒有報名截止（額滿為止）；保留名額 24 小時內沒完成自動取消
 alter table public.classes drop column if exists pay_deadline;
--- 費用只有一個 fee（單堂社員、非社員同價）；學期社員看 member_pays
+-- 各身分獨立決定是否收取相同的 fee
 alter table public.classes drop column if exists single_fee;
 alter table public.classes drop column if exists member_fee;
 alter table public.classes add column if not exists member_pays boolean not null default false;
@@ -204,7 +204,7 @@ create unique index if not exists one_appointing_account on club_private.staff_a
 
 create or replace function public.club_staff_directory() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select case when auth.jwt()->>'aal' = 'aal2' and exists (
+  select case when exists (
     select from club_private.staff_access a join public.profiles p on p.id=a.user_id
     where a.user_id=auth.uid() and a.appointing_account and a.scope='both' and p.role='staff'
   ) then (select jsonb_object_agg(user_id::text, scope) from club_private.staff_access) end
@@ -248,8 +248,7 @@ create or replace function public.staff_scope() returns text
 language sql stable security definer set search_path = '' as $$
   select coalesce((select case
     when a.scope is null then 'unassigned'
-    when auth.jwt()->>'aal' = 'aal2' then a.scope
-    else 'mfa' end
+    else a.scope end
     from public.profiles p left join club_private.staff_access a on a.user_id = p.id
     where p.id = auth.uid() and p.role = 'staff'), 'none')
 $$;
@@ -267,20 +266,38 @@ language sql stable set search_path = '' as $$
   select public.staff_scope() in ('content','operations','both')
 $$;
 
--- 既有相簿保持公開。新相簿預設限社員，避免將已公開的物件誤標為私密。
+-- 既有相簿保持公開。新相簿預設限定活動，避免將已公開的物件誤標為私密。
 alter table public.albums add column if not exists members_only boolean not null default false;
 alter table public.albums alter column members_only set default true;
+alter table public.classes add column if not exists single_pays boolean not null default true;
+alter table public.classes add column if not exists general_pays boolean not null default true;
+alter table public.albums add column if not exists class_id text references public.classes(id) on delete restrict;
+update public.news set type='notice' where type is null or type not in ('notice','class');
+alter table public.news alter column type set default 'notice', alter column type set not null;
+alter table public.news drop constraint if exists news_category;
+alter table public.news add constraint news_category check (type in ('notice','class'));
+alter table public.classes drop constraint if exists classes_nonnegative;
+alter table public.classes add constraint classes_nonnegative check (fee >= 0) not valid;
+alter table public.registrations drop constraint if exists registrations_nonnegative;
+alter table public.registrations add constraint registrations_nonnegative check (fee >= 0) not valid;
+alter table public.application_rounds drop constraint if exists application_rounds_nonnegative;
+alter table public.application_rounds add constraint application_rounds_nonnegative check (semester_fee >= 0) not valid;
+
 create or replace function club_private.check_album() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if tg_op = 'UPDATE' and new.members_only is distinct from old.members_only then
-    raise exception '相簿公開範圍建立後不可變更，請另建相簿';
+  if tg_op = 'UPDATE' and new.members_only is distinct from old.members_only
+    and (jsonb_array_length(old.photos)>0 or jsonb_array_length(new.photos)>0) then
+    raise exception '已有照片，請另建相簿';
+  end if;
+  if new.members_only <> (new.class_id is not null) then
+    raise exception '限定相簿須選擇活動，公開相簿不應指定活動';
   end if;
   if new.members_only and (coalesce(new.link,'') <> '' or exists (
     select from jsonb_array_elements(new.photos) p
     where coalesce(p->>'src','') !~ '^private:[0-9a-f-]{36}[.](webp|jpg|png|gif)$'
   )) then
-    raise exception '社員相簿僅接受私有儲存空間的圖片';
+    raise exception '活動限定相簿僅接受私有儲存空間的圖片';
   end if;
   return new;
 end $$;
@@ -314,8 +331,8 @@ $$;
 create or replace function public.fee_for(c public.classes, p_role text) returns int
 language sql immutable as $$
   select case p_role
-    when 'single'  then c.fee
-    when 'general' then c.fee
+    when 'single'  then case when c.single_pays then c.fee else 0 end
+    when 'general' then case when c.general_pays then c.fee else 0 end
     when 'member'  then case when c.member_pays then c.fee else 0 end
     else 0 end
 $$;
@@ -633,6 +650,11 @@ begin
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   if now() < r.open_at then return jsonb_build_object('ok', false, 'code', 'not_open'); end if;
   if now() > r.close_at or r.published then return jsonb_build_object('ok', false, 'code', 'closed'); end if;
+  p_phone := btrim(coalesce(p_phone, ''));
+  if p_phone <> '' and (length(p_phone) > 30 or
+    regexp_replace(p_phone, '[ ()-]', '', 'g') !~ '^(09[0-9]{8}|[+]8869[0-9]{8}|[+](?!886)[1-9][0-9]{7,14})$') then
+    return jsonb_build_object('ok', false, 'code', 'invalid_phone');
+  end if;
   begin
     insert into public.applications (round_id, user_id, name, sid, dept, email, phone, answers)
     values (r.id, uid, p.name, p.sid, p.dept, p.email, left(coalesce(p_phone, ''), 30), coalesce(p_answers, '{}'));
@@ -681,6 +703,15 @@ begin
         and upper(p.sid)=upper(d.sid) and p.role <> 'staff'
     )
   ) then return jsonb_build_object('ok',false,'code','not_applied'); end if;
+  -- 在本輪鎖內補齊有效申請者，不依賴幹部頁面載入時的名單。
+  insert into public.application_decisions(round_id,sid,decision)
+  select distinct p_round,upper(a.sid),'single'
+  from public.applications a join public.profiles p on p.id=a.user_id
+  where a.round_id=p_round and p.role <> 'staff' and upper(p.sid)=upper(a.sid)
+    and not exists (select from public.application_decisions d
+      where d.round_id=p_round and upper(d.sid)=upper(a.sid))
+  on conflict (round_id,sid) do nothing;
+  select count(*) into sg from public.application_decisions where round_id=p_round and decision='single';
   update public.profiles p set fee_paid = false, fee_status = 'unpaid', fee_last5 = null, fee_transfer_at = null
     where p.role <> 'staff' and exists (select 1 from public.application_decisions d where d.round_id = p_round and upper(d.sid) = upper(p.sid));
   update public.application_rounds set published = true, published_at = now() where id = p_round;
@@ -887,8 +918,14 @@ create policy settings_staff on public.settings for all to authenticated
 
 drop policy if exists albums_read on public.albums;
 drop policy if exists albums_staff on public.albums;
+create or replace function public.album_participant(p_class text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select from public.registrations r where r.class_id=p_class
+    and r.user_id=auth.uid() and r.status='confirmed')
+$$;
+grant execute on function public.album_participant(text) to authenticated, anon;
 create policy albums_read on public.albums for select using (
-  not members_only or public.my_role() in ('member','single') or public.can_upload_media()
+  not members_only or public.can_upload_media() or public.album_participant(class_id)
 );
 create policy albums_staff on public.albums for all to authenticated
   using (public.can_edit_content()) with check (public.can_edit_content());
@@ -998,3 +1035,77 @@ revoke all on function club_private.require_payment_review() from public,anon,au
 drop trigger if exists require_payment_review on public.registrations;
 create trigger require_payment_review before insert or update of status,fee on public.registrations
   for each row execute function club_private.require_payment_review();
+
+-- Existing installations: run after schema.sql and the staff access migration.
+begin;
+create table if not exists club_private.content_versions (
+  section text not null, revision integer not null, body jsonb not null,
+  editor uuid not null, edited_at timestamptz not null default now(),
+  primary key(section, revision)
+);
+revoke all on club_private.content_versions from public, anon, authenticated;
+
+-- Only published copy is readable. Author IDs and prior versions remain private.
+drop policy if exists cms_read on public.settings;
+create policy cms_read on public.settings for select using
+ (key in ('cms_brand','cms_faq','cms_bank'));
+drop policy if exists cms_mail_read on public.settings;
+create policy cms_mail_read on public.settings for select to authenticated
+  using (key='cms_mail' and public.staff_scope()='both');
+
+create or replace function public.club_content(p_section text, p_expected integer default null, p_body jsonb default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  scope text := public.staff_scope();
+  k text := 'cms_' || p_section;
+  rev integer;
+  entry jsonb;
+begin
+  if auth.uid() is null or not coalesce(case
+    when p_section in ('brand','faq') then scope in ('content','both')
+    when p_section in ('bank','mail') then scope='both'
+    else false end,false) then
+    raise exception 'forbidden' using errcode='42501';
+  end if;
+  if p_body is null then
+    return jsonb_build_object('ok',true,'versions',coalesce((
+      select jsonb_agg(v order by v.revision desc) from (
+        select h.revision,h.body,h.edited_at,coalesce(p.name,'已離任幹部') as author
+        from club_private.content_versions h left join public.profiles p on p.id=h.editor
+        where h.section=p_section order by h.revision desc limit 30
+      ) v), '[]'::jsonb));
+  end if;
+  if jsonb_typeof(p_body)<>'object' or octet_length(p_body::text)>100000 then
+    raise exception 'invalid content';
+  end if;
+  if p_section='faq' then
+    if p_body <> '{}'::jsonb and (jsonb_typeof(p_body->'items') is distinct from 'array'
+      or jsonb_array_length(p_body->'items')=0 or exists (
+        select from jsonb_array_elements(p_body->'items') as f
+        where jsonb_typeof(f->'q') is distinct from 'string' or jsonb_typeof(f->'a') is distinct from 'string'
+           or btrim(f->>'q')='' or btrim(f->>'a')=''
+      )) then raise exception 'invalid FAQ'; end if;
+  elsif exists (select from jsonb_each(p_body) where jsonb_typeof(value)<>'string') then
+    raise exception 'text fields required';
+  end if;
+  if (p_section='brand' and (p_body - array['instagram','email']) <> '{}'::jsonb)
+     or (p_section='bank' and (p_body - array['bank','account','name','memo']) <> '{}'::jsonb) then
+    raise exception 'unsupported field';
+  end if;
+  if p_section='bank' and p_body <> '{}'::jsonb and
+    (coalesce(p_body->>'bank','') !~ '^[0-9]{3}$' or coalesce(p_body->>'account','') !~ '^[0-9]{6,20}$'
+     or btrim(coalesce(p_body->>'name',''))='' or p_body->>'name' ~ '戶名|範例|待設定') then
+    raise exception 'invalid bank';
+  end if;
+  insert into public.settings(key,value) values(k,'{"revision":0,"body":{}}') on conflict (key) do nothing;
+  select (value->>'revision')::integer into rev from public.settings where key=k for update;
+  if p_expected is distinct from rev then return jsonb_build_object('ok',false,'code','conflict'); end if;
+  rev := rev + 1;
+  entry := jsonb_build_object('revision',rev,'body',p_body);
+  insert into club_private.content_versions(section,revision,body,editor) values(p_section,rev,p_body,auth.uid());
+  update public.settings set value=entry where key=k;
+  return jsonb_build_object('ok',true,'entry',entry);
+end $$;
+revoke all on function public.club_content(text,integer,jsonb) from public,anon;
+grant execute on function public.club_content(text,integer,jsonb) to authenticated;
+commit;

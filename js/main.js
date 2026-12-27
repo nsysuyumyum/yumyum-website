@@ -2,7 +2,8 @@
    共用：頁首、頁尾、插圖、各頁面內容渲染
    ========================================================= */
 
-const NEWS_TYPE = { class: "社課", event: "活動", member: "社員", notice: "公告" };
+const NEWS_TYPE = { notice: "公告", class: "社課" };
+const newsCategory = n => n.type === "class" ? "class" : "notice";
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 const MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -23,9 +24,24 @@ const ART = {
 function art(name) { return ART[name] || ART.cupcake; }
 
 /* ---------- 頁首 / 頁尾 ---------- */
+// 只接受固定的站內目的地。OAuth 回來時沿用同一分頁的紀錄。
+function loginLink() {
+  const page = document.body.dataset.page;
+  const target = page === "membership" ? "membership.html"
+    : page === "event-detail" && getParam("id") ? "event-detail.html?id=" + encodeURIComponent(getParam("id")) : "";
+  return target ? "login.html?next=" + encodeURIComponent(target) : "login.html";
+}
+function loginTarget(value) {
+  if (value === "membership.html") return value;
+  if (typeof value === "string" && value.startsWith("event-detail.html?id=")) {
+    const id = new URLSearchParams(value.split("?")[1]).get("id");
+    if (id) return "event-detail.html?id=" + encodeURIComponent(id);
+  }
+  return "profile.html";
+}
 function accountLinks() {
   const u = typeof currentUser === "function" ? currentUser() : null;
-  if (!u) return `<a href="login.html" class="btn-pill solid">LOGIN</a>`;
+  if (!u) return `<a href="${loginLink()}" class="btn-pill solid">LOGIN</a>`;
   const role = { staff: "幹部", member: "學期社員", single: "單堂社員", general: "非社員" }[u.role] || "";
   return `<a href="profile.html" class="btn-pill solid user-pill">PROFILE<span>${role}</span></a>`;
 }
@@ -44,16 +60,32 @@ const db = t => (typeof Store !== "undefined" ? Store.all(t) : []);
 function newsItem(n) {
   return `<li class="news-item"><a href="news-detail.html?id=${esc(n.id)}">
     <span class="news-date">${esc(n.date)}</span>
-    <span class="badge ${esc(n.type)}">${NEWS_TYPE[n.type] || "公告"}</span>
+    <span class="badge ${newsCategory(n)}">${NEWS_TYPE[newsCategory(n)]}</span>
     <span class="news-title">${esc(n.title)}</span>
     <span class="news-arrow">→</span></a></li>`;
 }
 
+document.addEventListener("click", e => {
+  const el = e.target;
+  if (!el.matches?.('input[type="date"],input[type="datetime-local"],input[type="time"]') || el.disabled || el.readOnly || !el.showPicker) return;
+  try { el.showPicker(); e.preventDefault(); } catch { /* 保留瀏覽器原生操作 */ }
+});
+
+function albumVisible(a) {
+  if (!a) return false;
+  if (!a.membersOnly) return true;
+  const user = currentUser();
+  if (!user) return false;
+  if (Store.live) return true; // 正式版由資料庫逐筆檢查，無須下載活動名單。
+  return user.role === "staff" || (!!a.classId && Store.all("registrations").some(r =>
+    r.classId === a.classId && r.userId === user.id && r.status === "confirmed"));
+}
+
 function albumCard(a) {
   return `<a class="card" href="gallery-detail.html?id=${esc(a.id)}">
-    <div class="card-cover">${coverHTML(a)}${(n => n ? `<span class="photo-count">${n} 張</span>` : "")(a.photoCount ?? (a.photos || []).length)}</div>
+    <div class="card-cover">${coverHTML(a)}${(n => n ? `<span class="photo-count">${n} 張</span>` : a.link ? "雲端相簿" : `<span class="photo-count">${siteCopy("home","photoTag")}</span>`)(a.photoCount ?? (a.photos || []).length)}</div>
     <div class="card-body">
-      <div class="card-meta"><span>${esc(a.date)}</span></div>
+      <div class="card-meta"><span>${esc(a.date)}</span>${a.membersOnly ? " 🔒 活動限定" : ""}</div>
       <h3 class="card-title">${esc(a.title)}</h3>
     </div></a>`;
 }
@@ -61,7 +93,7 @@ function albumCard(a) {
 function recipeCard(r) {
   return `<a class="card" href="recipe-detail.html?id=${esc(r.id)}">
     <div class="card-cover">${coverHTML(r)}</div>
-    <div class="card-body"><h3 class="card-title">${esc(r.title)}</h3></div></a>`;
+    <div class="card-body"><h3 class="card-title">${esc(r.title)}</h3>${r.media?.length ? "" : `<span class="card-meta">${siteCopy("home","recipeTag")}</span>`}</div></a>`;
 }
 
 function blogCard(b) {
@@ -132,56 +164,56 @@ function aboutHTML(text) {
 const PAGES = {
   home() {
     $("#home-news").innerHTML = db("news").slice().sort(byDateDesc).slice(0, 4).map(newsItem).join("");
-    $("#home-gallery").innerHTML = db("albums").slice().sort(byDateDesc).slice(0, 4).map(albumCard).join("");
+    $("#home-gallery").innerHTML = db("albums").filter(albumVisible).sort(byDateDesc).slice(0, 4).map(albumCard).join("");
     // 首頁主畫面：已登入就改成前往 Profile
     const login = $("#hero-login");
-    if (login && typeof currentUser === "function" && currentUser()) { login.href = "profile.html"; login.textContent = "我的 Profile →"; }
+    if (login && typeof currentUser === "function" && currentUser()) { login.href = "profile.html"; login.textContent = SiteContent.text("home","profile"); }
   },
   news() {
     const list = $("#news-list");
-    const draw = t => list.innerHTML = db("news").filter(n => t === "all" || n.type === t).sort(byDateDesc).map(newsItem).join("") || `<li class="empty">目前沒有公告</li>`;
-    filters("#news-filters", [["all", "全部"], ...Object.entries(NEWS_TYPE)], draw);
+    const draw = t => list.innerHTML = db("news").filter(n => t === "all" || newsCategory(n) === t).sort(byDateDesc).map(newsItem).join("") || `<li class="empty">${siteCopy("home","noNews")}</li>`;
+    filters("#news-filters", Object.entries(NEWS_TYPE), draw);
     draw("all");
   },
   "news-detail"() {
-    const n = Store.get("news", getParam("id")) || db("news").slice().sort(byDateDesc)[0];
-    if (!n) return;
+    const n = Store.get("news", getParam("id"));
+    if (!n) { $("#article").textContent = SiteContent.text("home","noNewsDetail"); return; }
     document.title = `${n.title}｜${SITE.fullName}`;
-    $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(n.date)}</span><span class="badge ${esc(n.type)}">${NEWS_TYPE[n.type] || "公告"}</span></div><h1>${esc(n.title)}</h1></div>
+    $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(n.date)}</span><span class="badge ${newsCategory(n)}">${NEWS_TYPE[newsCategory(n)]}</span></div><h1>${esc(n.title)}</h1></div>
       <div class="article-body">${paras(n.body)}</div>${Media.gallery(n.media)}`;
     bindMediaLightbox(n.media);
   },
   gallery() {
     const grid = $("#gallery-grid");
-    grid.innerHTML = db("albums").slice().sort(byDateDesc).map(albumCard).join("") || `<p class="empty">還沒有相簿</p>`;
+    grid.innerHTML = db("albums").filter(albumVisible).sort(byDateDesc).map(albumCard).join("") || `<p class="empty">${siteCopy("home","noAlbums")}</p>`;
   },
   "gallery-detail"() {
-    const a = getParam("id") ? Store.get("albums", getParam("id")) : db("albums").slice().sort(byDateDesc)[0];
-    if (!a) { $("#article").textContent = "相簿不存在或目前無權查看。社員請先登入。"; return; }
+    const a = Store.get("albums", getParam("id"));
+    if (!albumVisible(a)) { $("#article").textContent = SiteContent.text("home","noAlbumDetail"); return; }
     document.title = `${a.title}｜${SITE.fullName}`;
     $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(a.date)}</span><span class="card-meta">${a.photos.length} 張照片</span></div>
-        <div class="head-row"><h1>${a.membersOnly ? "🔒 社員限定 · " : ""}${esc(a.title)}</h1>${/^https:\/\//i.test(a.link || "") ? `<a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">雲端相簿資料夾 →</a>` : ""}</div></div>
+        <div class="head-row"><h1>${a.membersOnly ? "🔒 活動限定 · " : ""}${esc(a.title)}</h1>${/^https:\/\//i.test(a.link || "") ? `<a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">${siteCopy("home","cloud")}</a>` : ""}</div></div>
       ${a.photos.length ? `<div class="photo-grid">${a.photos.map((p, i) => `<figure data-i="${i}">${Media.frame(p, "photo")}${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}</figure>`).join("")}</div>`
-        : `<div class="card-thumb ${esc(a.tone)}" style="border-radius:var(--radius);max-width:320px;margin:0 auto">${art(a.art)}</div><p class="empty">照片整理中，敬請期待！</p>`}`;
+        : `<div class="card-thumb ${esc(a.tone)}" style="border-radius:var(--radius);max-width:320px;margin:0 auto">${art(a.art)}</div><p class="empty">${siteCopy("home","photos")}</p>`}`;
     const grid = $(".photo-grid");
     if (grid) grid.addEventListener("click", e => {
       const f = e.target.closest("figure");
       if (f && !e.target.closest("button,input")) openLightbox(a.photos, +f.dataset.i);
     });
   },
-  recipe() { $("#recipe-grid").innerHTML = db("recipes").map(recipeCard).join(""); },
+  recipe() { $("#recipe-grid").innerHTML = db("recipes").map(recipeCard).join("") || `<p class="empty">${siteCopy("home","noRecipes")}</p>`; },
   "recipe-detail"() {
-    const r = Store.get("recipes", getParam("id")) || db("recipes")[0];
-    if (!r) return;
+    const r = Store.get("recipes", getParam("id"));
+    if (!r) { $("#article").textContent = SiteContent.text("home","noRecipeDetail"); return; }
     document.title = `${r.title}｜${SITE.fullName}`;
     // 食譜只顯示名稱和 PDF
     $("#article").innerHTML = `<div class="article-head"><h1>${esc(r.title)}</h1></div>
-      ${r.media && r.media.length ? Media.gallery(r.media) : `<p class="empty" style="padding:30px">食譜 PDF 整理中，敬請期待！</p>`}`;
+      ${r.media && r.media.length ? Media.gallery(r.media) : `<p class="empty" style="padding:30px">${siteCopy("home","recipe")}</p>`}`;
     bindMediaLightbox(r.media);
   },
   blog() { $("#blog-grid").innerHTML = db("blog").slice().sort(byDateDesc).map(blogCard).join("") || `<p class="empty">還沒有日誌</p>`; },
   "blog-detail"() {
-    const b = Store.get("blog", getParam("id")) || db("blog").slice().sort(byDateDesc)[0];
+    const b = Store.get("blog", getParam("id"));
     if (!b) return;
     document.title = `${b.title}｜${SITE.fullName}`;
     $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(b.date)}</span><span class="card-meta">by ${esc(b.author)}</span></div><h1>${esc(b.title)}</h1></div>
@@ -192,7 +224,9 @@ const PAGES = {
     $("#about").innerHTML = aboutHTML(aboutText(Store.setting("about")));
   },
   faq() {
-    $("#faq-list").innerHTML = FAQ.map(f => `<details class="faq-item"><summary>${f.q}</summary><div class="a">${f.a}</div></details>`).join("");
+    const jumpToPolicy = location.hash === "#privacy" && !$("#faq-list").childElementCount;
+    $("#faq-list").innerHTML = SiteContent.faq().map(f => `<details class="faq-item"><summary>${esc(f.q)}</summary><div class="a" style="white-space:pre-line">${esc(f.a)}</div></details>`).join("");
+    if (jumpToPolicy) $("#privacy").scrollIntoView({behavior:"instant"});
   },
   grouping() {
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -229,12 +263,16 @@ const PAGES = {
 
 function filters(sel, opts, onPick) {
   const wrap = $(sel);
-  wrap.innerHTML = opts.map(([v, l], i) => `<button class="filter-btn ${i === 0 ? "active" : ""}" data-v="${v}">${l}</button>`).join("");
+  wrap.innerHTML = opts.map(([v, l]) => `<button class="filter-btn" aria-pressed="false" data-v="${v}">${l}</button>`).join("");
   wrap.addEventListener("click", e => {
     const b = e.target.closest(".filter-btn");
     if (!b) return;
-    wrap.querySelectorAll(".filter-btn").forEach(x => x.classList.toggle("active", x === b));
-    onPick(b.dataset.v);
+    const selected = !b.classList.contains("active");
+    wrap.querySelectorAll(".filter-btn").forEach(x => {
+      x.classList.toggle("active", selected && x === b);
+      x.setAttribute("aria-pressed", String(selected && x === b));
+    });
+    onPick(selected ? b.dataset.v : "all");
   });
 }
 
@@ -258,21 +296,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
   document.documentElement.classList.remove("loading-data");
+  SiteContent.apply();
   updateAccount();
-  if (typeof Backend !== "undefined" && Backend.live && Backend.scope === "mfa" && document.body.dataset.page !== "profile") {
-    const link = document.createElement("a");
-    link.href = "profile.html";
-    link.className = "notice-box";
-    link.style.display = "block";
-    link.textContent = "幹部請到個人頁面完成雙因素驗證，以使用管理工具。";
-    document.querySelector("main")?.prepend(link);
-  }
   if (typeof renderDemoBar === "function") renderDemoBar();
   const p = PAGES[document.body.dataset.page];
   if (p) p();
   // 正式版：先顯示的是上次看過的內容，最新資料讀完有變化就重畫
   if (typeof Backend !== "undefined" && Backend.live && Backend.refreshed) {
-    Backend.refreshed.then(changed => { if (changed) { updateAccount(); if (p) p(); } }).catch(() => console.warn("更新資料失敗"));
+    Backend.refreshed.then(changed => { if (changed) { SiteContent.apply(); updateAccount(); if (p) p(); } }).catch(() => console.warn("更新資料失敗"));
   }
 });
 // CSV 和剪貼簿會由試算表推斷型別。只在輸出時處理文字，不改變原始資料。

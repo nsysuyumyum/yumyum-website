@@ -40,7 +40,7 @@ test("學期社員只能直接報名無候補且仍有空位的場次", () => {
   const ctx = {
     Backend: {live:true, seats:{A:{has_waitlist:true},B:{has_waitlist:false},C:{has_waitlist:false}}},
     remaining:s=>s.id==="B"?0:2, TODAY:"2027-01-01", HOLD_HOURS:24,
-    feeFor:()=>0, esc:String, sessionSummary:s=>s.id
+    siteCopy:(_,k)=>k, feeFor:()=>0, esc:String, sessionSummary:s=>s.id
   };
   vm.runInNewContext([
     member.slice(member.indexOf("const openSessions"), member.indexOf("const allFull")),

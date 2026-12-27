@@ -141,7 +141,7 @@ begin
     end if;
     if payload->>'to' is not null then
       update club_private.mail_jobs set state='sending',updated_at=now() where id=j.id;
-      return payload || jsonb_build_object('id',j.id,'kind',case when j.kind='offer' then 'published' else j.kind end,'offer',j.kind='offer');
+      return payload || jsonb_build_object('copy',(select value->'body' from public.settings where key='cms_mail'),'id',j.id,'kind',case when j.kind='offer' then 'published' else j.kind end,'offer',j.kind='offer');
     end if;
     update club_private.mail_jobs set state='skipped',updated_at=now() where id=j.id;
   end loop;

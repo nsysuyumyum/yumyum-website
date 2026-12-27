@@ -7,10 +7,12 @@ const page = fs.readFileSync("js/membership.js","utf8");
 const render = vm.runInNewContext([
   member.match(/^const endOfDay = .*$/m)[0],
   member.slice(member.indexOf("function roundState"),member.indexOf("function effectiveRole")),
+  member.slice(member.indexOf("function bankReady"),member.indexOf('document.addEventListener("click", async e =>')),
   page.slice(0,page.indexOf("function membershipSystemHTML")),
   "membershipStatusHTML"
 ].join("\n"),{
-  NOW:()=>"2027-03-10T12:00:00", esc:String, fmtDate:s=>s||"", BANK:{},
+  siteCopy:(_,k)=>({receipt:"已收到你的申請",pending:"定案",chosen:"繳清",waiting:"候補",overdue:"逾期"}[k]||k),
+  NOW:()=>"2027-03-10T12:00:00", esc:String, fmtDate:s=>s||"", BANK:{bank:"000",account:"00000000",name:"測試用"}, loginLink:()=>"login.html?next=membership.html",
   benefitsHTML:()=>"", transferTimeField:()=>"", paras:String
 });
 const open = {semester:"春季",openAt:"2027-03-10T12:00:00",closeAt:"2027-03-11",semesterFee:2000};

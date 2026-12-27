@@ -93,6 +93,11 @@ begin
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   if now() < r.open_at then return jsonb_build_object('ok', false, 'code', 'not_open'); end if;
   if now() > r.close_at or r.published then return jsonb_build_object('ok', false, 'code', 'closed'); end if;
+  p_phone := btrim(coalesce(p_phone, ''));
+  if p_phone <> '' and (length(p_phone) > 30 or
+    regexp_replace(p_phone, '[ ()-]', '', 'g') !~ '^(09[0-9]{8}|[+]8869[0-9]{8}|[+](?!886)[1-9][0-9]{7,14})$') then
+    return jsonb_build_object('ok', false, 'code', 'invalid_phone');
+  end if;
   begin
     insert into public.applications (round_id, user_id, name, sid, dept, email, phone, answers)
     values (r.id, uid, p.name, p.sid, p.dept, p.email, left(coalesce(p_phone, ''), 30), coalesce(p_answers, '{}'));
@@ -126,6 +131,15 @@ begin
         and upper(p.sid)=upper(d.sid) and p.role <> 'staff'
     )
   ) then return jsonb_build_object('ok',false,'code','not_applied'); end if;
+  -- 在本輪鎖內補齊有效申請者，不依賴幹部頁面載入時的名單。
+  insert into public.application_decisions(round_id,sid,decision)
+  select distinct p_round,upper(a.sid),'single'
+  from public.applications a join public.profiles p on p.id=a.user_id
+  where a.round_id=p_round and p.role <> 'staff' and upper(p.sid)=upper(a.sid)
+    and not exists (select from public.application_decisions d
+      where d.round_id=p_round and upper(d.sid)=upper(a.sid))
+  on conflict (round_id,sid) do nothing;
+  select count(*) into sg from public.application_decisions where round_id=p_round and decision='single';
   update public.profiles p set fee_paid = false, fee_status = 'unpaid', fee_last5 = null, fee_transfer_at = null
     where p.role <> 'staff' and exists (select 1 from public.application_decisions d where d.round_id = p_round and upper(d.sid) = upper(p.sid));
   update public.application_rounds set published = true, published_at = now() where id = p_round;

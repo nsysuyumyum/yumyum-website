@@ -30,7 +30,7 @@ DESC = {
     "about": "認識中山大學甜點研究社：我們在做什麼、幹部介紹與社課地點。",
     "faq": "中山大學甜點研究社常見問題與隱私權政策。",
 }
-NOINDEX = {"login", "profile", "members"}  # 不需要被搜尋到的頁面
+NOINDEX = {"login", "profile", "members", "content"}  # 不需要被搜尋到的頁面
 QUERY_PAGES = {"news-detail", "recipe-detail", "blog-detail", "event-detail", "gallery-detail"}  # 用 ?id= 顯示內容的頁面
 
 ORG_JSONLD = json.dumps({
@@ -120,7 +120,9 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
     <div>
       <span class="slide-tag">YUMYUM</span>
       <h2>中山大學<br>甜點研究社</h2>
-      <a href="login.html" class="btn" id="hero-login">用 Google 登入 →</a>
+      <div class="hero-actions">
+          <a href="login.html" class="btn" id="hero-login">用 Google 登入 →</a>
+      </div>
     </div>
     <div class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
   </div>
@@ -223,7 +225,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
     <h3 style="font-family:var(--font-hand);font-size:1.3rem;margin-bottom:4px">第一次登入：補上基本資料</h3>
     <p class="form-hint" style="margin-bottom:18px">只需要填一次，之後報名社課就會自動帶入。</p>
     <form id="onboard-form">
-      <div class="form-row"><label>Google 帳號</label><input id="o-email" readonly></div>
+      <div class="form-row"><label for="o-email">Google 帳號</label><input id="o-email" readonly></div>
       <div class="form-row two">
         <div><label for="o-name">姓名<span class="req">*</span></label><input id="o-name" required></div>
         <div><label for="o-sid">學號<span class="req">*</span></label><input id="o-sid" required maxlength="10" pattern="[A-Z][0-9]{9}" autocomplete="off" placeholder="例：B124020000" title="1 個大寫英文字母＋9 位數字"></div>
@@ -239,13 +241,36 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
 
 pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問題", "FAQ") + """
 <section class="container" style="max-width:900px">
+  <div id="faq-tools"></div>
   <p class="form-hint" style="margin-bottom:16px">身分權益與學期社員申請，請見 <a href="membership.html" style="color:var(--caramel-dark);font-weight:700">成為社員</a>。</p>
   <div id="faq-list"></div>
   <article class="article" id="privacy" style="margin-top:24px">
     <div class="article-head"><h1>隱私權政策</h1></div>
     <div class="article-body">
-      <p>本社蒐集之個人資料（姓名、學號、系級、Email、手機等）僅用於社員管理、社課報名與活動通知，不會提供給第三方。</p>
-      <p>如需查詢、更正或刪除個人資料，請來信聯絡社團信箱。</p>
+      <p>中山大學甜點研究社（以下稱本社）在這裡說明，當你瀏覽網站、申請入社、報名活動或查看相簿時，我們會使用哪些資料，以及你可以如何管理自己的資料。</p>
+      <h2>一、適用範圍</h2>
+      <p>本政策適用於本社在此網站提供的服務。你可以直接瀏覽公告、社課資訊和公開相簿，無須先登入或填寫社員資料。</p>
+      <h2>二、我們蒐集哪些資料、如何使用</h2>
+      <ul>
+        <li><strong>瀏覽網站</strong>　網站主機可能記錄 IP 位址、連線時間、瀏覽器及請求的頁面，用於維護服務及排查異常。</li>
+        <li><strong>登入與入社</strong>　我們使用 Google 帳號識別碼、電子信箱、姓名、學號和系級辨識帳號、核對資格。申請入社時，也會使用你填寫的問卷答案及選填的手機號碼處理申請和聯繫。</li>
+        <li><strong>社課與活動</strong>　我們使用報名場次、候補及錄取紀錄、分組意願和出席資料安排活動、管理名額及寄送通知。</li>
+        <li><strong>繳費對帳</strong>　我們使用應繳金額、匯款帳號末五碼、匯款日期與時間核對款項、更新繳費狀態。請勿在表單中填寫網銀密碼或驗證碼。</li>
+      </ul>
+      <p>你可以選擇不提供資料。缺少必要資料時，我們可能無法完成身分確認、入社申請、活動報名或對帳。</p>
+      <h2>三、活動照片與相簿</h2>
+      <p>公開相簿中的照片可由任何人瀏覽。活動限定相簿只開放給該活動報名已確認的參與者及具管理權限的幹部。請勿轉傳限定照片或圖片連結。如希望移除含有你肖像的照片，請提供相簿名稱及照片位置，方便我們處理。</p>
+      <h2>四、資料保護與保存</h2>
+      <p>幹部依職務權限存取社務所需資料。本社使用 Google 提供登入及郵件服務，並使用 Supabase 管理帳號、資料庫和檔案。服務供應商可能在臺灣以外的地區處理資料。</p>
+      <p>本社依社員管理、活動辦理、帳務核對及處理爭議的需要保存相關紀錄。除提供上述服務、取得你的同意或依法須提供的情形外，本社不會將你的個人資料提供給其他人。</p>
+      <h2>五、外部網站</h2>
+      <p>從本站前往 Instagram、雲端相簿或其他外部網站後，該服務如何使用你的資料，請參閱其隱私權政策。</p>
+      <h2>六、Cookie 與瀏覽器儲存</h2>
+      <p>本站及登入服務可能透過 Cookie 或瀏覽器本機儲存維持登入狀態、暫存網站資料。你可以在瀏覽器設定中封鎖或清除這些資料，部分功能可能因此無法使用或需要重新登入。使用共用裝置時，請記得登出。</p>
+      <h2>七、查詢、更正或刪除資料</h2>
+      <p>如需查詢、閱覽、取得複本、補充或更正個人資料，或希望停止蒐集、處理、利用或刪除資料，請寄信至 <a href="mailto:nsysuyumyum@gmail.com">nsysuyumyum@gmail.com</a>。請說明要處理的項目，我們會先核對身分，再回覆處理結果。</p>
+      <h2>八、政策更新</h2>
+      <p>本社會依網站功能及社務需求修訂本政策，並在本頁公布最新內容。</p>
     </div>
   </article>
 </section>""")
@@ -256,7 +281,7 @@ pages["grouping"] = (f"社課分組工具｜{SITE}", "grouping", page_hero("GROU
     <div class="form-row">
       <label for="g-input">報名名單</label>
       <textarea id="g-input" rows="9" placeholder="場次	學號	姓名	想同組的人"></textarea>
-      <span class="form-hint">直接從 Excel 或 Google 試算表複製貼上，欄位依序是：場次、學號、姓名、想同組的人（填姓名或學號，多人用頓號隔開）。第一列是標題的話會自動略過。</span>
+      <span class="form-hint">從試算表貼上場次、學號、姓名、想同組的人。多人用頓號隔開，第一列標題會自動略過。</span>
     </div>
     <div class="form-row two">
       <div><label for="g-size">每組人數上限</label><input id="g-size" type="number" min="2" max="20" value="4"></div>
@@ -270,6 +295,9 @@ pages["grouping"] = (f"社課分組工具｜{SITE}", "grouping", page_hero("GROU
 </section>""")
 
 NOINDEX.add("grouping")
+
+pages["content"] = (f"網站內容管理｜{SITE}", "content", page_hero("CONTENT", "網站內容管理", "CONTENT") + """
+<section class="container" id="cms"></section>""")
 
 pages["members"] = (f"社員管理｜{SITE}", "members", page_hero("MEMBERS", "社員管理（幹部用）", "MEMBERS") + """
 <section class="container admin-wrap">
@@ -286,7 +314,9 @@ for name, (title, page, body) in pages.items():
     modules = ["navigation", "data", "store", "media", "main", "member", "api", "backend"]
     if page in ("event-detail", "grouping"):
         modules.append("grouping")
-    modules.append("staff")
+    modules.extend(["staff", "content"])
+    if page in ("content", "faq"):
+        modules.append("content-editor")
     if page == "membership":
         modules.append("membership")
     scripts = "\n".join(f'<script defer src="{asset("js/" + m + ".js")}"></script>' for m in modules)

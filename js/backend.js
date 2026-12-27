@@ -72,8 +72,8 @@ const Backend = (function () {
       from: r => ({ id: `${r.round_id}|${r.sid}`, roundId: r.round_id, sid: r.sid, decision: r.decision, demoted: !!r.demoted, promoted: !!r.promoted, offerRequested: !!r.offer_requested }),
       to: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase(), decision: r.decision, demoted: !!r.demoted }) },
     news: { table: "news",
-      from: r => ({ id: r.id, date: dot(r.date), type: r.type || "notice", title: r.title || "", body: r.body || "", media: r.media || [] }),
-      to: n => ({ id: n.id, date: dash(n.date), type: n.type || "notice", title: n.title || "", body: text(n.body), media: n.media || [] }) },
+      from: r => ({ id: r.id, date: dot(r.date), type: r.type === "class" ? "class" : "notice", title: r.title || "", body: r.body || "", media: r.media || [] }),
+      to: n => ({ id: n.id, date: dash(n.date), type: n.type === "class" ? "class" : "notice", title: n.title || "", body: text(n.body), media: n.media || [] }) },
     blog: { table: "blog",
       from: r => ({ id: r.id, date: dot(r.date), author: r.author || "", title: r.title || "", body: r.body || "", media: r.media || [], art: r.art, tone: r.tone }),
       to: b => ({ id: b.id, date: dash(b.date), author: b.author || "", title: b.title || "", body: text(b.body), media: b.media || [], art: b.art || null, tone: b.tone || null }) },
@@ -81,15 +81,15 @@ const Backend = (function () {
       from: r => ({ id: r.id, title: r.title || "", media: r.media || [], art: r.art, tone: r.tone }),
       to: r => ({ id: r.id, title: r.title || "", media: r.media || [], art: r.art || null, tone: r.tone || null }) },
     albums: { table: "albums",
-      from: r => ({ id: r.id, title: r.title || "", date: dot(r.date), membersOnly: r.members_only === true, photos: r.photos || [], art: r.art, tone: r.tone, link: r.link || "",
+      from: r => ({ id: r.id, title: r.title || "", date: dot(r.date), membersOnly: r.members_only === true, classId: r.class_id || null, photos: r.photos || [], art: r.art, tone: r.tone, link: r.link || "",
         ...(r.photo_count != null ? { photoCount: r.photo_count } : {}) }),   // 列表頁只拿封面，張數另外算
-      to: a => ({ id: a.id, title: a.title || "", date: dash(a.date), members_only: a.membersOnly === true, photos: a.photos || [], art: a.art || null, tone: a.tone || null, link: a.link || null }) },
+      to: a => ({ id: a.id, title: a.title || "", date: dash(a.date), members_only: a.membersOnly === true, class_id: a.classId || null, photos: a.photos || [], art: a.art || null, tone: a.tone || null, link: a.link || null }) },
     classes: { table: "classes",
       from: r => ({ id: r.id, type: r.type, title: r.title, desc: r.description || "", signup: r.signup, membersOnly: r.members_only, mode: r.mode,
-        memberOpen: tw(r.member_open), singleOpen: tw(r.single_open), publicOpen: tw(r.public_open), fee: r.fee, memberPays: r.member_pays,
+        memberOpen: tw(r.member_open), singleOpen: tw(r.single_open), publicOpen: tw(r.public_open), fee: r.fee, memberPays: r.member_pays, singlePays: r.single_pays !== false, generalPays: r.general_pays !== false,
         media: r.media || [], art: r.art, tone: r.tone, sessions: [] }),
       to: c => ({ id: c.id, type: c.type || "class", title: c.title || "", description: c.desc || "", signup: c.signup !== false, members_only: !!c.membersOnly, mode: c.mode || "first",
-        member_open: tz(c.memberOpen), single_open: tz(c.singleOpen), public_open: tz(c.publicOpen), fee: +c.fee || 0, member_pays: !!c.memberPays,
+        member_open: tz(c.memberOpen), single_open: tz(c.singleOpen), public_open: tz(c.publicOpen), fee: +c.fee || 0, member_pays: !!c.memberPays, single_pays: c.singlePays !== false, general_pays: c.generalPays !== false,
         media: c.media || [], art: c.art || null, tone: c.tone || null }) },
     sessions: { table: "sessions",
       from: r => ({ id: r.id, classId: r.class_id, date: r.date, time: r.time || "", place: r.place || "", capacity: r.capacity }),
@@ -165,7 +165,7 @@ const Backend = (function () {
     recipe: { recipes: "list" }, "recipe-detail": { recipes: "one" },
     event: { classes: "list" }, "event-detail": { classes: "full" },
     profile: { classes: "list" }, members: {}, membership: {},
-    about: {}, faq: {}, grouping: {}, login: {},
+    about: {}, faq: {}, grouping: {}, login: {}, content: {},
   };
   // 先顯示上次看過的內容的頁面：只看不填表、沒有倒數計時的頁面（報名、Profile、登入每次都重新讀）
   const CACHE_PAGES = new Set(["home", "news", "news-detail", "blog", "blog-detail", "gallery", "gallery-detail", "recipe", "recipe-detail", "about", "faq", "event"]);
@@ -181,8 +181,8 @@ const Backend = (function () {
   const HEAVY = { news: "media", blog: "media", recipes: "media", classes: "media", albums: "photos" };   // 存照片的欄位
   const LIST_COLS = {   // 列表頁要的欄位（照片欄位另外只拿第一張）
     news: "id,date,type,title,body", blog: "id,date,author,title,body,art,tone", recipes: "id,title,art,tone",
-    albums: "id,title,date,art,tone,link,members_only,photo_count",
-    classes: "id,type,title,description,signup,members_only,mode,member_open,single_open,public_open,fee,member_pays,art,tone",
+    albums: "id,title,date,art,tone,link,members_only,class_id,photo_count",
+    classes: "id,type,title,description,signup,members_only,mode,member_open,single_open,public_open,fee,member_pays,single_pays,general_pays,art,tone",
   };
   const partial = new WeakSet();   // 列表頁讀到的資料只有封面：存檔時不能把照片欄位送回去（會蓋掉其他照片）
   const loaded = new Set();        // 這一頁讀過的表（重新讀取時只讀這些）
@@ -196,8 +196,9 @@ const Backend = (function () {
       const key = t === "users" ? "id" : "user_id";
       return { rows: await rest(table + "?select=*&" + key + "=eq." + encodeURIComponent(session.user.id)), mode };
     }
-    if (mode === "one" && pageId()) {
-      try { const rows = await rest(`${table}?select=*&id=eq.${encodeURIComponent(pageId())}`); if (rows.length || t === "albums") return { rows, mode: "one" }; }
+    if (mode === "one") {
+      if (!pageId()) return { rows: [], mode };
+      try { const rows = await rest(`${table}?select=*&id=eq.${encodeURIComponent(pageId())}`); return { rows, mode }; }
       catch (e) { if (t === "albums") throw e; reportError(e); }
     }
     if (mode === "list") {
@@ -232,12 +233,17 @@ const Backend = (function () {
   }
   async function fetchSettings() {
     const page = document.body.dataset.page;
+    const keys = ["cms_brand"];
+    if (page === "about") keys.push("about");
+    if (["event","home","event-detail","membership","content"].includes(page)) keys.push("cms_bank");
+    if (page === "faq") keys.push("cms_faq");
+    if (page === "content" && session) keys.push("cms_mail");
     const [rounds, sets] = await Promise.all([
       (session || page === "membership") ? rest("application_rounds?select=*&order=created_at.desc&limit=1") : [],
-      page === "about" ? rest("settings?key=eq.about&select=key,value") : [],
+      rest("settings?select=key,value&key=in.(" + keys.join(",") + ")"),
     ]);
     const about = sets.find(s => s.key === "about");
-    return { apply: rounds[0] ? ROUND.from(rounds[0]) : null, about: about ? about.value : null };
+    return { cms: Object.fromEntries(sets.filter(s => s.key.startsWith("cms_")).map(s => [s.key.slice(4), s.value])), apply: rounds[0] ? ROUND.from(rounds[0]) : null, about: about ? about.value : null };
   }
   async function fetchSeats(classIds) {   // 指定社課的剩餘名額（報名後更新用）
     const seats = {};
@@ -285,6 +291,7 @@ const Backend = (function () {
     if (!isStaff) scope = "none";
     if (scope !== "both" || page !== "members") staffDirectory = null;
     await Promise.all([
+      ["gallery","gallery-detail"].includes(page) && canManage("content") && fetchTable("classes","list").then(put("classes")),
       page === "event-detail" && canManage("operations") && rest("rpc/expire_holds", {}).catch(() => 0)
         .then(n => n ? fetchTable("registrations").then(put("registrations")) : null),
       needsSeats && data.tables.classes && !seats && fetchSeats(data.tables.classes.filter(isUpcoming).map(c => c.id)).then(s => { seats = s; }),
@@ -299,6 +306,7 @@ const Backend = (function () {
     loaded.add(t);
   }
   function applySettings(s) {
+    db.settings.cms = s.cms || {};
     db.settings.apply = s.apply;
     db.settings.about = s.about != null ? s.about : (typeof ABOUT !== "undefined" ? JSON.parse(JSON.stringify(ABOUT)) : null);
     snap.apply = s.apply ? JSON.stringify(ROUND.to(s.apply)) : null;
@@ -620,6 +628,7 @@ const Backend = (function () {
   const classOfSession = id => (db.classes.find(c => c.sessions.some(s => s.id === id)) || {}).id;
   const api = {
     getStaffDirectory: () => staffDirectory,
+    content: (section, revision, body) => rpc("club_content", { p_section: section, p_expected: revision, p_body: body }),
     setStaff: (user, action, title) => rpc("club_set_staff", {
       p_user: user.id, p_expected_role: user.role, p_expected_scope: staffDirectory?.[user.id] ?? null,
       p_action: action, p_title: title,

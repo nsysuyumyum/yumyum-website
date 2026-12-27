@@ -75,14 +75,29 @@ function renderMail(j) {
         "逾期未完成將釋出名額。");
     }
   }
-  const subject = ("【YUMYUM】" + heading + "｜" + title).replace(/[\r\n]+/g," ").slice(0,200);
-  const foot = "中山大學甜點研究社｜最新狀態以登入後的網站紀錄為準。";
-  return {to:j.to, name:"YUMYUM 甜點研究社", subject,
+  const copy = j.copy || {};
+  const field = (key, fallback) => typeof copy[key] === "string" && copy[key].trim() ? copy[key].trim() : fallback;
+  const kind = j.offer ? "offer" : j.kind === "finalized" && j.result === "single" ? "single" : j.kind;
+  if (["confirmed","promoted","held","published","offer","finalized","single"].includes(kind)) {
+    if (!(kind === "published" && j.result !== "member")) {
+      heading = field(kind, heading);
+      const intro = field(kind + "Body", "");
+      if (intro) {
+        if (kind === "confirmed") lines.pop();
+        if (kind === "single") lines.shift();
+        lines.unshift(intro);
+      }
+    }
+  }
+  button = field(["published","finalized"].includes(j.kind) ? "resultButton" : j.kind === "confirmed" ? "doneButton" : "actionButton",button);
+  const subject = (field("prefix","【YUMYUM】") + heading + "｜" + title).replace(/[\r\n]+/g," ").slice(0,200);
+  const foot = field("footer","中山大學甜點研究社｜最新狀態以登入後的網站紀錄為準。");
+  return {to:j.to, name:field("sender","YUMYUM 甜點研究社").replace(/[\r\n]+/g," "), subject,
     body:[heading,title,...lines,button,url,foot].join("\n"),
     htmlBody:'<div style="background:#f7efe3;color:#3b2a24;padding:24px;max-width:540px;margin:auto;line-height:1.7">' +
       '<b>YUMYUM　甜點研究社</b><h2>' + escape(heading) + '</h2><h3>' + escape(title) + '</h3>' +
       lines.map(line=>'<p>'+escape(line)+'</p>').join("") +
-      '<a style="display:inline-block;background:#523629;color:white;padding:10px 18px;border-radius:24px" href="' + url + '">' + button + '</a><p>' + foot + '</p></div>'};
+      '<a style="display:inline-block;background:#523629;color:white;padding:10px 18px;border-radius:24px" href="' + url + '">' + escape(button) + '</a><p>' + escape(foot) + '</p></div>'};
 }
 
 function sendClubMail() {

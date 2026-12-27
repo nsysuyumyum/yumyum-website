@@ -7,10 +7,6 @@ begin if ok is not true then raise exception '❌ %', label; end if; return '✅
 update club_private.staff_access set appointing_account=true where user_id=(select id from public.profiles where email='u1@t');
 select pg_temp.as_user(1);
 set role authenticated;
-select pg_temp.check(public.club_staff_directory() is null,'未完成 MFA 不顯示任免功能');
-reset role;
-set request.jwt.claims='{"aal":"aal2"}';
-set role authenticated;
 select pg_temp.check(public.club_staff_directory() is not null,'社團帳號可讀取幹部職務');
 select pg_temp.check(public.club_set_staff(auth.uid(),'staff','both','general','')->>'code'='forbidden','社團帳號不能自行卸任');
 select pg_temp.check(public.club_set_staff(id,'general',null,'content','編輯')->>'ok'='true','社團帳號可任命') from profiles where email='u100@t';
@@ -24,15 +20,14 @@ select pg_temp.check(public.club_set_staff(id,'staff','both','general','')->>'ok
 reset role;
 select pg_temp.check(exists(select from public.profiles where email='u100@t' and role='general' and staff_title is null)
   and (select count(*) from club_private.staff_access)=1,'卸任同步清除幹部權限及職稱');
-set request.jwt.claims='{}';
-select pg_temp.as_user(1);
+select pg_temp.as_user(100);
 set role authenticated;
-select pg_temp.check(public.staff_scope()='mfa' and not public.is_staff() and not public.can_edit_content(), '未完成二次驗證不開放管理');
-select pg_temp.check((select count(*) from profiles)=1, '未驗證的幹部只讀自己的會員資料');
+select pg_temp.check(public.staff_scope()='none' and not public.is_staff() and not public.can_edit_content(), '卸任後不可管理');
+select pg_temp.check((select count(*) from profiles)=1, '一般帳號只讀自己的會員資料');
 do $$ begin
   begin
     insert into public.news(title) values ('權限測試');
-    raise exception '未驗證帳號不應發布公告';
+    raise exception '卸任帳號不應發布公告';
   exception when insufficient_privilege then null; end;
   begin
     perform 1 from club_private.audit_log;
@@ -40,7 +35,7 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;
-set request.jwt.claims = '{"aal":"aal2"}';
+select pg_temp.as_user(1);
 update club_private.staff_access set scope='content';
 set role authenticated;
 select pg_temp.check(public.can_edit_content() and not public.is_staff() and (select count(*) from profiles)=1, '內容編輯不能查會員名單');
@@ -59,7 +54,7 @@ select pg_temp.check(exists(select from club_private.audit_log where entity='sta
 
 insert into public.settings values ('about','{}'),('private-test','{}');
 insert into public.albums(id, members_only) values ('public-test',false);
-insert into public.albums(id,photos) values ('private-test','[{"src":"private:00000000-0000-0000-0000-000000000000.jpg"}]');
+insert into public.albums(id,class_id,photos) values ('private-test','race','[{"src":"private:00000000-0000-0000-0000-000000000000.jpg"}]');
 insert into storage.objects(bucket_id,name) values ('club-albums','00000000-0000-0000-0000-000000000000.jpg'),('club-albums','unused.jpg');
 select pg_temp.check(exists(select from storage.buckets where id='club-albums' and not public),'社員圖片使用私有儲存空間');
 select pg_temp.as_user(100);
@@ -70,14 +65,17 @@ reset role;
 set role authenticated;
 select pg_temp.check(not exists(select from albums where members_only) and not exists(select from storage.objects),'非社員無法讀取社員相簿及物件');
 reset role;
+insert into registrations(class_id,session_id,user_id,kind,status)
+select 'race','race1',id,'member','confirmed' from profiles where email='u2@t';
 select pg_temp.as_user(2);
 set role authenticated;
 select pg_temp.check(exists(select from albums where id='private-test') and (select count(*) from storage.objects)=1,'學期社員只讀相簿內的私有物件');
 reset role;
 select pg_temp.as_user(32);
 set role authenticated;
-select pg_temp.check(exists(select from storage.objects where name <> 'unused.jpg'),'單堂社員可讀取相簿圖片');
+select pg_temp.check(not exists(select from storage.objects),'未參與的單堂社員不能讀取相簿圖片');
 reset role;
+delete from registrations where class_id='race' and user_id=(select id from profiles where email='u2@t');
 delete from albums where id in ('public-test','private-test');
 set role authenticated;
 select pg_temp.check(not exists(select from storage.objects),'移除相簿後不能再取得圖片');
@@ -253,8 +251,9 @@ reset role;
 insert into application_rounds (id, semester, open_at, close_at, semester_fee) values ('22222222-2222-2222-2222-222222222222', '115-2', now() - interval '1 hour', now() + interval '1 day', 2000);
 select pg_temp.as_user(3); set role authenticated;
 select pg_temp.check(public.register_session('cls2', gen_random_uuid()) ->> 'code' = 'not_open', '申請期間學期社員暫時變非社員（還不能報名）');
-select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222', '0912', '{}') ->> 'code' = 'applied', '送出申請');
-select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222', '0912', '{}') ->> 'code' = 'already_applied', '不能重複申請');
+select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222', 'abc', '{}') ->> 'code' = 'invalid_phone', '拒絕錯誤手機號碼');
+select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222', '0912-345-678', '{}') ->> 'code' = 'applied', '送出申請');
+select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222', '0912-345-678', '{}') ->> 'code' = 'already_applied', '不能重複申請');
 select pg_temp.check(public.my_application('22222222-2222-2222-2222-222222222222') ->> 'result' is null, '公布前看不到結果');
 select pg_temp.as_user(40);
 select public.submit_application('22222222-2222-2222-2222-222222222222', '', '{}');
@@ -289,7 +288,7 @@ select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-22222
 reset role;
 select pg_temp.check(not exists (select 1 from profiles p join before_roles b using (sid) where p.role <> b.role), '公布後身分組先不動');
 select pg_temp.as_user(40); set role authenticated;
-select pg_temp.check(public.my_application('22222222-2222-2222-2222-222222222222') ->> 'result' = 'none', '公布後看到自己的結果（未錄取）');
+select pg_temp.check(public.my_application('22222222-2222-2222-2222-222222222222') ->> 'result' = 'single', '未列入中選者自動列為候補');
 select pg_temp.check(public.submit_semester_fee('54321') ->> 'code' = 'not_member', '沒中選不能繳學期社費');
 select pg_temp.check(public.staff_finalize_round('22222222-2222-2222-2222-222222222222') ->> 'code' = 'forbidden', '非幹部不能定案');
 select pg_temp.as_user(200);

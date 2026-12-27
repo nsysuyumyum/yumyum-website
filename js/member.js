@@ -148,19 +148,17 @@ function hasQueue(s) {
 }
 const onlyWait = (c, s) => c.mode !== "lottery" && (hasQueue(s) || remaining(s) <= 0);
 const allFull = c => c.mode !== "lottery" && openSessions(c).length > 0 && openSessions(c).every(s => onlyWait(c, s));
-/* 費用只有一個：單堂社員、非社員都付 fee；學期社員預設免費，勾「學期社員也收費」（memberPays）才付同樣金額
-   （memberFee 只給舊的活動資料用） */
 function feeFor(c, role) {
-  if (role === "single" || role === "general") return c.fee || 0;
-  if (role === "member") return c.memberPays ? (c.fee || 0) : c.type !== "class" ? (c.memberFee || 0) : 0;
-  return 0;
+  const pays = role === "member" ? c.memberPays : role === "single" ? c.singlePays !== false : role === "general" && c.generalPays !== false;
+  return pays ? Math.max(0, Number(c.fee) || 0) : 0;
 }
-// 社課頁的費用說明
+const hasPayingTier = c => tiersFor(c).some(t => feeFor(c,t.role)>0);
 function feeLine(c) {
-  const who = c.membersOnly ? "單堂社員" : "單堂社員、非社員";
-  const m = feeFor(c, "member");
-  const member = c.memberPays ? "學期社員也收費" : m ? `學期社員 NT$${m}` : c.type === "class" ? "學期社員免費（已含在學期社費）" : "學期社員免費";
-  return `費用：${c.memberPays ? `學期社員、${who}` : who} NT$${c.fee}${c.memberPays ? "" : `・${member}`}${c.membersOnly ? "・非社員不開放" : ""}・付費場次保留名額後繳費，幹部對帳後才完成報名`;
+  const tiers = tiersFor(c);
+  const paid = tiers.filter(t=>feeFor(c,t.role)).map(t=>t.label);
+  const free = tiers.filter(t=>!feeFor(c,t.role)).map(t=>t.label);
+  if (!paid.length) return "費用：免費";
+  return `費用：${paid.join("、")} NT$${Number(c.fee)}${free.length ? "・"+free.join("、")+"免費" : ""}。付費者須於保留名額後匯款，幹部對帳後才完成報名。`;
 }
 function taken(s) {
   // 正式版：列表直接使用名額統計，僅幹部管理單一活動時依本地名單即時計算
@@ -171,10 +169,19 @@ function remaining(s) { return Math.max(0, (s.capacity || 0) - taken(s)); }
 function upcomingClasses() { return allClasses().filter(c => phaseOf(c) !== "done").sort((a, b) => firstDate(a).localeCompare(firstDate(b))); }
 function pastClasses() { return allClasses().filter(c => phaseOf(c) === "done").sort((a, b) => firstDate(b).localeCompare(firstDate(a))); }
 
+function signupBadge(c, phase) {
+  if (tierIndex(phase) < 0) return PHASE[phase];
+  if (allFull(c)) return PHASE[openSessions(c).some(hasQueue) ? "waiting" : "full"];
+  if (!bankReady() && hasPayingTier(c)) {
+    const role = currentUser()?.role;
+    if (!role || feeFor(c, role)) return { cls: "closed", label: "付費報名暫停" };
+  }
+  return PHASE[phase];
+}
 function classCard(c) {
   const f = firstDate(c), d = new Date((f === NO_DATE ? TODAY : f) + "T00:00:00");
   const p0 = phaseOf(c);
-  const ph = PHASE[tierIndex(p0) >= 0 && allFull(c) ? (openSessions(c).some(hasQueue) ? "waiting" : "full") : p0];   // 開放中但所有場次都滿了就顯示「額滿」
+  const ph = signupBadge(c, p0);   // 開放中但所有場次都滿了就顯示「額滿」
 
   return `<a class="event-card" href="event-detail.html?id=${encodeURIComponent(c.id)}">
     ${f === NO_DATE ? `<div class="event-date"><div class="m">TBA</div><div class="d" style="font-size:1.1rem">未定</div></div>`
@@ -208,8 +215,8 @@ function regForm(c, user, role) {
   return `<form id="reg-form" class="reg-form" data-mode="${lottery ? "lottery" : "first"}">
     <div class="form-row"><label>選擇場次<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
     <p class="form-hint" style="margin-bottom:12px">${lottery
-      ? `🎲 這${c.type === "class" ? "堂社課" : "個活動"}採<b>登記後抽籤</b>：期間內登記就好，不用搶。幹部抽籤時依身分順序抽，抽中後 ${HOLD_HOURS} 小時內完成報名${fee ? "與匯款" : ""}。`
-      : `選好場次送出就先<b>保留名額</b>，${HOLD_HOURS} 小時內${fee ? `匯款（NT$${fee}）並填共同參與人、末五碼送出` : "填共同參與人送出"}，逾期自動取消、需要重新報名。`}</p>
+      ? `🎲 這${c.type === "class" ? "堂社課" : "個活動"}採<b>登記後抽籤</b>：${siteCopy("signup","lottery")}抽中後 ${HOLD_HOURS} 小時內完成報名${fee ? "與匯款" : ""}。`
+      : `${siteCopy("signup","reserve")}，${HOLD_HOURS} 小時內${fee ? `匯款（NT$${fee}）並送出末五碼、匯款日期及時間` : "填共同參與人送出"}，逾期自動取消、需要重新報名。`}</p>
     <button class="btn" type="submit" id="reg-submit" style="width:100%;justify-content:center">${lottery ? "登記抽籤 →" : "保留名額 →"}</button>
     <div class="reg-msg" id="reg-msg" role="status" aria-live="polite"></div>
   </form>`;
@@ -272,29 +279,30 @@ function regResultHTML(c, reg, user) {
   const fee = reg.fee ?? feeFor(c, user.role);
   const head = `<p><span class="event-status ${st.cls}">${st.label}</span></p>`;
   if (reg.status === "held") {
-    return `${head}<p style="margin-top:10px">已為你保留 ${when} 的名額！${fee ? "完成匯款後填下面的資料送出，幹部對帳完成才算報名成功。" : "再填一下共同參與人送出，就完成報名。"}</p>
+    if (fee && !bankReady()) return `${head}<p>${when} 保留至 ${holdUntil(reg)}</p>${bankNotice()}`;
+    return `${head}<p style="margin-top:10px">已為你保留 ${when} 的名額！${fee ? siteCopy("signup","pay") : "再填一下共同參與人送出，就完成報名。"}</p>
       ${fee ? bankInfo(fee, holdUntil(reg)) : ""}
       <form id="done-form" class="reg-form" style="margin-top:14px" data-reg="${esc(reg.id)}">
         <div class="form-row"><label for="friends">共同參與人</label>
           <input id="friends" name="friends" value="${esc(reg.friends || "")}" placeholder="想同組的人：姓名或學號，多人用頓號隔開；沒有可以空白">
-          <span class="form-hint">對方也報名同一個場次的話，會排在同一組</span></div>
+          <span class="form-hint">${siteCopy("signup","friends")}</span></div>
         ${fee ? `<div class="form-row"><label for="last5">匯款帳號末五碼<span class="req">*</span></label>
           <input id="last5" name="last5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required placeholder="5 位數字，例如 12345" title="5 位阿拉伯數字" autocomplete="off">
           <span class="form-hint">只能填 5 位阿拉伯數字；請在匯款完成後再送出，幹部會用末五碼對帳</span></div>
         ${transferTimeField("reg-transfer")}` : ""}
-        <p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。食材份量依報名人數準備，報名了請務必出席 🙏</p>
+        <p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。${siteCopy("signup","attendance")}</p>
         <button class="btn" type="submit" id="done-submit" style="width:100%;justify-content:center">${fee ? "送出繳費資料，等待對帳 →" : "完成報名 →"}</button>
         <div class="reg-msg" id="done-msg" role="status" aria-live="polite"></div>
       </form>`;
   }
   if (reg.status === "reviewing") {
-    return `${head}<p style="margin-top:10px"><b>尚未完成報名。</b>已保留 ${when} 的名額，請勿重複匯款。幹部確認收款後才會顯示報名成功並寄出確認信。</p>
+    return `${head}<p style="margin-top:10px"><b>尚未完成報名。</b>已保留 ${when} 的名額，${siteCopy("signup","review")}</p>
       <div class="recipe-note" style="margin-top:12px">匯款帳號末五碼：<b>${esc(reg.last5)}</b>${reg.transferAt ? `　匯款時間：<b>${fmtTransfer(reg.transferAt)}</b>` : ""}　金額：NT$${fee}${reg.friends ? `<br>共同參與人：${esc(reg.friends)}` : ""}</div>
-      <p class="form-hint" style="margin-top:10px">資料填錯或需要更改場次，請聯絡幹部。</p>`;
+      <p class="form-hint" style="margin-top:10px">${siteCopy("signup","change")}<a style="text-decoration:underline" href="${esc(SITE.email ? "mailto:" + SITE.email : SITE.instagram)}" target="_blank" rel="noopener">聯絡幹部</a>。</p>`;
   }
   return `${head}<p style="margin-top:10px">你報名的場次：${when}${reg.group ? `，分在第 <b>${esc(reg.group)}</b> 組` : ""}</p>
     ${reg.friends ? `<p class="form-hint" style="margin-top:6px">共同參與人：${esc(reg.friends)}</p>` : ""}
-    <p class="form-hint" style="margin-top:10px">請留意信箱中的報名確認信。需要更改場次請聯絡幹部。</p>`;
+    <p class="form-hint" style="margin-top:10px">${siteCopy("signup","success")}</p>`;
 }
 
 // 之前保留的名額逾期被取消：在報名區上方提醒
@@ -308,13 +316,13 @@ function actionBox(c, user) {
 function actionBoxInner(c, user) {
   const ph = phaseOf(c);
   const reg = user && user.registrations.find(r => r.classId === c.id);
-  if (!hasSignup(c)) return `<p>這是社團活動，不需要報名，歡迎直接來現場！</p>`;
+  if (!hasSignup(c)) return `<p>${siteCopy("signup","walkIn")}</p>`;
   if (reg?.status === "reviewing") return regResultHTML(c, reg, user);
-  if (ph === "done") return `<p>${c.type === "class" ? "這堂社課" : "這個活動"}已經結束囉，期待下一次！</p>`;
+  if (ph === "done") return `<p>${c.type === "class" ? "這堂社課" : "這個活動"}${siteCopy("signup","done")}</p>`;
   if (user && user.role === "staff") return `<p>${STAFF_NO_SIGNUP}</p><p class="form-hint" style="margin-top:8px">參與名單、對帳和分組請用下方的幹部工具。</p>`;
-  if (!c.sessions.length) return `<p>場次還沒公布，敬請期待！</p>`;
+  if (!c.sessions.length) return `<p>${siteCopy("signup","later")}</p>`;
   if (reg) return regResultHTML(c, reg, user);
-  if (!user) return `<p>報名需要先登入。</p><p style="margin-top:14px"><a class="btn" href="login.html">用 Google 登入 →</a></p>`;
+  if (!user) return `<p>${siteCopy("signup","guest")}</p><p style="margin-top:14px"><a class="btn" href="${loginLink()}">用 Google 登入 →</a></p>`;
   const entry = Store.all("lottery").find(e => e.classId === c.id && e.userId === user.id);
   if (entry) {
     const s = c.sessions.find(x => x.id === entry.sessionId) || {};
@@ -325,12 +333,12 @@ function actionBoxInner(c, user) {
   if (waiting) {
     const pos = Store.all("waitlist").filter(w => w.sessionId === waiting.sessionId && w.status === "waiting" && w.createdAt <= waiting.createdAt).length;
     const s = c.sessions.find(x => x.id === waiting.sessionId) || {};
-    return `<p><span class="event-status soon">候補中</span></p><p style="margin-top:10px">你在 <b>${sessionSummary(s)}</b> 場次的候補名單，目前第 <b>${pos}</b> 位。有名額釋出時幹部會幫你遞補，並寄信通知。</p>`;
+    return `<p><span class="event-status soon">候補中</span></p><p style="margin-top:10px">你在 <b>${sessionSummary(s)}</b> 場次的候補名單，目前第 <b>${pos}</b> 位。${siteCopy("signup","inQueue")}</p>`;
   }
   const role = user.role, my = tierIndex(role), now = phaseIndex(c);
   if (c.membersOnly && role === "general") {
     return `<p>這是<b>社員限定活動</b>，只開放學期社員和單堂社員報名。</p>
-      <p class="form-hint" style="margin-top:8px">學期初申請學期社員，有申請但沒抽中也會成為單堂社員，就能報名社員限定活動的剩餘名額。</p>`;
+      <p class="form-hint" style="margin-top:8px">${siteCopy("signup","limited")}</p>`;
   }
   if (my > now) {
     const at = openDate(c, my);
@@ -338,17 +346,18 @@ function actionBoxInner(c, user) {
       ${countdownHTML(at)}
       <p class="form-hint" style="margin-top:8px">開放順序：${tiersFor(c).map(t => t.label).join(" → ")}，名額是前面報名後剩下的位子${c.mode === "lottery" ? "（這次採登記後抽籤，不用搶）" : "，先報先贏"}。時間到按鈕會自動出現，不用重新整理。</p>`;
   }
+  if (feeFor(c, role) && !bankReady()) return bankNotice();
   const blocked = openSessions(c).filter(s => onlyWait(c, s));
   if (blocked.length && blocked.length === openSessions(c).length) return waitlistBox(c, null, blocked);
-  const intro = role === "member" && c.type === "class" ? "學期社員可優先報名，每堂課都要自行報名，未報名不保留名額。"
+  const intro = role === "member" && c.type === "class" ? siteCopy("member","member")
     : role === "member" ? "你是學期社員，有這個活動的報名資格！" : "";
   return `${intro ? `<p style="margin-bottom:14px">${intro}</p>` : ""}${regForm(c, user, role)}${blocked.length ? waitlistBox(c, null, blocked) : ""}`;
 }
 
 function waitlistBox(c, sessionId, sessions = openSessions(c).filter(s => s.id === sessionId || onlyWait(c, s))) {
-  return `<p><b>以下場次僅開放候補</b>。名額釋出後，幹部會依身分及排隊順序遞補。候補名單清空且仍有空位時才開放直接報名。</p>
+  return `<p><b>以下場次僅開放候補</b>。${siteCopy("signup","queue")}</p>
     <form id="wait-form" class="reg-form" style="margin-top:12px">
-      <div class="form-row"><label>候補場次</label><select name="session">${sessions.map(s => `<option value="${esc(s.id)}" ${s.id === sessionId ? "selected" : ""}>${sessionSummary(s)}</option>`).join("")}</select></div>
+      <div class="form-row"><label for="wait-session">候補場次</label><select id="wait-session" name="session">${sessions.map(s => `<option value="${esc(s.id)}" ${s.id === sessionId ? "selected" : ""}>${sessionSummary(s)}</option>`).join("")}</select></div>
       <button class="btn outline" type="submit" style="width:100%;justify-content:center">加入候補 →</button>
       <div class="reg-msg" id="wait-msg" role="status" aria-live="polite"></div>
     </form>`;
@@ -382,9 +391,31 @@ async function callWithRetry(fn, tries = 3) {
 }
 const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
+function bankReady() {
+  const { bank, account, name } = BANK;
+  return /^[0-9]{3}$/.test(bank) && /^[0-9]{6,20}$/.test(account) &&
+    Boolean(name?.trim()) && !/戶名|範例|待設定/.test(name);
+}
+function bankNotice(staff = false) {
+  return `<div class="notice-box" role="status">${staff
+    ? "收款資料未完成，請由授權幹部至「網站內容管理」設定銀行代碼、帳號與戶名，再開放收費。"
+    : `目前暫停收費，請先不要匯款。如已保留名額，請立即<a style="text-decoration:underline" href="${esc(SITE.email ? "mailto:" + SITE.email : SITE.instagram)}" target="_blank" rel="noopener">聯絡幹部</a>確認期限。`}</div>`;
+}
+function bankDetails(memo) {
+  return `銀行代碼 ${esc(BANK.bank)}<br>帳號 <b>${esc(BANK.account)}</b>
+    <button class="btn-sm" type="button" data-copy-bank>複製帳號</button>
+    <span role="status"></span><br>戶名：${esc(BANK.name)}<br>備註：${esc(memo)}`;
+}
+document.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-copy-bank]");
+  if (!btn || !bankReady()) return;
+  const status = btn.nextElementSibling;
+  try { await navigator.clipboard.writeText(BANK.account); status.textContent = "已複製"; }
+  catch { status.textContent = "請長按帳號手動複製"; }
+});
 function bankInfo(fee, until) {
   return `<div class="recipe-note" style="margin-top:12px"><strong>匯款資訊</strong>${fee ? `（NT$${fee}）` : ""}<br>
-    ${BANK.bank}　${BANK.account}<br>戶名：${BANK.name}<br>備註：${BANK.memo}
+    ${bankDetails(BANK.memo)}
     ${until ? `<br><b>請於 ${until} 前匯款並送出末五碼，逾期自動取消</b>` : ""}</div>`;
 }
 
@@ -393,9 +424,9 @@ function benefitsHTML(only) {
   const list = only ? BENEFITS.filter(b => b.role === only) : BENEFITS;
   return `<div class="benefits ${only ? "one" : ""}">${list.map(b => `
     <div class="benefit-card role-${b.role}">
-      <h4>${b.name}</h4>
-      <p class="benefit-fee">💲 ${b.fee}</p>
-      <ul>${b.items.map(([ok, t]) => `<li class="${ok ? "yes" : "no"}"><span>${ok ? "⭕️" : "✖️"}</span>${t}</li>`).join("")}</ul>
+      <h4>${esc(b.name)}</h4>
+      <p class="benefit-fee">💲 ${esc(b.fee)}</p>
+      <ul>${b.items.map(([ok, t]) => `<li class="${ok ? "yes" : "no"}"><span>${ok ? "⭕️" : "✖️"}</span>${esc(t)}</li>`).join("")}</ul>
     </div>`).join("")}</div>`;
 }
 
@@ -409,7 +440,7 @@ function renderDemoBar() {
     <select id="demo-role">${[["staff", "幹部"], ["member", "學期社員"], ["single", "單堂社員"], ["general", "非社員"], ["guest", "未登入"]]
       .map(([v, l]) => `<option value="${v}" ${v === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   document.body.appendChild(bar);
-  bar.querySelector("select").addEventListener("change", e => { setRoleKey(e.target.value); location.reload(); });
+  bar.querySelector("select").addEventListener("change", e => { clearCompanions(); setRoleKey(e.target.value); location.reload(); });
 }
 
 /* ---------- 報名互動 ---------- */
@@ -456,9 +487,38 @@ function bindRegistration(c, user) {
   bindCompletion(c);
 }
 
+function clearCompanions() {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("ym-companions:")) sessionStorage.removeItem(key);
+    }
+  } catch {}
+}
 function bindCompletion(c) {
   const f = $("#done-form");
   if (!f) return;
+  const key = `ym-companions:${currentUserId()}:${f.dataset.reg}`;
+  const hint = document.createElement("p");
+  hint.className = "form-hint";
+  hint.setAttribute("role", "status");
+  f.friends.after(hint);
+  const note = f.last5 ? "匯款資料不會暫存，重整後請重新輸入。" : "";
+  hint.textContent = note;
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key) || "null");
+    if (draft?.until > Date.now()) {
+      f.friends.value = draft.value;
+      hint.textContent = "已還原共同參與人，尚未送出。" + note;
+    }
+  } catch {}
+  f.friends.addEventListener("input", () => {
+    try {
+      const value = f.friends.value;
+      if (value) sessionStorage.setItem(key, JSON.stringify({ value, until: Date.now() + HOLD_HOURS * 3600000 }));
+      else sessionStorage.removeItem(key);
+      hint.textContent = (value ? "共同參與人已暫存在這個分頁，尚未送出。" : "") + note;
+    } catch { hint.textContent = "無法暫存，請勿重新整理。"; }
+  });
   f.addEventListener("submit", async e => {
     e.preventDefault();
     if (!f.reportValidity()) return;
@@ -471,6 +531,7 @@ function bindCompletion(c) {
     try { res = await callWithRetry(() => Api.complete(f.dataset.reg, f.friends.value.trim(), f.last5 ? f.last5.value.trim() : "", readTransferTime(f))); }
     catch { btn.disabled = false; btn.textContent = label; msg.innerHTML = "<b>網路不穩，沒有送出</b>，請再按一次。"; return; }
     if (res.ok || res.code === "expired") {
+      try { sessionStorage.removeItem(key); } catch {}
       PAGES["event-detail"]();
       const box = $("#action-box");
       if (box) {
@@ -555,13 +616,13 @@ function startSeatPolling(c) {
 /* ---------- 頁面 ---------- */
 Object.assign(PAGES, {
   event() {
-    $("#event-upcoming").innerHTML = upcomingClasses().map(classCard).join("") || `<p class="empty">目前沒有即將舉行的社課</p>`;
+    $("#event-upcoming").innerHTML = upcomingClasses().map(classCard).join("") || `<p class="empty">${siteCopy("home","noEvents")}</p>`;
     $("#event-past").innerHTML = pastClasses().map(classCard).join("");
   },
 
   "event-detail"() {
-    const c = findClass(getParam("id")) || upcomingClasses()[0] || allClasses()[0];
-    if (!c) { $("#article").innerHTML = `<p class="empty">找不到這堂社課，可能已經被刪除。<a href="event.html" style="text-decoration:underline">回到社課列表</a></p>`; return; }
+    const c = findClass(getParam("id"));
+    if (!c) { $("#article").innerHTML = `<p class="empty">${siteCopy("home","noEvent")}</p>`; return; }
     const user = currentUser();
     const ph = phaseOf(c);
     document.title = `${c.title}｜${SITE.fullName}`;
@@ -572,12 +633,12 @@ Object.assign(PAGES, {
       return;
     }
     $("#article").innerHTML = `
-      <div class="article-head"><div class="meta"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? `<span class="badge only-member">社員限定</span>` : ""}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(PHASE[tierIndex(ph) >= 0 && allFull(c) ? (openSessions(c).some(hasQueue) ? "waiting" : "full") : ph])}</div>
+      <div class="article-head"><div class="meta"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? `<span class="badge only-member">社員限定</span>` : ""}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(signupBadge(c, ph))}</div>
         <h1>${esc(c.title)}</h1></div>
       ${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}
       <div class="detail-grid">
         <div class="cover-box">${coverHTML(c, "square")}</div>
-        <div>${c.desc ? paras(c.desc) : ""}${c.fee && hasSignup(c) ? `<p class="form-hint" style="margin-top:8px">${feeLine(c)}</p>` : ""}</div>
+        <div>${c.desc ? paras(c.desc) : ""}${hasSignup(c) ? `<p class="form-hint" style="margin-top:8px">${feeLine(c)}</p>` : ""}</div>
       </div>
       ${c.media && c.media.length ? `<h3 class="sub-h">海報與附件</h3>${Media.gallery(c.media)}` : ""}
       <h3 class="sub-h">報名</h3><div class="action-box" id="action-box">${actionBox(c, user)}</div>
@@ -593,7 +654,7 @@ Object.assign(PAGES, {
     const user = currentUser();
     const el = $("#profile");
     if (!user) {
-      el.innerHTML = `<div class="notice-box"><h3>請先登入</h3><p>登入後就能看到你的身分組和社課報名紀錄。</p><p style="margin-top:14px"><a class="btn" href="login.html">用 Google 登入 →</a></p></div>`;
+      el.innerHTML = `<div class="notice-box"><h3>請先登入</h3><p>登入後就能看到你的身分組和社課報名紀錄。</p><p style="margin-top:14px"><a class="btn" href="${loginLink()}">用 Google 登入 →</a></p></div>`;
       return;
     }
     const isMember = hasRole(user, "member");
@@ -610,40 +671,27 @@ Object.assign(PAGES, {
     }).join("");
     el.innerHTML = `
       <div class="member-card">
-        <div class="member-card-top"><span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.enName}</small></span><span>${art("whisk").replace("<svg", '<svg width="34" height="34"')}</span></div>
+        <div class="member-card-top"><span class="logo-text"><strong>${esc(SITE.name)}</strong><small>${esc(SITE.enName)}</small></span><span>${art("whisk").replace("<svg", '<svg width="34" height="34"')}</span></div>
         <div class="member-name">${esc(user.name)}</div>
         <div class="member-roles">${roleBadges(user)}</div>
         <div class="member-meta"><span>${esc(user.dept)}</span><span>學號 ${esc(user.sid)}</span><span>加入 ${esc(user.joined)}</span></div>
+        ${isMember ? `<p class="member-meta">學期社費：${{paid:"已繳清",reviewing:"已匯款・待對帳"}[user.feeStatus] || "待繳費"}
+          ${user.feeStatus==="paid" ? "" : '<a class="view-more" href="membership.html">查看繳費資訊 →</a>'}</p>` : ""}
       </div>
-      <div class="profile-grid${isStaff ? " single" : ""}">
-        <div class="article" style="max-width:none">
-          <h3 class="sub-h" style="margin-top:0">身分組</h3>
-          ${isStaff
-            ? `<p>你是 <b>${esc(user.staffTitle || "幹部")}</b>，不需要報名社課和活動、也不佔名額，可依職務使用管理工具。</p><div id="staff-access" class="notice-box"></div>`
-            : isMember
-            ? `<p>你是本學期的 <b>學期社員</b>，每堂社課都有保留名額，在學期社員報名期間選場次就好。</p>
-               <p style="margin-top:8px">學期社費：${{ paid: `<span class="event-status open">已繳清</span>`, reviewing: `<span class="event-status soon">已匯款・待對帳</span>` }[user.feeStatus] || `<span class="event-status soon">待繳費</span>`}
-               ${user.feeStatus === "paid" ? "" : `<a class="view-more" href="membership.html" style="margin-left:8px">${user.feeStatus === "reviewing" ? "查看" : "去繳費"} →</a>`}</p>`
-            : user.role === "single"
-            ? `<p>你是 <b>單堂社員</b>（本學期有申請學期社員）。每堂社課在學期社員之後、非社員之前開放給你報名，繳單堂費用。</p>`
-            : isReconciling() || (["open", "closed"].includes(roundState()) && user.savedRole !== "general")
-            ? `<p>學期社員名單還沒定案，大家的身分都暫時是 <b>非社員</b>，定案後才會換成新的身分組。</p>
-               <p style="margin-top:8px"><a class="view-more" href="membership.html">前往成為社員 →</a></p>`
-            : `<p>你目前是 <b>非社員</b>，可以在社課開放非社員報名時報名單堂。</p>
-               <p class="form-hint" style="margin-top:8px">學期社員每學期初在 <a href="membership.html" style="text-decoration:underline">成為社員</a> 開放申請，有申請但沒抽中也會成為單堂社員，可以比非社員早報名。</p>`}
-          ${user.role !== "staff" ? `<div style="margin-top:14px">${benefitsHTML(user.role)}</div>` : ""}
-          ${hasRole(user, "staff") ? `<h3 class="sub-h">幹部功能</h3>
-            <p>以幹部身分瀏覽網站時，每一頁都會出現 <b>✎ 編輯</b> 按鈕：公告、社課與參與名單、活動相簿、食譜、成為社員（申請與公布結果）、關於我們都直接在該頁修改。</p>
-            <p style="margin-top:12px"><a class="btn" href="members.html">會員名單 →</a></p><p class="form-hint" style="margin-top:6px">所有會員的資料與身分組</p>` : ""}
-        </div>
+      <div class="profile-grid single">
+        ${isStaff ? `<div class="article" style="max-width:none">
+          <h3 class="sub-h" style="margin-top:0">幹部功能</h3>
+          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content.html">網站內容管理 →</a></p>' : Backend.canManage("operations") ? "" : '<p>尚未指派管理權限，請聯絡社團管理員。</p>'}
+          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members.html">會員名單 →</a></p>' : ""}
+        </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">我的社課</h3>
-          ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">還沒有報名紀錄，<a href="event.html" style="color:var(--caramel-dark)">去看看社課 →</a></p>`}
+          ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">${siteCopy("member","noRecords")}<a href="event.html" style="color:var(--caramel-dark)">${siteCopy("member","goEvents")}</a></p>`}
         </div>`}
       </div>
       <p class="form-hint" style="text-align:center;margin-top:20px"><button class="view-more" id="logout" type="button">登出</button></p>`;
-    if (isStaff && Store.live) renderStaffAccess($("#staff-access"));
     $("#logout").addEventListener("click", async () => {
+      clearCompanions();
       if (typeof Backend !== "undefined" && Backend.live) await Backend.auth.signOut(); else setRoleKey("guest");
       location.href = "index.html";
     });
@@ -651,13 +699,25 @@ Object.assign(PAGES, {
 
   login() {
     const live = typeof Backend !== "undefined" && Backend.live;
-    if (currentUser()) { location.href = "profile.html"; return; }
+    const key = "ym-login-return";
+    let next = loginTarget(getParam("next"));
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (!getParam("next") && live && Backend.auth.user && saved?.expires > Date.now()) next = loginTarget(saved.path);
+      sessionStorage.removeItem(key);
+    } catch {}
+    const finishLogin = () => {
+      try { sessionStorage.removeItem(key); } catch {}
+      location.replace(next);
+    };
+    if (currentUser()) return finishLogin();
     if (live) {
       // 正式版：Google 登入回來後，資料庫還沒有這個人的資料 → 顯示補資料畫面
       document.querySelectorAll(".preview-note").forEach(el => el.remove());
       const showForm = () => { $("#login-step").hidden = true; $("#profile-step").hidden = false; $("#o-email").value = Backend.auth.user.email || ""; $("#o-name").focus(); };
       if (Backend.auth.user && Backend.auth.profileMissing) showForm();
       $("#google-login").addEventListener("click", async () => {
+        try { sessionStorage.setItem(key, JSON.stringify({ path: next, expires: Date.now() + 30 * 60000 })); } catch {}
         try { await Backend.auth.signIn(); } catch { toast("登入失敗，請稍後重試。"); }
       });
       $("#onboard-form").addEventListener("submit", async e => {
@@ -668,7 +728,7 @@ Object.assign(PAGES, {
         const res = await Backend.auth.createProfile({ name: $("#o-name").value.trim(), sid: sidEl.value, dept: $("#o-dept").value.trim() });
         btn.disabled = false;
         if (!res.ok) { if (/學號/.test(res.message)) { sidEl.setCustomValidity(res.message); sidEl.reportValidity(); } else toast(`送出失敗：${res.message}`); return; }
-        location.href = "profile.html";
+        finishLogin();
       });
       return;
     }
@@ -687,7 +747,7 @@ Object.assign(PAGES, {
       if (!e.target.reportValidity()) return;
       Store.update("users", "u-general", { name: $("#o-name").value.trim(), sid, dept: $("#o-dept").value.trim(), email: $("#o-email").value });
       setRoleKey("general");
-      location.href = "profile.html";
+      finishLogin();
     });
   },
 
@@ -697,81 +757,5 @@ Object.assign(PAGES, {
 const _home = PAGES.home;
 PAGES.home = function () {
   _home();
-  $("#home-events").innerHTML = upcomingClasses().slice(0, 2).map(classCard).join("") || `<p class="empty">目前沒有即將舉行的社課</p>`;
+  $("#home-events").innerHTML = upcomingClasses().slice(0, 2).map(classCard).join("") || `<p class="empty">${siteCopy("home","noEvents")}</p>`;
 };
-// 只在個人頁面按下按鈕後建立 TOTP，密鑰不寫入本機儲存。
-function renderStaffAccess(box) {
-  const labels = { content: "內容編輯", operations: "社務管理", both: "內容編輯與社務管理" };
-  if (Backend.scope !== "mfa") {
-    box.textContent = labels[Backend.scope] ? "已完成雙因素驗證，可使用" + labels[Backend.scope] + "工具。" : "尚未指派管理權限，請聯絡社團管理員。";
-    return;
-  }
-  const start = document.createElement("button");
-  start.type = "button";
-  start.className = "btn";
-  start.textContent = "設定或驗證身分驗證器";
-  const status = document.createElement("p");
-  status.setAttribute("role", "status");
-  box.replaceChildren(start, status);
-  start.onclick = async () => {
-    start.disabled = true;
-    status.textContent = "正在載入驗證方式…";
-    try {
-      await Backend.refreshed;
-      const mfa = Backend.client.auth.mfa;
-      const list = await mfa.listFactors();
-      if (list.error) throw list.error;
-      const form = document.createElement("form");
-      const select = document.createElement("select");
-      select.setAttribute("aria-label", "身分驗證器");
-      const factors = list.data.totp.filter(f => f.status === "verified");
-      if (factors.length) {
-        factors.forEach((f, i) => select.add(new Option(f.friendly_name || "驗證器 " + (i + 1), f.id)));
-        if (factors.length > 1) form.append(select);
-        status.textContent = "請輸入身分驗證器顯示的六位數驗證碼。";
-      } else {
-        const result = await mfa.enroll({ factorType: "totp", issuer: "NSYSU YumYum" });
-        if (result.error) throw result.error;
-        select.add(new Option("新驗證器", result.data.id));
-        const qr = document.createElement("img");
-        qr.alt = "身分驗證器綁定 QR Code";
-        qr.width = 200;
-        qr.src = result.data.totp.qr_code;
-        status.textContent = "用身分驗證器掃描下圖，再輸入六位數驗證碼。請勿分享此圖。";
-        form.append(qr, document.createElement("br"));
-      }
-      const code = document.createElement("input");
-      code.inputMode = "numeric";
-      code.autocomplete = "one-time-code";
-      code.pattern = "[0-9]{6}";
-      code.maxLength = 6;
-      code.required = true;
-      code.setAttribute("aria-label", "六位數驗證碼");
-      const submit = document.createElement("button");
-      submit.className = "btn";
-      submit.textContent = "確認驗證";
-      form.append(code, submit);
-      form.onsubmit = async event => {
-        event.preventDefault();
-        if (submit.disabled) return;
-        submit.disabled = true;
-        try {
-          const result = await mfa.challengeAndVerify({ factorId: select.value, code: code.value });
-          if (result.error) throw result.error;
-          box.replaceChildren();
-          location.reload();
-        } catch {
-          status.textContent = "驗證失敗，請確認時間與驗證碼後重試。";
-          code.value = "";
-          submit.disabled = false;
-          code.focus();
-        }
-      };
-      start.replaceWith(form);
-      code.focus();
-    } catch {
-      start.disabled = false;
-      status.textContent = "無法載入驗證器。請稍後重試或聯絡管理員。";
-    }
-  };
-}

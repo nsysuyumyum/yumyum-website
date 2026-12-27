@@ -1,7 +1,7 @@
 /* =========================================================
    成為社員（membership.html）
    一般人：社員制度與權益、申請學期社員、看自己的結果、學期社員繳費（填末五碼）
-   幹部：編輯／開新一輪申請、匯出申請名單、匯回學期社員與單堂社員名單、公布結果、社費對帳與手動遞補、定案最終名單
+   幹部：編輯／開新一輪申請、匯出申請名單、匯回學期社員名單並自動列出候補、公布結果、社費對帳與手動遞補、定案最終名單
    ========================================================= */
 
 const FEE_STATUS = { unpaid: ["待繳費", "soon"], reviewing: ["已匯款・待對帳", "soon"], paid: ["已繳清", "open"] };
@@ -18,7 +18,7 @@ function membershipStatusHTML(r, user, app) {
       <h2>目前不是學期社員申請期間</h2>
       <p><b>下次申請開放：</b>${next}</p>
       ${st === "before" ? `<div class="countdown" data-target="${r.openAt}"><span>距離開放還有</span><b class="cd-time">--:--:--</b></div>` : ""}
-      <p class="form-hint" style="margin-top:10px">還不是社員也可以先用 Google 登入，在社課開放非社員報名時報名單堂。</p>
+      <p class="form-hint" style="margin-top:10px">${siteCopy("member","before")}</p>
     </div>`;
   }
 
@@ -26,19 +26,19 @@ function membershipStatusHTML(r, user, app) {
     const head = `<span class="event-status open">申請中</span><h2>${esc(r.semester)} 學期社員申請</h2>
       <p>申請期間：<b>${roundPeriod(r)}</b>　結果公布：<b>${fmtDate(r.publishAt) || "截止後公布"}</b>　學期社費：<b>NT$${r.semesterFee}</b></p>
       ${r.intro ? `<div class="article-body" style="margin-top:12px">${paras(r.intro)}</div>` : ""}
-      <p class="form-hint" style="margin-top:8px">最終名單定案前大家的身分都暫時是非社員，定案後才會換成新身分組。</p>`;
-    if (!user) return `<div class="apply-status">${head}<p style="margin-top:16px"><a class="btn" href="login.html">用 Google 登入後申請 →</a></p></div>`;
+      <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p>`;
+    if (!user) return `<div class="apply-status">${head}<p style="margin-top:16px"><a class="btn" href="${loginLink()}">用 Google 登入後申請 →</a></p></div>`;
     if (user.savedRole === "staff") return `<div class="apply-status">${head}<p style="margin-top:12px" class="form-hint">你是幹部，不需要申請。</p></div>`;
-    if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ 已收到你的申請</h3><p>送出時間 ${new Date(app.created_at).toLocaleString("zh-TW", { hour12: false }).slice(0, 16)}。結果會在 ${fmtDate(r.publishAt) || "截止後"} 公布在這裡。學期社員中選者會先收到通知，單堂社員於名單定案後通知。</p></div></div>`;
+    if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ ${siteCopy("member","receipt")}，請等候結果。</h3><p>送出時間 ${new Date(app.created_at).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}。結果會在 ${fmtDate(r.publishAt) || "截止後"} 公布在這裡。${siteCopy("member","results")}</p></div></div>`;
     return `<div class="apply-status">${head}
       <form id="apply-form" class="reg-form" style="margin-top:18px">
         <div class="form-row two">
-          <div><label>姓名</label><input value="${esc(user.name)}" readonly></div>
-          <div><label>學號</label><input value="${esc(user.sid)}" readonly></div>
+          <div><label for="a-name">姓名</label><input id="a-name" value="${esc(user.name)}" readonly></div>
+          <div><label for="a-sid">學號</label><input id="a-sid" value="${esc(user.sid)}" readonly></div>
         </div>
         <div class="form-row two">
-          <div><label>系級</label><input value="${esc(user.dept || "")}" readonly></div>
-          <div><label for="a-phone">手機</label><input id="a-phone" name="phone" type="tel" placeholder="09xx-xxx-xxx"></div>
+          <div><label for="a-dept">系級</label><input id="a-dept" value="${esc(user.dept || "")}" readonly></div>
+          <div><label for="a-phone">手機（選填）</label><input maxlength="30" autocomplete="tel" id="a-phone" name="phone" type="tel" placeholder="09xx-xxx-xxx"></div>
         </div>
         <p class="form-hint" style="margin:-8px 0 14px">姓名、學號、系級來自你的帳號資料；Email：${esc(user.email)}</p>
         ${(r.questions || []).map((q, i) => `<div class="form-row"><label for="q${i}">${esc(q)}</label><textarea id="q${i}" name="q${i}" rows="2"></textarea></div>`).join("")}
@@ -50,14 +50,14 @@ function membershipStatusHTML(r, user, app) {
 
   if (st === "closed") {
     return `<div class="apply-status"><span class="event-status soon">已截止・待公布</span><h2>${esc(r.semester)} 學期社員申請已截止</h2>
-      <p>結果將於 <b>${fmtDate(r.publishAt) || "近期"}</b> 公布在這裡。學期社員中選者會先收到通知，單堂社員於名單定案後通知。</p>
-      ${app ? `<p style="margin-top:8px">✅ 已收到你的申請，請等候結果。</p>` : ""}
-      <p class="form-hint" style="margin-top:8px">最終名單定案前大家的身分都暫時是非社員。</p></div>`;
+      <p>結果將於 <b>${fmtDate(r.publishAt) || "近期"}</b> 公布在這裡。${siteCopy("member","results")}</p>
+      ${app ? `<p style="margin-top:8px">✅ ${siteCopy("member","receipt")}，請等候結果。</p>` : ""}
+      <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p></div>`;
   }
 
   // published
   const pendingFinal = isReconciling(r);
-  const due = r.feeDue ? `<p>繳費期限：<b>${fmtDate(r.feeDue)}</b>，超過期限沒繳費會成為單堂社員。</p>` : "";
+  const due = r.feeDue ? `<p>繳費期限：<b>${fmtDate(r.feeDue)}</b>，${siteCopy("member","overdue")}</p>` : "";
   if (!app) {
     return `<div class="apply-status"><span class="event-status closed">非申請期間</span><h2>${esc(r.semester)} 學期社員申請已結束</h2>
       <p>結果已經公布。<b>下次申請開放：</b>${next}</p></div>`;
@@ -67,10 +67,10 @@ function membershipStatusHTML(r, user, app) {
     const fs = user.feeStatus || "unpaid";
     return `<div class="apply-status result-member"><span class="event-status open">申請結果</span>
       <h2>🎉 恭喜！你${pendingFinal ? "中選" : "是"} ${esc(r.semester)} 學期的學期社員</h2>
-      ${pendingFinal ? `<p class="form-hint">繳清社費、幹部公布最終名單後才生效；在那之前身分暫時是非社員。</p>${due}` : ""}
+      ${pendingFinal ? `<p class="form-hint">${siteCopy("member","chosen")}</p>${due}` : ""}
       <p>學期社費：<span class="event-status ${FEE_STATUS[fs][1]}">${FEE_STATUS[fs][0]}</span></p>
-      ${fs === "unpaid" ? `
-        <div class="recipe-note" style="margin-top:12px"><strong>繳費方式</strong>（NT$${r.semesterFee}）<br>${BANK.bank}　${BANK.account}<br>戶名：${BANK.name}<br>備註：${BANK.feeMemo}</div>
+      ${fs === "unpaid" && !bankReady() ? bankNotice() : fs === "unpaid" ? `
+        <div class="recipe-note" style="margin-top:12px"><strong>繳費方式</strong>（NT$${r.semesterFee}）<br>${bankDetails(BANK.memo)}</div>
         <form id="fee-form" class="reg-form" style="margin-top:14px">
           <div class="form-row"><label for="fee-last5">匯款帳號末五碼<span class="req">*</span></label>
             <input id="fee-last5" name="last5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required placeholder="5 位數字，例如 12345" title="5 位阿拉伯數字" autocomplete="off">
@@ -86,24 +86,29 @@ function membershipStatusHTML(r, user, app) {
   if (res === "single" && pendingFinal) {
     return `<div class="apply-status"><span class="event-status soon">${app.demoted ? "未完成繳費" : "等待候補中"}</span>
       <h2>${app.demoted ? "你已移出這次的中選名單" : "你目前在候補名單"}</h2>
-      <p>${app.demoted ? "超過期限沒有完成繳費。" : "有名額時幹部會遞補，遞補後這裡會出現繳費方式。"}最終名單公布後${app.demoted ? "" : "，沒有遞補到就"}成為單堂社員。</p>
-      <p class="form-hint" style="margin-top:8px">在那之前身分暫時是非社員。</p></div>`;
+      <p>${app.demoted ? "超過期限沒有完成繳費。" : siteCopy("member","waiting")}最終名單公布後${app.demoted ? "" : "，沒有遞補到就"}成為單堂社員。</p>
+      <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p></div>`;
   }
   if (res === "single") {
     return `<div class="apply-status"><span class="event-status open">申請結果</span>
       <h2>你是 ${esc(r.semester)} 學期的單堂社員</h2>
-      <p>這次沒有抽中學期社員，但你可以比非社員更早報名社課和社員限定活動，保留名額後繳單堂費用。</p>
+      <p>${siteCopy("member","singleResult")}</p>
       <div style="margin-top:14px">${benefitsHTML("single")}</div></div>`;
   }
   return `<div class="apply-status"><span class="event-status closed">申請結果</span>
     <h2>很可惜，這次沒有錄取</h2>
-    <p>你一樣可以在社課開放非社員報名時報名單堂。<b>下次申請開放：</b>${next}</p></div>`;
+    <p>${siteCopy("member","notChosen")}<b>下次申請開放：</b>${next}</p></div>`;
 }
 
 function membershipSystemHTML() {
   return `
-    <h2 class="sub-h" id="system" style="margin-top:0">社員制度</h2>
-    <p>社課依序開放報名：<b>學期社員 → 單堂社員 → 非社員</b>，前面報完剩下的名額才開放給下一級。<b>社員限定活動</b>只開放學期社員和單堂社員。</p>
+    <h2 class="sub-h" id="system" style="margin-top:0">${siteCopy("member","title")}</h2>
+    <ul class="membership-rules">${SiteContent.text("member","system").split("\n").map(line => {
+      const colon = line.indexOf("：");
+      return colon > 0
+        ? `<li><strong>${esc(line.slice(0,colon))}</strong>${esc(line.slice(colon))}</li>`
+        : `<li>${esc(line)}</li>`;
+    }).join("")}</ul>
     ${benefitsHTML()}`;
 }
 
@@ -166,14 +171,12 @@ function membershipStaffHTML(r) {
   const apps = Store.all("applications").filter(a => a.roundId === (r && r.id));
   const decisions = Store.all("decisions").filter(d => d.roundId === (r && r.id));
   const decOf = sid => (decisions.find(d => upper(d.sid) === upper(sid)) || {}).decision;
-  const nMember = decisions.filter(d => d.decision === "member").length, nSingle = decisions.filter(d => d.decision === "single").length;
-  const notListed = apps.filter(a => !decOf(a.sid)).length;
   const unknown = decisions.filter(d => !apps.some(a => upper(a.sid) === upper(d.sid)));
   // 目前階段：0 開放設定、1 收申請、2 公布名單、3 社費對帳、4 完成
   const stage = r.published ? (r.finalized ? 4 : 3) : st === "open" ? 1 : st === "closed" ? 2 : 0;
   const stateLabel = stage === 3 ? "社費對帳中" : { none: "沒有申請", before: "還沒開放", open: "申請中", closed: "已截止・待公布", published: "已定案" }[st];
   const steps = ["開放設定", "收申請", "公布名單", "社費對帳", "完成"];
-  const time = t => new Date(t || Date.now()).toLocaleString("zh-TW", { hour12: false }).slice(0, 16);
+  const time = t => new Date(t || Date.now()).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
   const setup = `<p>申請 ${roundPeriod(r)}・公布 ${fmtDate(r.publishAt) || "未定"}・學期社費 NT$${r.semesterFee}</p>
     <div class="admin-toolbar"><button class="btn-sm" data-edit-round type="button">✎ 編輯申請設定</button></div>`;
@@ -182,11 +185,12 @@ function membershipStaffHTML(r) {
   const publish = r.published
     ? `<p>✅ 已於 ${time(r.publishedAt)} 公布。申請者可以在這一頁看到自己的結果。</p>`
     : `<div class="two-col">
-      <div class="sub-panel"><h4>學期社員名單</h4><textarea id="dec-member" rows="6" placeholder="從試算表貼上，每行一人，只要有學號就可以">${esc(decisions.filter(d => d.decision === "member").map(d => d.sid).join("\n"))}</textarea></div>
-      <div class="sub-panel"><h4>單堂社員名單（對帳期間是候補）</h4><textarea id="dec-single" rows="6" placeholder="從試算表貼上，每行一人，只要有學號就可以">${esc(decisions.filter(d => d.decision === "single").map(d => d.sid).join("\n"))}</textarea></div>
+      <div class="sub-panel"><h4>學期社員中選名單</h4><textarea aria-label="學期社員中選名單" id="dec-member" rows="6" placeholder="從試算表貼上，每行一人，只要有學號就可以">${esc(decisions.filter(d => d.decision === "member").map(d => d.sid).join("\n"))}</textarea></div>
+      <div class="sub-panel"><h4>自動候補名單</h4><textarea aria-label="自動候補名單" id="dec-single" rows="6" readonly></textarea></div>
     </div>
     <div class="admin-toolbar"><button class="btn-sm dark" data-save-decisions type="button">儲存名單</button>
-      <span class="form-hint">目前：學期社員 ${nMember} 人、單堂社員 ${nSingle} 人、申請但沒列入 ${notListed} 人（公布後會是未錄取）</span></div>
+      <span class="form-hint" id="decision-count" aria-live="polite"></span></div>
+    <p class="form-hint">只需貼上中選學號。其餘有效申請者自動列入候補，最終名單公布時仍未遞補者成為單堂社員。</p>
     ${unknown.length ? `<p class="form-hint" style="color:var(--caramel-dark)">⚠️ 名單裡有 ${unknown.length} 個學號沒有申請紀錄：${unknown.map(d => esc(d.sid)).join("、")}</p>` : ""}
     <p class="form-hint" id="publish-msg" role="status" style="color:var(--caramel-dark)"></p>
     <p class="form-hint">公布後進入社費對帳；身分組要到對帳結束、儲存最終名單時才更新。直接按公布也會先儲存上面兩份名單。</p>
@@ -219,7 +223,7 @@ function membershipStaffHTML(r) {
 function appCols(r, decOf) {
   const qs = (r && r.questions) || [];
   return [
-    { key: "createdAt", label: "申請時間", type: "view", text: a => new Date(a.createdAt).toLocaleString("zh-TW", { hour12: false }).slice(0, 16) },
+    { key: "createdAt", label: "申請時間", type: "view", text: a => new Date(a.createdAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) },
     { key: "name", label: "姓名", type: "view" }, { key: "sid", label: "學號", type: "view" }, { key: "dept", label: "系級", type: "view" },
     { key: "email", label: "Email", type: "view" }, { key: "phone", label: "手機", type: "view" },
     ...qs.map((q, i) => ({ key: `q${i}`, label: q.length > 8 ? q.slice(0, 8) + "…" : q, type: "view", multiline: true, text: a => (a.answers || {})[`q${i}`] || "" })),
@@ -238,6 +242,21 @@ function feeCols() {
 function bindMembershipStaff(box, r, rerender) {
   const apps = () => Store.all("applications").filter(a => a.roundId === (r && r.id));
   const decOf = sid => (Store.all("decisions").find(d => d.roundId === r.id && d.sid.toUpperCase() === String(sid).toUpperCase()) || {}).decision;
+  const winnerInput = box.querySelector("#dec-member");
+  function refreshCandidates() {
+    const m = [...new Set(winnerInput.value.split(/\r?\n/).map(findSidToken).filter(Boolean).map(upper))];
+    const selected = new Set(m);
+    const eligible = eligibleApplicants(r.id);
+    const sg = [...eligible].filter(sid => !selected.has(sid));
+    const bad = m.filter(sid => !eligible.has(sid));
+    box.querySelector("#dec-single").value = sg.join("\n");
+    box.querySelector("#decision-count").textContent = `中選 ${m.length-bad.length} 人、候補 ${sg.length} 人` + (bad.length ? `，另有 ${bad.length} 個無效學號` : "");
+    return {m,sg,bad};
+  }
+  if (winnerInput) {
+    winnerInput.addEventListener("input", refreshCandidates);
+    refreshCandidates();
+  }
   bindTables(box, {
     onEdit: (t, id, k, v) => { if (t === "users" && k === "feeStatus") { Store.update("users", id, { feeStatus: v, feePaid: v === "paid" }); return false; } return true; },
     after: () => rerender(),
@@ -268,16 +287,13 @@ function bindMembershipStaff(box, r, rerender) {
           rerender();
         } });
     }
-    // 把兩個貼上框的內容存成名單，回傳人數和對不到帳號（或是幹部）的學號
     const saveLists = () => {
-      const parse = id => box.querySelector(id).value.split(/\r?\n/).map(findSidToken).filter(Boolean).map(x => x.toUpperCase());
-      const m = [...new Set(parse("#dec-member"))], sg = [...new Set(parse("#dec-single"))].filter(x => !m.includes(x));
-      const bad = invalidApplicants(r.id, [...m, ...sg]);
+      const {m,sg,bad} = refreshCandidates();
       if (bad.length) return { m, sg, bad };
       const d = Store.all("decisions");
       for (let i = d.length - 1; i >= 0; i--) if (d[i].roundId === r.id) d.splice(i, 1);
-      m.forEach(sid => d.push({ id: `d-${sid}`, roundId: r.id, sid, decision: "member" }));
-      sg.forEach(sid => d.push({ id: `d-${sid}`, roundId: r.id, sid, decision: "single" }));
+      m.forEach(sid => d.push({ id: `d-${r.id}-${sid}`, roundId: r.id, sid, decision: "member" }));
+      sg.forEach(sid => d.push({ id: `d-${r.id}-${sid}`, roundId: r.id, sid, decision: "single" }));
       Store.save();
       return { m, sg, bad };
     };
@@ -286,12 +302,13 @@ function bindMembershipStaff(box, r, rerender) {
       const { m, sg, bad } = saveLists();
       if (bad.length) { box.querySelector("#publish-msg").textContent = badText(bad); return; }
       if (!await Store.flush()) { toast("儲存失敗，請重新確認名單"); return; }
-      toast(`已儲存：學期社員 ${m.length} 人、單堂社員 ${sg.length} 人（還沒公布）`);
+      toast(`已儲存：學期社員 ${m.length} 人、候補 ${sg.length} 人（還沒公布）`);
       rerender();
       return;
     }
     const pub = t.closest("[data-publish]");
     if (pub) {
+      if (r.semesterFee && !bankReady()) return toast("請先完成收款設定再公布");
       const { m, sg, bad } = saveLists();
       const msg = box.querySelector("#publish-msg");
       const problem = !m.length ? "學期社員名單是空的，不能公布" : bad.length ? `${badText(bad)}。修正後才能公布` : "";
@@ -309,6 +326,7 @@ function bindMembershipStaff(box, r, rerender) {
     const move = t.closest("[data-demote],[data-promote]");
     if (move) {
       const down = move.hasAttribute("data-demote");
+      if (!down && r.semesterFee && !bankReady()) return toast("請先完成收款設定再遞補");
       if (move.dataset.sure !== "1") { move.dataset.sure = "1"; move.textContent = down ? "確定移到候補？" : "確定遞補並寄送繳費通知？"; return; }
       move.disabled = true;
       const res = await Api.staffSetDecision(r.id, down ? move.dataset.demote : move.dataset.promote, down ? "single" : "member");
@@ -346,8 +364,11 @@ PAGES.membership = async function () {
   }
 
   const form = $("#apply-form");
+  const phoneError = "請輸入手機號碼，例如 0912-345-678 或 +886 912 345 678，也可留空。";
+  if (form) form.phone.addEventListener("input", () => form.phone.setCustomValidity(""));
   if (form) form.addEventListener("submit", async e => {
     e.preventDefault();
+    form.phone.setCustomValidity(validPhone(form.phone.value) ? "" : phoneError);
     if (!form.reportValidity()) return;
     const btn = $("#apply-submit");
     btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> 送出中…`;
@@ -358,7 +379,7 @@ PAGES.membership = async function () {
     catch { btn.disabled = false; btn.textContent = "送出申請 →"; $("#apply-msg").textContent = "網路不穩，沒有送出，請再試一次"; return; }
     if (res.ok || res.code === "already_applied") return PAGES.membership();
     btn.disabled = false; btn.textContent = "送出申請 →";
-    $("#apply-msg").innerHTML = `<b>${{ staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
+    $("#apply-msg").innerHTML = `<b>${{ invalid_phone: phoneError, staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
   });
 
   const fee = $("#fee-form");
@@ -389,7 +410,7 @@ PAGES.membership = async function () {
     const fresh = staffBox.cloneNode(false); staffBox.replaceWith(fresh);   // 重新綁定事件
     const rerender = () => PAGES.membership();
     const opened = [...staffBox.querySelectorAll("details[open]")].map(d => d.dataset.stage);   // 重畫後保持展開
-    fresh.innerHTML = membershipStaffHTML(r);
+    fresh.innerHTML = (r.semesterFee && !bankReady() ? bankNotice(true) : "") + membershipStaffHTML(r);
     opened.forEach(k => { const d = fresh.querySelector(`details[data-stage="${k}"]`); if (d) d.open = true; });
     bindMembershipStaff(fresh, r, rerender);
   }

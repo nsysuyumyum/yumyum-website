@@ -49,10 +49,10 @@ async function requests(page, signedIn = false) {
   await api.refreshed;
   return urls;
 }
-test("訪客 FAQ 不查資料庫，公告、相簿、食譜各一個查詢", async () => {
-  assert.deepEqual(await requests("faq"), []);
+test("訪客 FAQ 和關於我們共用設定查詢，內容列表另查一張表", async () => {
+  assert.match((await requests("faq")).join(), /^settings\?.*cms_faq/);
   for (const page of ["news", "gallery", "recipe", "about"]) {
-    assert.equal((await requests(page)).length, 1, page);
+    assert.equal((await requests(page)).length, page === "about" ? 1 : 2, page);
   }
 });
 test("幹部一般瀏覽只查本人，管理頁仍載入對應的權限與名單", async () => {
