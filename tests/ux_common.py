@@ -16,7 +16,7 @@ def new(role,w=375,date='2026-12-04T12:00:00+08:00',bank=True):
   path=Path(url.path.lstrip('/')).resolve()
   if url.netloc!='127.0.0.1:8765' or not path.is_relative_to(Path.cwd()) or not path.is_file():return r.abort()
   if bank and url.path=='/js/data.js':
-   return r.fulfill(content_type='application/javascript',body=path.read_text(encoding='utf8')+'\nObject.assign(BANK,{bank:"000",account:"00000000",name:"測試專用"});')
+   return r.fulfill(content_type='application/javascript',body=path.read_text(encoding='utf8')+'\nObject.assign(BANK,{bank:"000",account:"00000000"});')
   r.fulfill(path=path)
  t.context.route('**/*',local)
  t.set_default_timeout(5000)

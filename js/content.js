@@ -1,6 +1,6 @@
 // Only plain text, fixed destinations and named fields cross the publishing boundary.
 const SiteContent = (() => {
-  const baseSite = { ...SITE }, baseBank = { ...BANK };
+  const baseSite = { ...SITE };
   const benefits = JSON.parse(JSON.stringify(BENEFITS));
   const sections = {
     brand: ["社團資料", "content", {
@@ -56,7 +56,6 @@ const SiteContent = (() => {
       tool:["分組工具說明","從試算表貼上場次、學號、姓名、想同組的人。多人用頓號隔開，第一列標題會自動略過。","long"],
       reserve:["保留步驟","選好場次送出就先保留名額"], lottery:["抽籤說明","期間內登記即可，幹部依身分順序抽籤。","long"],
       friends:["共同參與人","對方也報名同一場次時，幹部會依分組人數安排同組。","long"],
-      attendance:["出席提醒","食材份量依報名人數準備，報名了請務必出席 🙏","long"],
       queue:["候補說明","名額釋出後，幹部會依序遞補。","long"],
       pay:["保留後繳費提醒","完成匯款後填下面的資料送出，幹部對帳完成才算報名成功。","long"],
       review:["待對帳提醒","幹部確認收款後才會顯示報名成功並寄出確認信。","long"],
@@ -132,7 +131,7 @@ const SiteContent = (() => {
     for (const key of ["name","fullName","enName"]) SITE[key] = text("brand",key);
     SITE.instagram = instagram(text("brand","instagram")) ? text("brand","instagram") : baseSite.instagram;
     SITE.email = email(text("brand","email")) ? text("brand","email") : "";
-    for (const k of Object.keys(baseBank)) BANK[k] = text("bank",k);
+    for (const k of Object.keys(sections.bank[2])) BANK[k] = text("bank",k);
     for (const b of BENEFITS) {
       b.fee = text("member",b.role+"Fee");
       b.items = text("member",b.role+"Rights").split("\n").map(s=>s.trim()).filter(Boolean).map(s=>[!s.startsWith("-"),s.replace(/^-\s*/,"")]);

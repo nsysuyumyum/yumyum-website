@@ -290,7 +290,7 @@ function regResultHTML(c, reg, user) {
         <div class="form-row"><label for="friends">共同參與人</label>
           <input id="friends" name="friends" value="${esc(reg.friends || "")}" placeholder="想同組的人：姓名或學號，多人用頓號隔開；沒有可以空白">
           <span class="form-hint">${siteCopy("signup","friends")}</span></div>
-        <p class="form-hint" style="margin-bottom:12px">${fee ? "" : `請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。`}${siteCopy("signup","attendance")}</p>
+        ${fee ? "" : `<p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。</p>`}
         <button class="btn" type="submit" id="done-submit" style="width:100%;justify-content:center">${fee ? "送出繳費資料，等待對帳 →" : "完成報名 →"}</button>
         <div class="reg-msg" id="done-msg" role="status" aria-live="polite"></div>
       </form>`;
@@ -504,13 +504,13 @@ function bindCompletion(c) {
   hint.className = "form-hint";
   hint.setAttribute("role", "status");
   f.friends.after(hint);
-  const note = f.last5 ? "匯款資料不會暫存，重整後請重新輸入。" : "";
-  hint.textContent = note;
+  hint.hidden = true;
   try {
     const draft = JSON.parse(sessionStorage.getItem(key) || "null");
     if (draft?.until > Date.now()) {
       f.friends.value = draft.value;
-      hint.textContent = "已還原共同參與人，尚未送出。" + note;
+      hint.hidden = false;
+      hint.textContent = "已還原共同參與人，尚未送出。";
     }
   } catch {}
   f.friends.addEventListener("input", () => {
@@ -518,8 +518,9 @@ function bindCompletion(c) {
       const value = f.friends.value;
       if (value) sessionStorage.setItem(key, JSON.stringify({ value, until: Date.now() + HOLD_HOURS * 3600000 }));
       else sessionStorage.removeItem(key);
-      hint.textContent = (value ? "共同參與人已暫存在這個分頁，尚未送出。" : "") + note;
-    } catch { hint.textContent = "無法暫存，請勿重新整理。"; }
+      hint.hidden = !value;
+      hint.textContent = value ? "共同參與人已暫存在這個分頁，尚未送出。" : "";
+    } catch { hint.hidden = false; hint.textContent = "無法暫存，請勿重新整理。"; }
   });
   f.addEventListener("submit", async e => {
     e.preventDefault();
