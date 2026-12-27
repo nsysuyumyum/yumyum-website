@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 create or replace function pg_temp.as_user(n int) returns void language sql as $$ select public.test_set_user(n) $$;
 create or replace function pg_temp.check(ok boolean, label text) returns text language plpgsql as $$
-begin if not ok then raise exception '❌ %', label; end if; return '✅ ' || label; end $$;
+begin if ok is not true then raise exception '❌ %', label; end if; return '✅ ' || label; end $$;
 
 update club_private.staff_access set appointing_account=true where user_id=(select id from public.profiles where email='u1@t');
 select pg_temp.as_user(1);
@@ -190,6 +190,13 @@ select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'already_waiting'
 select pg_temp.check(public.staff_promote_waitlist('vip1') ->> 'code' = 'forbidden', '非幹部不能遞補');
 reset role;
 update registrations set status = 'cancelled' where session_id = 'vip1' and sid = 'B000000004';  -- 幹部手動釋出
+begin;
+update sessions set date=current_date-2 where id='vip1';
+select pg_temp.as_user(1);
+set local role authenticated;
+select pg_temp.check(public.staff_promote_waitlist('vip1')->>'code'='session_over','過期場次禁止遞補');
+select pg_temp.check(exists(select from waitlist where session_id='vip1' and status='waiting'),'過期遞補不異動候補名單');
+rollback;
 select pg_temp.as_user(1); set role authenticated;
 select pg_temp.check(public.staff_promote_waitlist('vip1') ->> 'code' = 'promoted', '幹部遞補候補第一位');
 reset role;
@@ -202,10 +209,28 @@ select pg_temp.check(public.complete_registration((select id from registrations 
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 9:05') ->> 'code' = 'transfer_at_required', '匯款時間要 24 小時制兩位數');
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 21:05') ->> 'status' = 'reviewing', '匯款後送出變成待對帳');
 select pg_temp.check((select transfer_at from registrations where session_id = 'vip1' and sid = 'B000000040') = '2026-11-30 21:05'::timestamp, '記下使用者填的匯款時間');
-reset role;
+update registrations set status = 'confirmed' where session_id = 'vip1' and sid = 'B000000040';
+select pg_temp.check((select status from registrations where session_id = 'vip1' and sid = 'B000000040') = 'reviewing', '報名者不得自行確認收款');
+select pg_temp.as_user(1);
 update registrations set status = 'confirmed' where session_id = 'vip1' and sid = 'B000000040';  -- 幹部對帳完成
+reset role;
 select pg_temp.check((select status from registrations where session_id = 'vip1' and sid = 'B000000040') = 'confirmed', '幹部對帳後報名成功');
 select pg_temp.check((select count(*) from registrations where session_id = 'vip1' and status <> 'cancelled') = 2, '遞補後沒有超過名額');
+
+begin;
+update sessions set date=current_date-2 where id='lot1';
+select pg_temp.as_user(40);
+set local role authenticated;
+select pg_temp.check(public.lottery_enter('lot1',gen_random_uuid())->>'code'='session_over','過期場次禁止抽籤登記');
+rollback;
+begin;
+insert into public.sessions(id,class_id,date,capacity) values('lot-expired','lot',current_date-2,1);
+insert into public.lottery_entries(class_id,session_id,user_id) select 'lot','lot-expired',id from profiles where sid='B000000040';
+select pg_temp.as_user(1);
+set local role authenticated;
+select public.staff_run_lottery('lot');
+select pg_temp.check(not exists(select from registrations where session_id='lot-expired'),'幹部抽籤時略過已過期的場次');
+rollback;
 
 -- 7. 抽籤：登記 → 幹部抽籤 → 不超過名額、依身分優先
 do $$ declare n int; begin
@@ -241,6 +266,23 @@ select pg_temp.as_user(1);
 select pg_temp.check((select count(*) from public.applications) = 3, '幹部看得到申請名單');
 reset role;
 insert into application_decisions (round_id, sid, decision) values ('22222222-2222-2222-2222-222222222222', 'B000000200', 'member'), ('22222222-2222-2222-2222-222222222222', 'B000000003', 'single');
+-- Regression checks in isolated transactions, with only test fixture data.
+begin;
+select pg_temp.as_user(1);
+set local role authenticated;
+select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222','','{}')->>'code'='staff_no_signup','幹部不能提交社員申請');
+select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222')->>'code'='still_open','申請未截止不能公布');
+rollback;
+update application_rounds set close_at=now()-interval '1 second' where id='22222222-2222-2222-2222-222222222222';
+begin;
+insert into application_decisions(round_id,sid,decision) values ('22222222-2222-2222-2222-222222222222','B000000042','single');
+select pg_temp.as_user(1);
+set local role authenticated;
+select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222')->>'code'='not_applied','未申請者不能公布為單堂社員');
+update application_decisions set decision='member' where sid='B000000042';
+select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222')->>'code'='not_applied','未申請者不能公布為學期社員');
+select pg_temp.check(not (select published from application_rounds where id='22222222-2222-2222-2222-222222222222'),'拒絕後仍未公布');
+rollback;
 create temp table before_roles as select sid, role from profiles;
 select pg_temp.as_user(1); set role authenticated;
 select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222') ->> 'ok' = 'true', '公布結果');

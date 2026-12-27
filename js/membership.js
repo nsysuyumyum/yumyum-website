@@ -272,20 +272,22 @@ function bindMembershipStaff(box, r, rerender) {
     const saveLists = () => {
       const parse = id => box.querySelector(id).value.split(/\r?\n/).map(findSidToken).filter(Boolean).map(x => x.toUpperCase());
       const m = [...new Set(parse("#dec-member"))], sg = [...new Set(parse("#dec-single"))].filter(x => !m.includes(x));
+      const bad = invalidApplicants(r.id, [...m, ...sg]);
+      if (bad.length) return { m, sg, bad };
       const d = Store.all("decisions");
       for (let i = d.length - 1; i >= 0; i--) if (d[i].roundId === r.id) d.splice(i, 1);
       m.forEach(sid => d.push({ id: `d-${sid}`, roundId: r.id, sid, decision: "member" }));
       sg.forEach(sid => d.push({ id: `d-${sid}`, roundId: r.id, sid, decision: "single" }));
       Store.save();
-      const bad = [...m, ...sg].filter(sid => { const u = userBySid(sid); return !u || u.role === "staff"; });
       return { m, sg, bad };
     };
-    const badText = bad => `⚠️ 這些學號對不到可列入的帳號（打錯、還沒登入過，或是幹部）：${bad.join("、")}`;
+    const badText = bad => `⚠️ 下列學號未申請本輪、帳號不符或為幹部，名單未儲存：${bad.join("、")}`;
     if (t.closest("[data-save-decisions]")) {
       const { m, sg, bad } = saveLists();
+      if (bad.length) { box.querySelector("#publish-msg").textContent = badText(bad); return; }
+      if (!await Store.flush()) { toast("儲存失敗，請重新確認名單"); return; }
       toast(`已儲存：學期社員 ${m.length} 人、單堂社員 ${sg.length} 人（還沒公布）`);
       rerender();
-      setTimeout(() => { const el = document.querySelector("#publish-msg"); if (el && bad.length) el.textContent = badText(bad); }, 50);
       return;
     }
     const pub = t.closest("[data-publish]");
@@ -298,8 +300,9 @@ function bindMembershipStaff(box, r, rerender) {
       const sure = `${m.join()}|${sg.join()}`;   // 名單改過就要重新確認
       if (pub.dataset.sure !== sure) { pub.dataset.sure = sure; pub.textContent = `確定公布？只通知學期社員 ${m.length} 人，候補 ${sg.length} 人暫不寄信`; return; }
       pub.disabled = true;
+      if (!await Store.flush()) { pub.disabled = false; msg.textContent = "名單未儲存，已停止公布"; return; }
       const res = await Api.staffPublish(r.id);
-      if (!res.ok) { pub.disabled = false; toast("公布失敗，請重新確認名單"); return; }
+      if (!res.ok) { pub.disabled = false; msg.textContent = ({ still_open:"申請尚未截止，不能公布", not_applied:"名單中有人未申請本輪或帳號不符，請重新核對" })[res.code] || "公布失敗，請重新確認名單"; return; }
       toast(`已公布：中選 ${res.member} 人、候補 ${res.single} 人，接著對帳`);
       return rerender();
     }
@@ -355,7 +358,7 @@ PAGES.membership = async function () {
     catch { btn.disabled = false; btn.textContent = "送出申請 →"; $("#apply-msg").textContent = "網路不穩，沒有送出，請再試一次"; return; }
     if (res.ok || res.code === "already_applied") return PAGES.membership();
     btn.disabled = false; btn.textContent = "送出申請 →";
-    $("#apply-msg").innerHTML = `<b>${{ closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
+    $("#apply-msg").innerHTML = `<b>${{ staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
   });
 
   const fee = $("#fee-form");

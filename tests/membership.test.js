@@ -1,0 +1,52 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const member = fs.readFileSync("js/member.js","utf8");
+const page = fs.readFileSync("js/membership.js","utf8");
+const render = vm.runInNewContext([
+  member.match(/^const endOfDay = .*$/m)[0],
+  member.slice(member.indexOf("function roundState"),member.indexOf("function effectiveRole")),
+  page.slice(0,page.indexOf("function membershipSystemHTML")),
+  "membershipStatusHTML"
+].join("\n"),{
+  NOW:()=>"2027-03-10T12:00:00", esc:String, fmtDate:s=>s||"", BANK:{},
+  benefitsHTML:()=>"", transferTimeField:()=>"", paras:String
+});
+const open = {semester:"春季",openAt:"2027-03-10T12:00:00",closeAt:"2027-03-11",semesterFee:2000};
+const published = {...open,published:true};
+const final = {...published,finalized:true};
+const student = {name:"測試",sid:"B123456789",email:"demo@example.org",savedRole:"general"};
+
+test("社員申請時段、訪客、幹部與重複申請的畫面",()=>{
+  assert.match(render(null),/非申請期間/);
+  assert.match(render({...open,openAt:"2027-03-11"}),/距離開放/);
+  assert.match(render(open,null),/登入後申請/);
+  assert.match(render(open,{savedRole:"staff"}),/不需要申請/);
+  assert.match(render(open,student),/id="apply-form"/);
+  const sent=render(open,student,{created_at:open.openAt});
+  assert.match(sent,/已收到你的申請/);
+  assert.doesNotMatch(sent,/id="apply-form"/);
+  assert.match(render({...open,openAt:"2027-03-01",closeAt:"2027-03-09"},student),/已截止・待公布/);
+});
+
+test("社員初選、待對帳、繳清和定案顯示相符，避免再催繳",()=>{
+  const app={result:"member"};
+  assert.match(render(published,student,app),/id="fee-form"/);
+  const reviewing=render(published,{...student,feeStatus:"reviewing",feeLast5:"01234"},app);
+  assert.match(reviewing,/等待幹部對帳/);
+  assert.doesNotMatch(reviewing,/id="fee-form"/);
+  const paid={...student,feeStatus:"paid"};
+  assert.match(render(published,paid,app),/等最終名單公布/);
+  assert.match(render(final,paid,app),/學期社費已繳清/);
+});
+
+test("候補、未錄取及最終單堂社員無學期繳費表單",()=>{
+  const single={result:"single"};
+  assert.match(render(published,student,single),/候補名單/);
+  assert.match(render(published,student,{...single,demoted:true}),/已移出/);
+  assert.match(render(final,student,single),/單堂社員/);
+  assert.match(render(final,student,{result:"none"}),/沒有錄取/);
+  for(const round of [published,final]) for(const result of ["single","none"])
+    assert.doesNotMatch(render(round,student,{result}),/id="fee-form"/);
+});

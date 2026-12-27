@@ -14,7 +14,7 @@ insert into profiles(id,role) values ('${staff}','staff');
 insert into club_private.staff_access(user_id,scope) values ('${staff}','operations');
 create or replace function auth.uid() returns uuid language sql as $$ select '${staff}'::uuid $$;
 create or replace function auth.jwt() returns jsonb language sql as $$ select '{"aal":"aal2"}'::jsonb $$;
-insert into application_rounds(id,semester,open_at,close_at,semester_fee,fee_due) values ('${round}','spring',now(),now(),2000,current_date+5);
+insert into application_rounds(id,semester,open_at,close_at,semester_fee,fee_due) values ('${round}','spring',now()-interval '1 day',now()-interval '1 minute',2000,current_date+5);
 insert into classes(id,title) values ('c','cake');
 insert into sessions(id,class_id,date,capacity) values ('s','c',current_date+5,20);`);
 for(let i=1;i<=4;i++){

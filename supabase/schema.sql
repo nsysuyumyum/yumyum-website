@@ -542,6 +542,8 @@ declare s public.sessions; c public.classes; w public.waitlist; p public.profile
 begin
   if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
   select * into s from public.sessions where id = p_session for update;
+  if not found then return jsonb_build_object('ok',false,'code','not_found'); end if;
+  if s.date < public.today_tw() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
   select * into c from public.classes where id = s.class_id;
   perform public.expire_holds(c.id);
   select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
@@ -570,8 +572,9 @@ begin
   if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
   select * into p from public.profiles where id = uid;
   p.role := public.effective_role(p);
-  select * into s from public.sessions where id = p_session;
+  select * into s from public.sessions where id = p_session for share;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  if s.date < public.today_tw() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
   select * into c from public.classes where id = s.class_id;
   if c.mode <> 'lottery' then return jsonb_build_object('ok', false, 'code', 'not_lottery'); end if;
   err := public.check_eligible(c, p);
@@ -593,7 +596,7 @@ begin
   if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
   select * into c from public.classes where id = p_class;
   perform public.expire_holds(p_class);
-  for s in select * from public.sessions where class_id = p_class for update loop
+  for s in select * from public.sessions where class_id = p_class and date >= public.today_tw() for update loop
     select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
     for e in select le.*, p.role, p.name, p.sid, p.dept, p.email from public.lottery_entries le join public.profiles p on p.id = le.user_id
              where le.session_id = s.id and le.result = 'pending'
@@ -624,8 +627,9 @@ declare uid uuid := auth.uid(); p public.profiles; r public.application_rounds;
 begin
   if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
   select * into p from public.profiles where id = uid;
+  if p.role = 'staff' then return jsonb_build_object('ok',false,'code','staff_no_signup'); end if;
   if p.sid is null then return jsonb_build_object('ok', false, 'code', 'profile_incomplete'); end if;
-  select * into r from public.application_rounds where id = p_round;
+  select * into r from public.application_rounds where id = p_round for share;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   if now() < r.open_at then return jsonb_build_object('ok', false, 'code', 'not_open'); end if;
   if now() > r.close_at or r.published then return jsonb_build_object('ok', false, 'code', 'closed'); end if;
@@ -656,11 +660,12 @@ $$;
 create or replace function public.staff_publish_results(p_round uuid)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare m int; sg int;
+declare m int; sg int; deadline timestamptz;
 begin
   if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
-  perform 1 from public.application_rounds where id = p_round and not published for update;
+  select close_at into deadline from public.application_rounds where id = p_round and not published for update;
   if not found then return jsonb_build_object('ok', false, 'code', 'already_published'); end if;
+  if now() <= deadline then return jsonb_build_object('ok',false,'code','still_open'); end if;
   select count(*) filter (where decision = 'member'), count(*) filter (where decision = 'single') into m, sg
     from public.application_decisions where round_id = p_round;
   if m = 0 then return jsonb_build_object('ok', false, 'code', 'empty'); end if;
@@ -668,6 +673,14 @@ begin
       and not exists (select 1 from public.profiles p where upper(p.sid) = upper(d.sid) and p.role <> 'staff')) then
     return jsonb_build_object('ok', false, 'code', 'unknown_sid');
   end if;
+  if exists (
+    select from public.application_decisions d
+    where d.round_id = p_round and not exists (
+      select from public.applications a join public.profiles p on p.id = a.user_id
+      where a.round_id=d.round_id and upper(a.sid)=upper(d.sid)
+        and upper(p.sid)=upper(d.sid) and p.role <> 'staff'
+    )
+  ) then return jsonb_build_object('ok',false,'code','not_applied'); end if;
   update public.profiles p set fee_paid = false, fee_status = 'unpaid', fee_last5 = null, fee_transfer_at = null
     where p.role <> 'staff' and exists (select 1 from public.application_decisions d where d.round_id = p_round and upper(d.sid) = upper(p.sid));
   update public.application_rounds set published = true, published_at = now() where id = p_round;

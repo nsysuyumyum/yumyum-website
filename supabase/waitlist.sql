@@ -118,7 +118,7 @@ begin
   if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
   select * into c from public.classes where id = p_class;
   perform public.expire_holds(p_class);
-  for s in select * from public.sessions where class_id = p_class for update loop
+  for s in select * from public.sessions where class_id = p_class and date >= public.today_tw() for update loop
     select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
     for e in select le.*, p.role, p.name, p.sid, p.dept, p.email from public.lottery_entries le join public.profiles p on p.id = le.user_id
              where le.session_id = s.id and le.result = 'pending'

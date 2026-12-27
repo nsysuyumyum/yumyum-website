@@ -744,7 +744,7 @@ function renderClassStaff() {
   box.querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", async () => {
     b.disabled = true;
     const r = await Api.staffPromote(b.dataset.promote);
-    toast(r.ok ? `已遞補 ${r.name}，他會看到保留名額並完成報名（自動寄送遞補通知）` : r.code === "full" ? "這個場次還是滿的" : "沒有人在候補");
+    toast(r.ok ? `已遞補 ${r.name}，他會看到保留名額並完成報名（自動寄送遞補通知）` : r.code === "session_over" ? "這個場次已結束，不能遞補" : r.code === "full" ? "這個場次還是滿的" : "沒有人在候補");
     rerender();
   }));
   const runLot = box.querySelector("[data-run-lottery]");
@@ -775,16 +775,17 @@ function waitlistPanel(c) {
         .sort((a, b) => tierIndex(a.u.role) - tierIndex(b.u.role) || a.w.createdAt.localeCompare(b.w.createdAt));
       return `<div class="sub-panel"><b>${sessionSummary(s)}</b>　剩 ${remaining(s)} 位・候補 ${q.length} 人
         <ol class="wait-list">${q.map(({ u }) => `<li>${esc(u.name)} <span class="badge role-${ROLE[u.role].cls}">${ROLE[u.role].label}</span></li>`).join("") || "<li class='form-hint'>沒有人</li>"}</ol>
-        ${q.length ? `<button class="btn-sm dark" data-promote="${s.id}" type="button" ${remaining(s) <= 0 ? "disabled title='沒有空位'" : ""}>遞補下一位</button>` : ""}</div>`;
+        ${q.length ? `<button class="btn-sm dark" data-promote="${esc(s.id)}" type="button" ${s.date < TODAY ? "disabled title='場次已結束'" : remaining(s) <= 0 ? "disabled title='沒有空位'" : ""}>遞補下一位</button>` : ""}</div>`;
     }).join("")}</div>`;
 }
 function lotteryPanel(c) {
   const entries = Store.all("lottery").filter(e => e.classId === c.id);
-  const pending = entries.filter(e => e.result === "pending").length;
+  const activeIds = new Set(openSessions(c).map(s => s.id));
+  const pending = entries.filter(e => e.result === "pending" && activeIds.has(e.sessionId)).length;
   return `<h4 class="staff-h">抽籤（登記 ${entries.length} 人）</h4>
     <div class="sub-panel">${c.sessions.map(s => `${fmtDate(s.date)}：登記 ${entries.filter(e => e.sessionId === s.id).length} 人／名額 ${s.capacity}`).join("<br>")}
       <p class="form-hint" style="margin:8px 0">報名截止後按「執行抽籤」：每個場次依身分順序（學期社員 → 單堂社員 → 非社員），同一級隨機抽，抽到名額滿為止。抽中的人會先保留名額，再自己完成報名（付費的要匯款）。</p>
-      ${pending ? `<button class="btn-sm caramel" data-run-lottery type="button">執行抽籤（${pending} 人待抽）</button>` : `<span class="form-hint">${entries.length ? "已經抽完了" : "還沒有人登記"}</span>`}
+      ${pending ? `<button class="btn-sm caramel" data-run-lottery type="button">執行抽籤（${pending} 人待抽）</button>` : `<span class="form-hint">${entries.length ? "沒有可抽籤的未結束場次" : "還沒有人登記"}</span>`}
     </div>`;
 }
 

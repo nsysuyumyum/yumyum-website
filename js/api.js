@@ -5,6 +5,16 @@
    預覽版：用瀏覽器裡的資料模擬（含網路延遲）；接上 Supabase 後改成 supabase.rpc(...) 即可。
    ========================================================= */
 
+// 同一輪、同一帳號和同一學號才可匯入錄取名單。
+function invalidApplicants(roundId, sids) {
+  const users = new Map(Store.all("users").filter(u => u.role !== "staff" && u.sid)
+    .map(u => [u.sid.toUpperCase(), u.id]));
+  const applied = new Set(Store.all("applications")
+    .filter(a => a.roundId === roundId && a.userId && a.sid && users.get(a.sid.toUpperCase()) === a.userId)
+    .map(a => a.sid.toUpperCase()));
+  return sids.filter(sid => !applied.has(sid.toUpperCase()));
+}
+
 const Api = (function () {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const delay = () => wait(250 + Math.random() * 450);
@@ -116,6 +126,8 @@ const Api = (function () {
       const p = me();
       if (!p) return { ok: false, code: "login_required" };
       const [c, s] = findSession(sessionId);
+      if (!s) return { ok:false, code:"not_found" };
+      if (s.date < TODAY) return { ok:false, code:"session_over" };
       if (c.mode !== "lottery") return { ok: false, code: "not_lottery" };
       const err = eligible(c, p); if (err) return err;
       if (Store.all("lottery").some(e => e.classId === c.id && e.userId === p.id)) return { ok: false, code: "already_entered" };
@@ -129,6 +141,7 @@ const Api = (function () {
       await delay();
       const p = meRaw();
       if (!p) return { ok: false, code: "login_required" };
+      if (p.role === "staff") return { ok:false, code:"staff_no_signup" };
       if (!p.sid) return { ok: false, code: "profile_incomplete" };
       const r = currentRound();
       if (!r || r.id !== roundId) return { ok: false, code: "not_found" };
@@ -168,6 +181,10 @@ const Api = (function () {
       await wait(300);
       const r = currentRound();
       const d = Store.all("decisions").filter(x => x.roundId === roundId);
+      if (!r || r.id !== roundId || r.published) return { ok:false, code:"already_published" };
+      if (roundState(r) !== "closed") return { ok:false, code:"still_open" };
+      if (!d.some(x => x.decision === "member")) return { ok:false, code:"empty" };
+      if (invalidApplicants(roundId,d.map(x=>x.sid)).length) return { ok:false, code:"not_applied" };
       const listed = new Set(d.map(x => x.sid.toUpperCase()));
       Store.all("users").filter(u => u.role !== "staff" && listed.has(String(u.sid || "").toUpperCase()))
         .forEach(u => { u.feePaid = false; u.feeStatus = "unpaid"; u.feeLast5 = ""; u.feeTransferAt = ""; });
@@ -217,6 +234,8 @@ const Api = (function () {
     async staffPromote(sessionId) {
       await wait(200);
       const [c, s] = findSession(sessionId);
+      if (!s) return { ok:false, code:"not_found" };
+      if (s.date < TODAY) return { ok:false, code:"session_over" };
       if (active().filter(r => r.sessionId === s.id).length >= s.capacity) return { ok: false, code: "full" };
       const queue = Store.all("waitlist").filter(w => w.sessionId === s.id && w.status === "waiting")
         .map(w => ({ w, u: Store.get("users", w.userId) })).filter(x => x.u)
@@ -235,7 +254,7 @@ const Api = (function () {
       await wait(300);
       const c = findClass(classId);
       let won = 0, lost = 0;
-      c.sessions.forEach(s => {
+      openSessions(c).forEach(s => {
         let cnt = active().filter(r => r.sessionId === s.id).length;
         Store.all("lottery").filter(e => e.sessionId === s.id && e.result === "pending")
           .map(e => { const u0 = Store.get("users", e.userId); return { e, u: u0 && { ...u0, role: effectiveRole(u0) }, k: Math.random() }; }).filter(x => x.u)
