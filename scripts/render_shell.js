@@ -10,7 +10,7 @@ const { SITE, art } = vm.runInNewContext(read("data") + "\n" + read("main") + "\
 const NAV = [
   { href: "index.html", en: "HOME", zh: "首頁", key: "home" },
   { href: "news.html", en: "NEWS", zh: "最新公告", key: "news" },
-  { href: "event.html", en: "EVENT", zh: "社課活動", key: "event" },
+  { href: "event.html", en: "EVENT", zh: "活動報名", key: "event" },
   { href: "gallery.html", en: "GALLERY", zh: "活動相簿", key: "gallery" },
   { href: "recipe.html", en: "RECIPE", zh: "食譜", key: "recipe" },
   { href: "membership.html", en: "MEMBERSHIP", zh: "成為社員", key: "membership" },

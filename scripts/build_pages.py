@@ -132,7 +132,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
 <section class="section alt">
   <div class="container">
     <div class="section-head">
-      <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期社課・活動</span></h2>
+      <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期活動報名</span></h2>
       <a class="view-more" href="event.html">VIEW MORE →</a>
     </div>
     <div class="event-list" id="home-events"></div>
@@ -169,7 +169,7 @@ pages["news"] = (f"NEWS 最新公告｜{SITE}", "news", page_hero("NEWS", "最�
 
 pages["news-detail"] = (f"NEWS｜{SITE}", "news-detail", detail("news", "NEWS", "最新公告", "news.html", "公告列表"))
 
-pages["event"] = (f"EVENT 社課活動｜{SITE}", "event", page_hero("EVENT", "社課・活動", "EVENT") + """
+pages["event"] = (f"EVENT 活動報名｜{SITE}", "event", page_hero("EVENT", "活動報名", "EVENT") + """
 <section class="container">
   <div class="section-head"><h2 class="section-title"><span class="en">UPCOMING</span><span class="zh">即將舉行</span></h2></div>
   <div class="event-list" id="event-upcoming"></div>
@@ -196,7 +196,7 @@ pages["about"] = (f"ABOUT 關於我們｜{SITE}", "about", page_hero("ABOUT", "�
   <article class="article" id="about"></article>
 </section>""")
 
-pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVENT", "社課・活動", "event.html", "社課列表"))
+pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVENT", "活動報名", "event.html", "活動報名"))
 
 pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員", "MEMBERSHIP") + """
 <section class="container" style="max-width:980px">

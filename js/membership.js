@@ -25,7 +25,7 @@ function membershipStatusHTML(r, user, app) {
   if (st === "open") {
     const head = `<span class="event-status open">申請中</span><h2>${esc(r.semester)} 學期社員申請</h2>
       <p>申請期間：<b>${roundPeriod(r)}</b>　結果公布：<b>${fmtDate(r.publishAt) || "截止後公布"}</b>　學期社費：<b>NT$${r.semesterFee}</b></p>
-      ${r.intro ? `<div class="article-body" style="margin-top:12px">${paras(r.intro)}</div>` : ""}
+      ${r.intro ? `<div style="margin-top:12px">${articleHTML(r.intro)}</div>` : ""}
       <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p>`;
     if (!user) return `<div class="apply-status">${head}<p style="margin-top:16px"><a class="btn" href="${loginLink()}">用 Google 登入後申請 →</a></p></div>`;
     if (user.savedRole === "staff") return `<div class="apply-status">${head}<p style="margin-top:12px" class="form-hint">你是幹部，不需要申請。</p></div>`;
@@ -134,6 +134,7 @@ PAGES.membership = async function () {
   }
 
   const form = $("#apply-form");
+  form?.querySelectorAll("textarea").forEach(addFormatGuide);
   const phoneError = "請輸入手機號碼，例如 0912-345-678 或 +886 912 345 678，也可留空。";
   if (form) form.phone.addEventListener("input", () => form.phone.setCustomValidity(""));
   if (form) form.addEventListener("submit", async e => {

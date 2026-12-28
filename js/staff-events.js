@@ -228,7 +228,7 @@ function renderClassStaff() {
   };
   if (!hasSignup(c)) {
     box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・活動管理</h3><span class="spacer"></span><button class="btn-sm" data-edit type="button">✎ 編輯活動資訊</button>
-      <span class="form-hint">在編輯裡勾選「活動需要報名」，就會出現報名與名單管理</span></div>${sessionTable(c, false)}${paras(c.desc)}</div>`;
+      <span class="form-hint">在編輯裡勾選「活動需要報名」，就會出現報名與名單管理</span></div>${sessionTable(c, false)}${articleHTML(c.desc)}</div>`;
     addCopy();
     box.querySelector("[data-edit]").addEventListener("click", () => openEditor({ title: "編輯活動", fields: CLASS_FIELDS, value: c, onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); } }));
     return;
@@ -269,7 +269,7 @@ function renderClassStaff() {
     <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・${c.type === "class" ? "社課" : "活動"}管理</h3><span class="spacer"></span>
       <button class="btn-sm" data-edit type="button">✎ 編輯${c.type === "class" ? "社課" : "活動"}資訊</button></div>
 
-    ${paras(c.desc)}
+    ${articleHTML(c.desc)}
     ${hasPayingTier(c) && !bankReady() ? bankNotice(true) : ""}
     <p class="form-hint" style="margin-top:8px">各身分開放：${tiersFor(c).map((t, i) => `${t.label} ${fmtDate(openDate(c, i))}`).join("　→　")}　｜　額滿為止；保留名額後 ${HOLD_HOURS} 小時內沒完成會自動取消</p>
 

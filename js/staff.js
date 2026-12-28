@@ -156,7 +156,7 @@ function editableTable(table, cols, rows, opts = {}) {
     if (c.type === "check") return `<input type="checkbox" data-k="${c.key}" ${v ? "checked" : ""} aria-label="${esc(c.label)}">`;
     if (c.type === "view") {
       const text = esc(c.text ? c.text(r) : v);
-      return c.multiline ? `<div class="long-text answer-text">${text}</div>` : text;
+      return c.multiline ? `<div class="answer-text">${articleHTML(c.text(r))}</div>` : text;
     }
     const type = c.type === "date" || c.type === "number" ? c.type : "text";
     return `<input type="${type}" data-k="${c.key}" value="${esc(v)}" ${c.width ? `style="width:${c.width}"` : ""} aria-label="${esc(c.label)}">`;
@@ -254,6 +254,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         <button class="btn-sm dark" type="submit">${esc(saveLabel)}</button>
       </div>
     </form></div>`;
+  wrap.querySelectorAll('textarea:not([name="questions"])').forEach(addFormatGuide);
   const close = () => wrap.remove();
   wrap.addEventListener("click", async e => {
     if (e.target === wrap || e.target.closest("[data-close]")) {
@@ -398,14 +399,14 @@ const NEWS_FIELDS = [
   { key: "date", label: "日期", type: "date", required: true },
   { key: "type", label: "分類", type: "select", options: Object.entries(NEWS_TYPE) },
   { key: "title", label: "標題", required: true },
-  { key: "body", label: "內容", type: "textarea", rows: 8, hint: "保留換行與空白行" },
+  { key: "body", label: "內容", type: "textarea", rows: 8 },
   { key: "media", label: "海報、圖片或 PDF", type: "media" },
 ];
 const BLOG_FIELDS = [
   { key: "date", label: "日期", type: "date", required: true },
   { key: "author", label: "作者", required: true },
   { key: "title", label: "標題", required: true },
-  { key: "body", label: "內容", type: "textarea", rows: 10, hint: "保留換行與空白行" },
+  { key: "body", label: "內容", type: "textarea", rows: 10 },
   { key: "media", label: "照片或檔案（第一張當封面）", type: "media" },
   { key: "art", label: "沒有照片時的插圖", type: "select", options: ART_OPTS },
   { key: "tone", label: "封面顏色", type: "select", options: TONE_OPTS },
@@ -524,7 +525,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯關於我們</button>`, "#about");
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯關於我們",
-      fields: [{ key: "body", label: "整頁內容", type: "textarea", rows: 20, hint: "全部打在這一格，可自由換行、調整順序。行首「# 」是大標題、「## 」是小標題、「- 」是清單；**文字** 是粗體；[文字](網址) 是連結" }],
+      fields: [{ key: "body", label: "整頁內容", type: "textarea", rows: 20 }],
       value: { body: aboutText(Store.setting("about")) },
       onSave: v => { Store.setSetting("about", { body: v.body }); if (!storageOk()) return false; reload(); },
     }));

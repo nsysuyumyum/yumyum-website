@@ -32,10 +32,38 @@ function worker(action, id, results) {
   return data;
 }
 
+// 僅將幹部編輯的信件內文和信尾套用網站長文格式。動態資料一律當作純文字。
+function mailArticle(value, plain) {
+  const safe = text => plain ? text : text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  const bold = text => safe(text).replace(/\*\*(.+?)\*\*/g,plain ? "$1" : "<strong>$1</strong>");
+  function inline(line) {
+    let out="", last=0;
+    const links=/\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+\.html(?:[?#][^\s<>"'()]*)?)\)/gi;
+    for (const m of line.matchAll(links)) {
+      const url=/^https?:\/\//i.test(m[2]) ? m[2] : SITE+m[2];
+      out+=bold(line.slice(last,m.index));
+      out+=plain ? bold(m[1])+" ("+url+")" : '<a style="color:#89512d" href="'+safe(url)+'">'+bold(m[1])+'</a>';
+      last=m.index+m[0].length;
+    }
+    return out+bold(line.slice(last));
+  }
+  let list=false, out=[];
+  for (const line of String(value).split(/\r?\n/)) {
+    const heading=line.match(/^(##?)\s+(.+)$/), item=line.match(/^(?:-\s+|•\s*)(.+)$/);
+    if (plain) { out.push(inline(heading ? heading[2] : line)); continue; }
+    if (Boolean(item)!==list) { out.push(item ? "<ul>" : "</ul>"); list=Boolean(item); }
+    if (!line.trim()) { out.push("<br>"); continue; }
+    const tag=item ? "li" : heading ? (heading[1]==="#" ? "h2" : "h3") : "div";
+    out.push("<"+tag+">"+inline(item ? item[1] : heading ? heading[2] : line)+"</"+tag+">");
+  }
+  if(list) out.push("</ul>");
+  return out.join(plain ? "\n" : "");
+}
+
 function renderMail(j) {
   if (!/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(j.to)) throw Error("收件地址格式錯誤");
   const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
-  let heading, title, lines, url, button;
+  let heading, title, lines, url, button, intro="";
   if (["published","finalized"].includes(j.kind)) {
     const final = j.kind === "finalized";
     heading = final ? "社員最終結果" : j.offer ? "學期社員遞補成功・繳費通知" : "學期社員中選通知";
@@ -81,11 +109,10 @@ function renderMail(j) {
   if (["confirmed","promoted","held","published","offer","finalized","single"].includes(kind)) {
     if (!(kind === "published" && j.result !== "member")) {
       heading = field(kind, heading);
-      const intro = field(kind + "Body", "");
+      intro = field(kind + "Body", "");
       if (intro) {
         if (kind === "confirmed") lines.pop();
         if (kind === "single") lines.shift();
-        lines.unshift(intro);
       }
     }
   }
@@ -93,11 +120,11 @@ function renderMail(j) {
   const subject = (field("prefix","【YUMYUM】") + heading + "｜" + title).replace(/[\r\n]+/g," ").slice(0,200);
   const foot = field("footer","中山大學甜點研究社｜最新狀態以登入後的網站紀錄為準。");
   return {to:j.to, name:field("sender","YUMYUM 甜點研究社").replace(/[\r\n]+/g," "), subject,
-    body:[heading,title,...lines,button,url,foot].join("\n"),
+    body:[heading,title,...(intro ? [mailArticle(intro,true)] : []),...lines,button,url,mailArticle(foot,true)].join("\n"),
     htmlBody:'<div style="background:#f7efe3;color:#3b2a24;padding:24px;max-width:540px;margin:auto;line-height:1.7">' +
       '<b>YUMYUM　甜點研究社</b><h2>' + escape(heading) + '</h2><h3>' + escape(title) + '</h3>' +
-      lines.map(line=>'<p>'+escape(line)+'</p>').join("") +
-      '<a style="display:inline-block;background:#523629;color:white;padding:10px 18px;border-radius:24px" href="' + url + '">' + escape(button) + '</a><p>' + escape(foot) + '</p></div>'};
+      (intro ? mailArticle(intro,false) : "") + lines.map(line=>'<p>'+escape(line)+'</p>').join("") +
+      '<a style="display:inline-block;background:#523629;color:white;padding:10px 18px;border-radius:24px" href="' + url + '">' + escape(button) + '</a><div style="margin-top:16px">' + mailArticle(foot,false) + '</div></div>'};
 }
 
 function sendClubMail() {

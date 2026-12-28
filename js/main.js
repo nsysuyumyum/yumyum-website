@@ -97,7 +97,7 @@ function blogCard(b) {
     <div class="card-body">
       <div class="card-meta"><span>${esc(b.date)}</span><span>by ${esc(b.author)}</span></div>
       <h3 class="card-title">${esc(b.title)}</h3>
-      <p class="card-text">${esc(body)}</p>
+      <p class="card-text">${esc(plainArticle(body))}</p>
     </div></a>`;
 }
 
@@ -140,19 +140,56 @@ function aboutText(a) {
     "## 👩‍🍳 幹部介紹", ...lines(v.staff).map(l => `- ${l}`),
     "## 📍 社課地點", ...lines(v.place)].join("\n");
 }
-function aboutHTML(text) {
-  const inline = t => esc(t)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+|[\w-]+\.html(?:#[\w-]+)?)\)/g, '<a href="$2" style="color:var(--caramel-dark);font-weight:700">$1</a>');
-  let out = "", list = false;
-  String(text || "").split("\n").map(l => l.trim()).forEach(l => {
-    const item = l.match(/^[-•]\s*(.+)$/);
-    if (!!item !== list) { out += item ? "<ul>" : "</ul>"; list = !!item; }
-    if (!l) { out += "<br>"; return; }
-    const h = l.match(/^(##?)\s*(.+)$/);
-    out += item ? `<li>${inline(item[1])}</li>` : h ? (h[1] === "#" ? `<h1>${inline(h[2])}</h1>` : `<h3>${inline(h[2])}</h3>`) : `<p>${inline(l)}</p>`;
-  });
-  return `<div class="article-body about-text">${out}${list ? "</ul>" : ""}</div>`;
+// 網站長文共用格式。只產生指定的標籤，使用者輸入的 HTML 仍顯示為文字。
+const formatHint = "可自由換行、調整順序。行首「# 」是大標題、「## 」是小標題、「- 」是清單。**文字** 是粗體，[文字](網址) 是連結。";
+function articleHTML(value) {
+  const text = (Array.isArray(value) ? value.join("\n") : String(value ?? "")).replace(/\r\n?/g,"\n");
+  if (!text) return "";
+  if (!/^(?:#{1,2}\s|-\s|•)|\*\*|\]\(/m.test(text)) {
+    return `<div class="article-body about-text">${paras(text)}</div>`;
+  }
+  const bold = part => esc(part).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
+  function inline(line) {
+    let html = "", last = 0;
+    const links = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+\.html(?:[?#][^\s<>"'()]*)?)\)/gi;
+    for (const m of line.matchAll(links)) {
+      html += bold(line.slice(last,m.index));
+      html += `<a href="${esc(m[2])}" rel="noopener noreferrer">${bold(m[1])}</a>`;
+      last=m.index+m[0].length;
+    }
+    return html+bold(line.slice(last));
+  }
+  let html="", inList=false;
+  for (const line of text.split("\n")) {
+    const item=line.match(/^(?:-\s+|•\s*)(.+)$/);
+    if (Boolean(item)!==inList) {
+      html+=item ? "<ul>" : "</ul>";
+      inList=Boolean(item);
+    }
+    if (item) { html+=`<li>${inline(item[1])}</li>`; continue; }
+    if (!line.trim()) { html+="<br>"; continue; }
+    const heading=line.match(/^(##?)\s+(.+)$/);
+    const tag=heading ? (heading[1]==="#" ? "h2" : "h3") : "p";
+    html+=`<${tag}>${inline(heading ? heading[2] : line)}</${tag}>`;
+  }
+  return `<div class="article-body about-text">${html}${inList ? "</ul>" : ""}</div>`;
+}
+function plainArticle(value) {
+  return String(value || "").replace(/^#{1,2}\s+/gm,"").replace(/\*\*(.+?)\*\*/g,"$1")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|[\w-]+\.html(?:[?#][^\s)]*)?)\)/gi,"$1 ($2)");
+}
+function addFormatGuide(field) {
+  const container = field.closest("label") || field;
+  const guide=document.createElement("div");
+  guide.className="format-guide";
+  guide.innerHTML=`<p class="form-hint">${formatHint}</p><details><summary>預覽排版</summary><div class="format-preview"></div></details>`;
+  const details=guide.querySelector("details");
+  const render=()=>{
+    if (details.open) guide.querySelector(".format-preview").innerHTML=articleHTML(field.value) || "輸入文字後即可預覽。";
+  };
+  field.addEventListener("input",render);
+  details.addEventListener("toggle",render);
+  container.after(guide);
 }
 
 const PAGES = {
@@ -175,7 +212,7 @@ const PAGES = {
     if (!n) { $("#article").textContent = SiteContent.text("home","noNewsDetail"); return; }
     document.title = `${n.title}｜${SITE.fullName}`;
     $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(n.date)}</span><span class="badge ${newsCategory(n)}">${NEWS_TYPE[newsCategory(n)]}</span></div><h1>${esc(n.title)}</h1></div>
-      <div class="article-body">${paras(n.body)}</div>${Media.gallery(n.media)}`;
+      ${articleHTML(n.body)}${Media.gallery(n.media)}`;
     bindMediaLightbox(n.media);
   },
   gallery() {
@@ -212,15 +249,15 @@ const PAGES = {
     if (!b) return;
     document.title = `${b.title}｜${SITE.fullName}`;
     $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(b.date)}</span><span class="card-meta">by ${esc(b.author)}</span></div><h1>${esc(b.title)}</h1></div>
-      <div class="article-body">${paras(b.body)}</div>${Media.gallery(b.media)}`;
+      ${articleHTML(b.body)}${Media.gallery(b.media)}`;
     bindMediaLightbox(b.media);
   },
   about() {
-    $("#about").innerHTML = aboutHTML(aboutText(Store.setting("about")));
+    $("#about").innerHTML = articleHTML(aboutText(Store.setting("about")));
   },
   faq() {
     const jumpToPolicy = location.hash === "#privacy" && !$("#faq-list").childElementCount;
-    $("#faq-list").innerHTML = SiteContent.faq().map(f => `<details class="faq-item"><summary>${esc(f.q)}</summary><div class="a" style="white-space:pre-line">${esc(f.a)}</div></details>`).join("");
+    $("#faq-list").innerHTML = SiteContent.faq().map(f => `<details class="faq-item"><summary>${esc(f.q)}</summary><div class="a">${articleHTML(f.a)}</div></details>`).join("");
     if (jumpToPolicy) $("#privacy").scrollIntoView({behavior:"instant"});
   },
   grouping() {

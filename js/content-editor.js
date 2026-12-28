@@ -85,6 +85,7 @@ function mountContentEditor(root, faqOnly) {
       <div class="cms-row"><button type="button" class="btn-sm" data-up>上移</button><button type="button" class="btn-sm" data-down>下移</button><button type="button" class="btn-sm" data-delete>刪除</button></div>`;
     row.querySelector("input").value=item.q;
     row.querySelector("textarea").value=item.a;
+    addFormatGuide(row.querySelector("textarea"));
     row.querySelector("[data-up]").onclick=()=>{if(row.previousElementSibling){row.previousElementSibling.before(row);number();}};
     row.querySelector("[data-down]").onclick=()=>{if(row.nextElementSibling){row.before(row.nextElementSibling);number();}};
     row.querySelector("[data-delete]").onclick=async ()=>{
@@ -147,6 +148,7 @@ function mountContentEditor(root, faqOnly) {
       field.required=true;
       wrap.append(field);
       fields.append(wrap);
+      if (type==="long") addFormatGuide(field);
     }
     if(mail && mailKey==="general"){
       const compose=document.createElement("button");
@@ -156,7 +158,7 @@ function mountContentEditor(root, faqOnly) {
       compose.textContent="前往 Gmail 撰寫 ↗";
       compose.onclick=()=>{
         if(!form.reportValidity())return;
-        const params=new URLSearchParams({view:"cm",fs:"1",su:form.elements.general.value,body:form.elements.generalBody.value});
+        const params=new URLSearchParams({view:"cm",fs:"1",su:form.elements.general.value,body:plainArticle(form.elements.generalBody.value)});
         window.open("https://mail.google.com/mail/?"+params,"_blank","noopener,noreferrer");
       };
       fields.append(compose);
@@ -231,13 +233,16 @@ function mountContentEditor(root, faqOnly) {
     if(new Blob([JSON.stringify(data)]).size>95000)return message("內容過長，請縮短後重試。");
     ticket++;
     show("發布預覽 · "+(id==="mail"?cms.mailGroups[mailKey][0]:cms.sections[id][0]));
-    const preview=(label,value)=>{
+    const preview=(label,value,formatted=false)=>{
       const h=document.createElement("h3"),p=document.createElement("p");
-      h.textContent=label;p.textContent=value;body.append(h,p);
+      h.textContent=label;
+      body.append(h);
+      if (formatted) body.insertAdjacentHTML("beforeend",articleHTML(value));
+      else { p.textContent=value; body.append(p); }
     };
-    if(id==="faq")data.items.forEach(x=>preview(x.q,x.a));
+    if(id==="faq")data.items.forEach(x=>preview(x.q,x.a,true));
     else if(id==="bank"&&reset)preview("暫停收款","將還原網站預設。請先確認沒有尚待匯款的使用者。");
-    else for(const [k,v] of Object.entries(data))preview(cms.sections[id][2][k][0],v||"使用 Instagram");
+    else for(const [k,v] of Object.entries(data))preview(cms.sections[id][2][k][0],v||"使用 Instagram",cms.sections[id][2][k][2]==="long");
     if(id==="mail") {
       if(mailKey!=="common" && mailKey!=="general") {
         const copy={...cms.defaults("mail"),...savedMail};
@@ -245,7 +250,7 @@ function mountContentEditor(root, faqOnly) {
         preview("寄件人",copy.sender);
         preview("寄出時的主旨",copy.prefix+data[mailKey]+"｜"+(["held","confirmed","promoted"].includes(mailKey)?"活動名稱":"學期名稱"));
         preview("操作按鈕",copy[action]);
-        preview("信尾",copy.footer);
+        preview("信尾",copy.footer,true);
       }
       data={...savedMail,...data};
     }

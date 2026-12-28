@@ -9,7 +9,7 @@ const SiteContent = (() => {
       contact:["聯絡連結名稱","聯絡我們"]
     }],
     home: ["首頁與內容列表", "content", {
-      title:["首頁大標題","中山大學\n甜點研究社","long"], events:["首頁社課區","近期社課・活動"],
+      title:["首頁大標題","中山大學\n甜點研究社","long"], events:["首頁社課區","近期活動報名"],
       signIn:["登入按鈕","用 Google 登入 →"], profile:["登入後按鈕","我的 Profile →"],
       more:["查看更多","VIEW MORE →"], upcoming:["近期列表","即將舉行"], archive:["過去列表","過去的社課與活動"],
       noEvents:["沒有近期社課","目前沒有即將舉行的社課"], noNews:["沒有公告","目前沒有公告"],
@@ -69,7 +69,7 @@ const SiteContent = (() => {
       resultButton:["入社按鈕","查看錄取結果"], doneButton:["成功按鈕","查看報名紀錄"], actionButton:["待完成按鈕","完成報名"]
     }]
   };
-  const pages = {index:["首頁","HOME"], news:["最新公告","NEWS"], event:["社課活動","EVENT"], gallery:["活動相簿","GALLERY"],
+  const pages = {index:["首頁","HOME"], news:["最新公告","NEWS"], event:["活動報名","EVENT"], gallery:["活動相簿","GALLERY"],
     recipe:["食譜","RECIPE"], membership:["成為社員","MEMBERSHIP"], about:["關於我們","ABOUT"], faq:["常見問題","FAQ"], login:["登入","LOGIN"], profile:["我的資料","PROFILE"]};
   for (const [key,[zh,en]] of Object.entries(pages)) {
     sections.nav[2][key] = [zh+"・中文", zh];

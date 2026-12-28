@@ -301,7 +301,7 @@ PAGES["event-detail"] = function () {
     ${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}
     ${c.desc || c.media?.length || c.photos?.length ? `<div class="detail-grid${c.media?.length || c.photos?.length ? "" : " text-only"}">
       <div class="cover-box">${c.media?.[0] || c.photos?.[0] ? coverHTML(c, "square") : ""}</div>
-      <div>${c.desc ? paras(c.desc) : ""}</div>
+      <div>${c.desc ? articleHTML(c.desc) : ""}</div>
     </div>` : ""}
     ${c.media && c.media.length ? `<h3 class="sub-h">海報與附件</h3>${Media.gallery(c.media)}` : ""}
     <h3 class="sub-h">報名</h3><div class="action-box" id="action-box" tabindex="-1">${actionBox(c, user)}</div>

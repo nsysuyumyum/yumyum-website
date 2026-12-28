@@ -662,7 +662,23 @@ a.session-row:hover { background: var(--cream-2); }
 .stage-steps span.now { background: var(--choco); color: var(--cream); font-weight: 700; }
 .stage-more { margin-top: 12px; border-top: 1px solid var(--cream-2); }
 .stage-more > summary { color: var(--choco); }
-.about-text h1 { font-size: 1.6rem; margin-bottom: 14px; }
+.article-body.about-text { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+.article-body.about-text h2 { font:700 1.6rem/1.45 var(--font-hand); color:var(--choco); margin:1em 0 .45em; }
+.article-body.about-text h3 { font:700 1.2rem/1.5 var(--font-hand); color:var(--choco); margin:1em 0 .35em; }
+.article-body.about-text :is(h2,h3):first-child { margin-top:0; }
+.article-body.about-text ul { margin:.35em 0 .5em 1.4em; list-style:disc; }
+.about-text li::marker { color:var(--caramel-dark); }
+.about-text a { color:var(--caramel-dark); font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.about-text a:hover { color:var(--choco); }
+.format-guide { min-width:0; margin-block:4px 10px; font-weight:400; }
+.format-guide .form-hint { margin:0; overflow-wrap:anywhere; }
+.format-guide summary { width:fit-content; font-size:.9rem; color:var(--caramel-dark); font-weight:700; cursor:pointer; padding:6px 0; }
+.format-preview { border:1px solid var(--line); border-radius:14px; padding:14px 16px; max-height:340px; overflow:auto; background:var(--white); color:var(--ink); }
+#cms-body .about-text h3 { font-size:1.2rem; color:var(--choco); }
+#cms-body .about-text p { white-space:pre-wrap; }
+.answer-text .about-text { font-size:.9rem; }
+.answer-text .about-text h2 { font-size:1.15rem; }
+.answer-text .about-text h3 { font-size:1rem; }
 .admin-toolbar .btn-sm:disabled, .btn-sm:disabled { opacity: .45; cursor: not-allowed; }
 
 /* 等待動態內容時保留空間，讓頁尾不會跳到畫面中央。 */
