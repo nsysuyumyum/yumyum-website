@@ -10,7 +10,7 @@ const SiteContent = (() => {
     }],
     home: ["首頁與內容列表", "content", {
       title:["首頁大標題","中山大學\n甜點研究社","long"], events:["首頁社課區","近期社課・活動"],
-      signIn:["首頁登入提示","用 Google 登入 →"], profile:["登入後按鈕","我的報名"],
+      signIn:["登入按鈕","用 Google 登入 →"], profile:["登入後按鈕","我的 Profile →"],
       more:["查看更多","VIEW MORE →"], upcoming:["近期列表","即將舉行"], archive:["過去列表","過去的社課與活動"],
       noEvents:["沒有近期社課","目前沒有即將舉行的社課"], noNews:["沒有公告","目前沒有公告"],
       noAlbums:["沒有相簿","還沒有相簿"], noRecipes:["沒有食譜","還沒有食譜"],
@@ -41,7 +41,7 @@ const SiteContent = (() => {
       overdue:["逾期處理說明","逾期未繳將由幹部確認是否移至候補，請盡快聯絡幹部。","long"],
       waiting:["候補提醒","有名額時幹部會遞補，遞補後這裡會出現繳費方式。","long"],
       chosen:["中選提醒","繳清社費、幹部公布最終名單後才生效。在那之前身分暫時是非社員。","long"],
-      singleResult:["單堂社員結果說明","你可以比非社員更早報名社課和社員限定活動，費用依各活動公告為準。","long"],
+      singleResult:["單堂社員結果說明","你可以比非社員更早報名社課，費用依各活動公告為準。","long"],
       member:["學期社員報名提醒","學期社員可優先報名，每堂課都要自行選場次，未報名不保留名額。","long"],
       faqIntro:["常見問題頁引言","身分權益與學期社員申請，請見"],
     }],
@@ -49,7 +49,6 @@ const SiteContent = (() => {
       walkIn:["免報名活動","不需要報名，歡迎直接來現場！"],
       later:["未公布場次","場次還沒公布，敬請期待！"],
       guest:["未登入提醒","報名需要先登入。"],
-      limited:["社員限定說明","學期社員&單堂社員"],
       inQueue:["候補中提醒","若獲遞補，系統會寄信通知你完成報名。"],
       grouped:["幹部分組說明","依「想同組的人」分組，每個場次分開排，已取消的不列入。","long"],
       tool:["分組工具說明","從試算表貼上場次、學號、姓名、想同組的人。多人用頓號隔開，第一列標題會自動略過。","long"],
@@ -160,7 +159,6 @@ const SiteContent = (() => {
     }
     if (key==="home") {
       put(".hero-card h2",text("home","title"));
-      put(".hero-join",text("nav","membership"));
       for (const [id, page] of [["events","event"], ["news","news"], ["gallery","gallery"]]) {
         const section = $("#home-" + id).closest("section");
         section.querySelector(".view-more").textContent = text("home","more");

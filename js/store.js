@@ -80,6 +80,21 @@ const Store = (function () {
         feePaid: !!u.feePaid, feeStatus: u.feePaid ? "paid" : "unpaid", feeLast5: "", last5: "", joined: u.joined || "2026.09.01" });
       restored++;
     });
+    // 舊預覽只清理範例文案，保留使用者另填的內容與報名紀錄。
+    const party = db.classes?.find(c => c.id === "xmas-party");
+    if (party && /^社員限定・聖誕交換禮物派對（範例）$/.test(party.title)) {
+      party.title = party.title.split("・")[1];
+      restored++;
+    }
+    if (party?.desc === "一起做聖誕餅乾、交換禮物！學期社員優先報名，剩下的名額開放給單堂社員。") {
+      party.desc = "一起做聖誕餅乾、交換禮物！";
+      restored++;
+    }
+    const round = db.settings?.apply;
+    if (round?.id === "round-115-2" && round.intro?.endsWith("（範例）")) {
+      const intro = round.intro.replace(/，還有社員限定活動的報名資格(?=。申請截止後)/, "");
+      if (intro !== round.intro) { round.intro = intro; restored++; }
+    }
     if (restored) save();
     db.waitlist = db.waitlist || [];   // 候補
     db.lottery = db.lottery || [];     // 抽籤登記

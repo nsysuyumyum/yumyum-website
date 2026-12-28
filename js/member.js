@@ -18,7 +18,7 @@ const TIERS = [
   { role: "general", open: "publicOpen", label: "非社員", pay: true },
 ];
 const tierIndex = role => TIERS.findIndex(t => t.role === role);
-const tiersFor = c => c.membersOnly ? TIERS.slice(0, 2) : TIERS; // 社員限定活動不開放非社員
+const tiersFor = c => c.membersOnly ? TIERS.slice(0, 2) : TIERS;
 const STAFF_NO_SIGNUP = "幹部不需要報名社課和活動，也不會算進名額。";
 const hasSignup = c => c.type === "class" || !!c.signup;
 const PHASE = {
@@ -186,14 +186,15 @@ function classCard(c) {
   return `<a class="event-card" href="event-detail.html?id=${encodeURIComponent(c.id)}">
     ${f === NO_DATE ? `<div class="event-date"><div class="m">TBA</div><div class="d" style="font-size:1.1rem">未定</div></div>`
       : `<div class="event-date"><div class="m">${MONTH[d.getMonth()]}</div><div class="d">${d.getDate()}</div><div class="w">週${WEEK[d.getDay()]}</div></div>`}
-    <div class="event-info"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? ` <span class="badge only-member">社員限定</span>` : ""}${c.sessions.length > 1 ? ` <span class="badge">${c.sessions.length} 個場次</span>` : ""}
+    <div class="event-info"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.sessions.length > 1 ? ` <span class="badge">${c.sessions.length} 個場次</span>` : ""}
       <h3>${esc(c.title)}</h3>${sessionTable(c, false, true)}</div>
     <span class="event-status ${ph.cls}">${ph.label}</span>
   </a>`;
 }
 
 /* ---------- 社課詳細頁 ---------- */
-const sessionSummary = s => [fmtDate(s.date), esc(s.time || ""), esc(s.place || "")].filter(Boolean).join(" · ");
+const sessionParts = s => [fmtDate(s.date), esc(s.time || ""), esc(s.place || "")].filter(Boolean);
+const sessionSummary = s => sessionParts(s).join(" · ");
 
 function sessionTable(c, showRemain, compact = false) {
   if (!c.sessions.length) return '<div class="form-hint">場次未定</div>';
@@ -347,8 +348,7 @@ function actionBoxInner(c, user) {
   }
   const role = user.role, my = tierIndex(role), now = phaseIndex(c);
   if (c.membersOnly && role === "general") {
-    return `<p>這是<b>社員限定活動</b>，只開放學期社員和單堂社員報名。</p>
-      <p class="form-hint" style="margin-top:8px">${siteCopy("signup","limited")}</p>`;
+    return `<p>${REG_MSG.members_only}</p>`;
   }
   if (my > now) {
     const at = openDate(c, my);
@@ -359,8 +359,7 @@ function actionBoxInner(c, user) {
   if (feeFor(c, role) && !bankReady()) return bankNotice();
   const blocked = openSessions(c).filter(s => onlyWait(c, s));
   if (blocked.length && blocked.length === openSessions(c).length) return waitlistBox(c, null, blocked);
-  const intro = role === "member" && c.type === "class" ? siteCopy("member","member")
-    : role === "member" ? "你是學期社員，有這個活動的報名資格！" : "";
+  const intro = role === "member" && c.type === "class" ? siteCopy("member","member") : "";
   return `${intro ? `<p style="margin-bottom:14px">${intro}</p>` : ""}${regForm(c, user, role)}${blocked.length ? waitlistBox(c, null, blocked) : ""}`;
 }
 
@@ -379,7 +378,7 @@ const REG_MSG = {
   not_open: "還沒到你的報名時間",
   expired: `超過 ${HOLD_HOURS} 小時沒有完成，名額已自動取消，請重新報名`,
   session_over: "這個場次已經結束了",
-  members_only: "這是社員限定活動",
+  members_only: "此帳號無法報名這場活動。",
   already_registered: "你已經報名過這堂了",
   already_waiting: "你已經在候補名單裡了",
   already_entered: "你已經登記過抽籤了",
@@ -487,7 +486,7 @@ Object.assign(PAGES, {
       if (!c || !s) return "";
       const st = REG_STATUS[r.status];
       return `<a class="session-row" href="event-detail.html?id=${encodeURIComponent(c.id)}">
-        <div class="session-date">${sessionSummary(s)}</div>
+        <div class="session-date">${sessionParts(s).join("<br>")}</div>
         <div class="session-meta"><b>${esc(c.title)}</b>${r.group ? `　第 ${r.group} 組` : ""}</div>
         <span class="event-status ${st.cls}">${st.label}</span></a>`;
     }).join("");

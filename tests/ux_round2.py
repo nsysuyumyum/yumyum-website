@@ -16,7 +16,10 @@ for role in ['guest','general','single','member','staff']:
    assert body(t).strip()
    if "-detail.html" in url:assert t.locator("#article h1, #staff-class h3").count(),(role,url)
    if url=="index":
-    assert t.locator('.hero-actions a[href="event.html"]').count()==1
+    hero = t.locator('.hero-actions a')
+    assert hero.count() == 1
+    assert hero.get_attribute('href') == ('login.html' if role=='guest' else 'profile.html')
+    assert hero.inner_text() == ('用 Google 登入 →' if role=='guest' else '我的 Profile →')
     assert t.locator('#home-events').bounding_box()['y'] < t.locator('#home-news').bounding_box()['y']
    if url.startswith("event-detail") and role=="staff":
     assert t.evaluate("Array.from(document.querySelectorAll('.admin-toolbar select')).every(s=>s.offsetWidth<=s.parentElement.clientWidth)")

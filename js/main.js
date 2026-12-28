@@ -166,16 +166,10 @@ const PAGES = {
     $("#home-news").innerHTML = db("news").slice().sort(byDateDesc).slice(0, 4).map(newsItem).join("");
     $("#home-gallery").innerHTML = db("albums").filter(albumVisible).sort(byDateDesc).slice(0, 4).map(albumCard).join("");
     $("#home-events").innerHTML = upcomingClasses().slice(0, 2).map(classCard).join("") || `<p class="empty">${siteCopy("home","noEvents")}</p>`;
-    const user = currentUser();
-    const link = $(".hero-join");
-    if (!user) {
-      $("#site-header .account-links a").title = SiteContent.text("home","signIn");
-      link.href = "membership.html";
-      return;
-    }
-    const held = user.registrations.find(r => r.status === "held" && findClass(r.classId));
-    link.href = held ? "event-detail.html?id=" + encodeURIComponent(held.classId) : "profile.html";
-    link.textContent = held ? "繼續完成報名" : SiteContent.text("home","profile");
+    const link = $("#hero-login");
+    const signedIn = !!currentUser();
+    link.href = signedIn ? "profile.html" : "login.html";
+    link.textContent = SiteContent.text("home", signedIn ? "profile" : "signIn");
   },
   news() {
     const list = $("#news-list");

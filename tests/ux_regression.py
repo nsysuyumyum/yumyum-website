@@ -62,13 +62,23 @@ t.fill("#friends", "同伴甲")
 t.evaluate("refreshSeats(findClass(getParam('id')))")
 assert t.input_value("#friends") == "同伴甲"
 go(t, "index")
-assert t.locator(".hero-join").get_attribute("href") == detail
-t.click(".hero-join")
+assert t.locator(".hero-actions a").get_attribute("href") == "profile.html"
+t.click("#hero-login")
+t.wait_for_url("**/profile.html")
+t.locator(f'.session-row[href="{detail}"]').click()
 t.once("dialog", lambda dialog: dialog.accept())
 t.click("#cancel-hold")
 t.wait_for_selector("#reg-submit")
 assert not t.locator("#done-submit").count()
 assert t.locator(".signup-steps [aria-current]").inner_text().startswith("1")
+profile = new("member", 390)
+go(profile, "profile")
+for width in [320, 390, 401, 768, 781, 1024, 1366]:
+    profile.set_viewport_size(dict(width=width, height=820))
+    date = profile.locator(".session-date").first
+    assert date.inner_text().splitlines() == ["12/1（二）", "17:30–20:30", "CM1037"]
+    assert date.evaluate("el => Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight))") == 3
+    assert profile.evaluate("document.documentElement.scrollWidth <= innerWidth")
 assert not errors, errors
 b.close()
 print("Filters, midnight, polling and selection passed")

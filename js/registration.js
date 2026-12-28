@@ -278,7 +278,7 @@ PAGES["event-detail"] = function () {
     return;
   }
   $("#article").innerHTML = `
-    <div class="article-head"><div class="meta"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${c.membersOnly ? `<span class="badge only-member">社員限定</span>` : ""}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(signupBadge(c, ph))}</div>
+    <div class="article-head"><div class="meta"><span class="badge ${esc(c.type)}">${c.type === "class" ? "社課" : "活動"}</span>${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(signupBadge(c, ph))}</div>
       <h1>${esc(c.title)}</h1></div>
     ${hasSignup(c) ? `<p class="event-fee">${feeLine(c)}</p>` : ""}
     ${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}

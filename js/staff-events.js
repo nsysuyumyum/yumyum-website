@@ -59,7 +59,7 @@ const CLASS_FIELDS = [
   { key: "desc", label: "介紹", type: "textarea", rows: 3 },
   { key: "memberOpen", label: "① 學期社員開始報名", type: "datetime-local", required: true },
   { key: "singleOpen", label: "② 單堂社員開始報名", type: "datetime-local", required: true },
-  { key: "publicOpen", label: "③ 非社員開始報名", type: "datetime-local", hint: "建議錯開時間（例如晚上 9 點）；每一級從開放時間起可以報名，前面的人也還能繼續報；社員限定活動不用填" },
+  { key: "publicOpen", label: "③ 非社員開始報名", type: "datetime-local", hint: "建議錯開時間（例如晚上 9 點）；每一級從開放時間起可以報名，前面的人也還能繼續報" },
   { key: "fee", label: "費用", type: "number", required: true },
   { key: "payers", label: "收費對象", type: "payers" },
   { key: "media", label: "社課海報、圖片或 PDF（第一張當封面）", type: "media", frame: "square" },
@@ -217,7 +217,7 @@ function renderClassStaff() {
   const held = live.filter(r => r.status === "held");
 
   box.innerHTML = `<div class="staff-panel">
-    <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・${c.type === "class" ? "社課" : "活動"}管理${c.membersOnly ? "（社員限定）" : ""}</h3><span class="spacer"></span>
+    <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・${c.type === "class" ? "社課" : "活動"}管理</h3><span class="spacer"></span>
       <button class="btn-sm" data-edit type="button">✎ 編輯${c.type === "class" ? "社課" : "活動"}資訊</button></div>
 
     ${paras(c.desc)}

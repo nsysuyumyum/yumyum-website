@@ -172,7 +172,6 @@ const Backend = (function () {
   const CONTENT = ["classes", "news", "blog", "recipes", "albums"];
   const PRIVATE = ["users", "registrations", "waitlist", "lottery", "applications", "decisions"];
   const PRIVATE_PLAN = {
-    home: ["users", "registrations"],
     profile: ["users", "registrations"],
     "event-detail": ["users", "registrations", "waitlist", "lottery"],
     membership: ["users", "applications", "decisions"],

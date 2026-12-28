@@ -8,7 +8,7 @@ const context = { hasQueue: () => false, fmtDate: d => d, remaining: s => s.capa
 vm.runInNewContext([
   main.match(/^const esc = .*$/m)[0],
   main.match(/^const paras = .*$/m)[0],
-  member.slice(member.indexOf("const sessionSummary"), member.indexOf("function regForm")),
+  member.slice(member.indexOf("const sessionParts"), member.indexOf("function regForm")),
   "this.renderText = paras;"
 ].join("\n"), context);
 
