@@ -102,7 +102,10 @@ publish()
 second.fill('[name=email]','two@example.org')
 second.click('#cms-preview')
 second.click('#cms-publish')
-assert '其他幹部已發布' in second.inner_text('#cms-status')
+second.locator('#cms-status').get_by_text('其他幹部已更新內容').wait_for()
+assert second.input_value('[name=email]')=='two@example.org'
+t.reload()
+assert t.input_value('[name=email]')=='one@example.org'
 assert not errors,errors
 print('All 3 content sections, preview, publish, FAQ, roles, conflict, bank and mobile checks passed')
 b.close()

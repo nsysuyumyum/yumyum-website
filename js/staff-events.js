@@ -90,10 +90,6 @@ function showSignin(pages, name) {
     if (e.target.closest("[data-dl]")) { saveBlob(pagesToPDF(pages), `${name}.pdf`); toast("簽到表 PDF 已下載"); }
   });
 }
-function saveBlob(blob, filename) {
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
 async function signinPages(sheets) {
   const W = 595.28, H = 841.89, M = 48, GAP = 16, HEAD = 26, SCALE = 200 / 72;   // 單位 pt；200 dpi
   let ROW = 36;

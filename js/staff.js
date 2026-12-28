@@ -107,6 +107,10 @@ function storageOk() { if (Store.save()) return true; toast("儲存失敗：瀏�
 function alertBox(lines) { toast(lines.join("；")); }
 function saved() { toast(Store.save() ? "已儲存" : "儲存失敗：瀏覽器空間不足（預覽版限制，正式版會存在雲端）"); }
 
+function saveBlob(blob, filename) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 function exportRows(cols, rows) { return [cols.map(c => c.label), ...rows.map(r => cols.map(c => c.multiline ? plainArticle(c.text(r)) : (c.text ? c.text(r) : r[c.key]) ?? ""))]; }
 // Excel 匯出用的函式庫很大（約 200 KB），按下匯出時才下載；下載失敗就改匯出 CSV
 const XLSX_SRC = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";

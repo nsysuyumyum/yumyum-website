@@ -43,6 +43,13 @@ t.fill('#members .grid-tools input','demo3@example.com')
 t.check('#members th input[type=checkbox]')
 assert t.locator('#members .grid-pick:checked').count()==1
 assert t.is_enabled('#members [data-picked]')
+with t.expect_download() as download:
+    t.click('#members [data-picked]')
+file=download.value
+assert '_已選' in file.suggested_filename
+if file.suggested_filename.endswith('.csv'):
+    rows=file.path().read_text(encoding='utf-8-sig').splitlines()
+    assert len(rows)==2 and 'demo3@example.com' in rows[1]
 t.fill('#members .grid-tools input','not-in-list')
 assert not t.locator('#members .grid-pick:checked').count()
 assert not t.is_enabled('#members [data-picked]')
@@ -120,5 +127,39 @@ assert not t.evaluate("Store.setting('recipient')")
 print('term switch, history, email mode, 4 widths OK')
 t.click('[data-section=brand]')
 assert not t.locator('#mail-delivery').is_visible()
+t=new('staff',390)
+go(t,'membership')
+assert not t.evaluate('Store.live')
+t.evaluate('''()=>{
+ const r=currentRound();
+ Store.setSetting("apply",{...r,published:true,finalized:false,semesterFee:1200,publishedAt:new Date().toISOString()});
+ for(const id of ['u-general','u-single']){
+  const u=Store.get('users',id);
+  Store.update('users',id,{feePaid:false,feeLast5:"00123",feeTransferAt:"2026-12-04 10:00",feeStatus:"reviewing"});
+  Store.insert('decisions',{roundId:r.id,sid:u.sid,decision:'member'});
+ }
+ Store.save()
+}''')
+t.reload()
+t.check('table[data-table=users] th input')
+t.click('[data-batch]')
+assert '2,400' in t.inner_text('#action-note')
+t.click('.action-dialog [value=cancel]')
+assert t.evaluate("roundLists(currentRound()).chosen.every(x=>x.feeStatus==='reviewing')")
+t.click('[data-batch]')
+t.click('.action-dialog [data-accept]')
+t.get_by_text('已確認 2 筆收款').wait_for()
+assert t.evaluate("roundLists(currentRound()).chosen.filter(x=>x.feeStatus==='paid').length===2")
+assert not t.evaluate("currentRound().finalized")
+t.evaluate("roundLists(currentRound()).chosen.forEach(u=>Store.update('users',u.id,{feePaid:false,feeStatus:'reviewing'}))")
+t.evaluate("Store.save()")
+t.reload()
+t.check('table[data-table=users] th input')
+t.click('[data-batch]')
+t.evaluate("Store.update('users',roundLists(currentRound()).chosen[1].id,{feeLast5:'00999'})")
+t.click('.action-dialog [data-accept]')
+t.get_by_text('已確認 1 筆，資料已變更').wait_for()
+assert t.evaluate("roundLists(currentRound()).chosen.find(x=>x.feeLast5==='00123').feeStatus==='paid'")
+assert t.evaluate("roundLists(currentRound()).chosen.find(x=>x.feeLast5==='00999').feeStatus==='reviewing'")
 assert not errors,errors
 b.close()
