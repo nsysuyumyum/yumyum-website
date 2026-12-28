@@ -170,7 +170,7 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
   background: var(--cream-2); color: var(--choco);
 }
 .badge.class { background: var(--choco); color: var(--cream); }
-.badge.event, #news-filters [data-v="event"].active { background: var(--lemon); color: var(--choco); }
+.badge.event { background: var(--lemon); color: var(--choco); }
 .badge.member { background: var(--pistachio); color: var(--choco); }
 .badge.notice { background: var(--lemon); color: var(--choco); }
 .news-title { font-weight: 500; }
@@ -228,6 +228,8 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 30px; }
 .filter-btn { padding: 7px 18px; border-radius: 999px; border: 1.5px solid var(--choco); font-size: .88rem; font-weight: 500; transition: .2s; }
 .filter-btn.active, .filter-btn:hover { background: var(--choco); color: var(--cream); }
+#news-filters [data-v="notice"].active { background: var(--lemon); color: var(--choco); }
+#news-filters [data-v="event"].active { background: var(--pistachio); color: var(--choco); }
 
 /* ---------- Detail / article ---------- */
 .article { background: var(--white); border-radius: var(--radius); padding: 44px 48px; box-shadow: var(--shadow); max-width: 820px; margin-inline: auto; }
