@@ -577,6 +577,24 @@ a.session-row:hover { background: var(--cream-2); }
 .pdf-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pdf-head .pdf-name { color: var(--ink); font-weight: 700; }
+
+/* 食譜的長標題、PDF 檔名和原始頁面寬度不應撐開手機版。 */
+#recipe-grid .card-title, [data-page="recipe-detail"] .article-head { overflow-wrap: anywhere; }
+[data-page="recipe-detail"] :is(.media-gallery, .pdf-block, .lightbox) { grid-template-columns: minmax(0, 1fr); }
+[data-page="recipe-detail"] :is(.pdf-block, .pdf-head, .pdf-name, .pdf-page) { min-width: 0; }
+[data-page="recipe-detail"] :is(.media-gallery, .pdf-block, .pdf-page) { width: 100%; margin-inline: auto; justify-self: center; }
+[data-page="recipe-detail"] .pdf-page img { height: auto; margin-inline: auto; }
+[data-page="recipe-detail"] .pdf-pages { white-space: nowrap; }
+[data-page="recipe-detail"] .lightbox img { max-width: 100%; }
+@media (max-width: 600px) {
+  [data-page="recipe-detail"] main > .container:has(> #article) { width: calc(100% - 16px); }
+  [data-page="recipe-detail"] .article { padding: 20px 8px 12px; }
+  [data-page="recipe-detail"] .article-head { padding: 0 6px 12px; margin-bottom: 14px; }
+  [data-page="recipe-detail"] .media-gallery { margin-top: 14px; }
+  [data-page="recipe-detail"] .pdf-block { padding: 0; gap: 10px; background: transparent; }
+  [data-page="recipe-detail"] .pdf-head { padding-inline: 6px; }
+  [data-page="recipe-detail"] .lightbox { padding-inline: 8px; }
+}
 .badge.role-single { background: var(--pistachio); color: var(--choco); }
 
 /* 權益對照 */
@@ -605,7 +623,9 @@ a.session-row:hover { background: var(--cream-2); }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 .btn:disabled { opacity: .75; cursor: wait; transform: none; }
 .wait-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.wait-list { margin: 8px 0 10px 1.3em; font-size: .88rem; display: grid; gap: 4px; }
+.wait-list { margin: 8px 0; padding: 0; list-style: none; font-size: .88rem; display: grid; gap: 8px; }
+.wait-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.wait-list button { flex: none; }
 .btn-sm:disabled { opacity: .45; cursor: not-allowed; }
 .admin-table tr.review td { background: #e9f0cf; }
 .admin-table tr.held td { background: #fbf6ee; }

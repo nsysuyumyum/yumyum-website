@@ -259,18 +259,19 @@ const Api = (function () {
     },
 
     /* ---------- 幹部 ---------- */
-    // 正式版：supabase.rpc("staff_promote_waitlist", { p_session })
-    async staffPromote(sessionId) {
+    // 正式版：supabase.rpc("staff_promote_waitlist", { p_session, p_waitlist })
+    async staffPromote(sessionId, waitlistId) {
       await wait(200);
       const [c, s] = findSession(sessionId);
       if (!s) return { ok:false, code:"not_found" };
       if (s.date < TODAY) return { ok:false, code:"session_over" };
       if (active().filter(r => r.sessionId === s.id).length >= s.capacity) return { ok: false, code: "full" };
-      const queue = Store.all("waitlist").filter(w => w.sessionId === s.id && w.status === "waiting")
-        .map(w => ({ w, u: Store.get("users", w.userId) })).filter(x => x.u)
-        .sort((a, b) => tierIndex(a.u.role) - tierIndex(b.u.role) || a.w.createdAt.localeCompare(b.w.createdAt));
-      if (!queue.length) return { ok: false, code: "empty" };
-      const { w } = queue[0], u = { ...queue[0].u, role: effectiveRole(queue[0].u) };
+      if (me()?.role !== "staff") return { ok:false, code:"forbidden" };
+      const w = Store.all("waitlist").find(x => x.id === waitlistId && x.sessionId === s.id && x.classId === c.id && x.status === "waiting");
+      const person = w && Store.get("users", w.userId);
+      if (!person) return { ok: false, code: "not_waiting" };
+      if (active().some(r => r.classId === c.id && r.userId === person.id)) return { ok:false, code:"already_registered" };
+      const u = { ...person, role: effectiveRole(person) };
       const fee = feeFor(c, u.role);
       Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: u.id, name: u.name, sid: u.sid, dept: u.dept, email: u.email,
         kind: kindOf(u.role), friends: "", last5: "", status: "held", fee, group: "" });

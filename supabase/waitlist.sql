@@ -50,7 +50,7 @@ begin
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end if;
 
-  -- 有人候補時，所有身分都要等幹部依序遞補。
+  -- 有人候補時，所有身分都要等幹部指定遞補人選。
   if exists (select from public.waitlist w where w.session_id=s.id and w.status='waiting') then
     return jsonb_build_object('ok',false,'code','waitlist_only');
   end if;

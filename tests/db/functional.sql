@@ -185,18 +185,18 @@ select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'cod
 -- 6. 候補：額滿可以候補；幹部釋出名額後手動遞補
 select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'waiting', '額滿後加入候補');
 select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'already_waiting', '不能重複候補');
-select pg_temp.check(public.staff_promote_waitlist('vip1') ->> 'code' = 'forbidden', '非幹部不能遞補');
+select pg_temp.check(public.staff_promote_waitlist('vip1',(select id from public.waitlist where session_id='vip1' and status='waiting' limit 1)) ->> 'code' = 'forbidden', '非幹部不能遞補');
 reset role;
 update registrations set status = 'cancelled' where session_id = 'vip1' and sid = 'B000000004';  -- 幹部手動釋出
 begin;
 update sessions set date=current_date-2 where id='vip1';
 select pg_temp.as_user(1);
 set local role authenticated;
-select pg_temp.check(public.staff_promote_waitlist('vip1')->>'code'='session_over','過期場次禁止遞補');
+select pg_temp.check(public.staff_promote_waitlist('vip1',(select id from public.waitlist where session_id='vip1' and status='waiting' limit 1))->>'code'='session_over','過期場次禁止遞補');
 select pg_temp.check(exists(select from waitlist where session_id='vip1' and status='waiting'),'過期遞補不異動候補名單');
 rollback;
 select pg_temp.as_user(1); set role authenticated;
-select pg_temp.check(public.staff_promote_waitlist('vip1') ->> 'code' = 'promoted', '幹部遞補候補第一位');
+select pg_temp.check(public.staff_promote_waitlist('vip1',(select id from public.waitlist where session_id='vip1' and status='waiting' limit 1)) ->> 'code' = 'promoted', '幹部指定候補者遞補');
 reset role;
 select pg_temp.check((select status from registrations where session_id = 'vip1' and sid = 'B000000040') = 'held', '遞補的人先保留名額');
 -- 付費的人：沒填末五碼不能送出；填了變成待對帳；幹部對帳後才成功

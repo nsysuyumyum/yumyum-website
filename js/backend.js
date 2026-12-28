@@ -667,8 +667,8 @@ const Backend = (function () {
     staffPublish: roundId => rpc("staff_publish_results", { p_round: roundId }, ["users", "settings", "decisions", "applications"]),
     staffSetDecision: (roundId, sid, decision) => rpc("staff_set_decision", { p_round: roundId, p_sid: sid, p_decision: decision }, ["users", "decisions"]),
     staffFinalize: roundId => rpc("staff_finalize_round", { p_round: roundId }, ["users", "settings", "applications", "decisions"]),
-    async staffPromote(sessionId) {
-      const res = await rpc("staff_promote_waitlist", { p_session: sessionId }, ["registrations", "waitlist"]);
+    async staffPromote(sessionId, waitlistId) {
+      const res = await rpc("staff_promote_waitlist", { p_session: sessionId, p_waitlist: waitlistId }, ["registrations", "waitlist"]);
       if (res && res.ok && !res.name) { const u = db.users.find(x => x.id === res.user_id); if (u) res.name = u.name; }
       return res;
     },

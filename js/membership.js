@@ -1,7 +1,7 @@
 /* =========================================================
    成為社員（membership.html）
    一般人：社員制度與權益、申請學期社員、看自己的結果、學期社員繳費（填末五碼）
-   幹部：編輯／開新一輪申請、匯出申請名單、匯回學期社員名單並自動列出候補、公布結果、社費對帳與手動遞補、定案最終名單
+   幹部：編輯／開新一輪申請、匯出申請名單、匯回學期社員名單並自動計算候補、公布結果、社費對帳與手動遞補、定案最終名單
    ========================================================= */
 
 const FEE_STATUS = { unpaid: ["待繳費", "soon"], reviewing: ["已匯款・待對帳", "soon"], paid: ["已繳清", "open"] };
@@ -184,16 +184,13 @@ function membershipStaffHTML(r) {
     ${editableTable("applications", appCols(r, decOf), apps, { noDelete: false, empty: "還沒有人申請" })}`;
   const publish = r.published
     ? `<p>✅ 已於 ${time(r.publishedAt)} 公布。申請者可以在這一頁看到自己的結果。</p>`
-    : `<div class="two-col">
-      <div class="sub-panel"><h4>學期社員中選名單</h4><textarea aria-label="學期社員中選名單" id="dec-member" rows="6" placeholder="從試算表貼上，每行一人，只要有學號就可以">${esc(decisions.filter(d => d.decision === "member").map(d => d.sid).join("\n"))}</textarea></div>
-      <div class="sub-panel"><h4>自動候補名單</h4><textarea aria-label="自動候補名單" id="dec-single" rows="6" readonly></textarea></div>
-    </div>
+    : `<div class="sub-panel"><h4>學期社員中選名單</h4><textarea aria-label="學期社員中選名單" id="dec-member" rows="6" placeholder="從試算表貼上，每行一人，只要有學號就可以">${esc(decisions.filter(d => d.decision === "member").map(d => d.sid).join("\n"))}</textarea></div>
     <div class="admin-toolbar"><button class="btn-sm dark" data-save-decisions type="button">儲存名單</button>
       <span class="form-hint" id="decision-count" aria-live="polite"></span></div>
     <p class="form-hint">只需貼上中選學號。其餘有效申請者自動列入候補，最終名單公布時仍未遞補者成為單堂社員。</p>
     ${unknown.length ? `<p class="form-hint" style="color:var(--caramel-dark)">⚠️ 名單裡有 ${unknown.length} 個學號沒有申請紀錄：${unknown.map(d => esc(d.sid)).join("、")}</p>` : ""}
     <p class="form-hint" id="publish-msg" role="status" style="color:var(--caramel-dark)"></p>
-    <p class="form-hint">公布後進入社費對帳；身分組要到對帳結束、儲存最終名單時才更新。直接按公布也會先儲存上面兩份名單。</p>
+    <p class="form-hint">公布後進入社費對帳；身分組要到對帳結束、儲存最終名單時才更新。直接按「公布結果」也會先儲存名單。</p>
     <button class="btn-sm caramel" data-publish type="button">公布結果</button>`;
   const newRound = `<div class="admin-toolbar"><button class="btn-sm caramel" data-new-round type="button">＋ 開新一輪申請</button></div>`;
   const finals = r.finalMembers || [];
@@ -249,7 +246,6 @@ function bindMembershipStaff(box, r, rerender) {
     const eligible = eligibleApplicants(r.id);
     const sg = [...eligible].filter(sid => !selected.has(sid));
     const bad = m.filter(sid => !eligible.has(sid));
-    box.querySelector("#dec-single").value = sg.join("\n");
     box.querySelector("#decision-count").textContent = `中選 ${m.length-bad.length} 人、候補 ${sg.length} 人` + (bad.length ? `，另有 ${bad.length} 個無效學號` : "");
     return {m,sg,bad};
   }

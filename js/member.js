@@ -201,7 +201,7 @@ function sessionTable(c, showRemain, compact = false) {
     <div class="schedule-line">
       <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg>${fmtDate(s.date)}　${esc(s.time || "時間待定")}</span>
       <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12Z"/><circle cx="12" cy="10" r="3"/></svg>${esc(s.place || "地點待定")}</span>
-      ${!compact && hasQueue(s) ? '<div class="session-seats">候補中・僅開放排隊</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
+      ${!compact && hasQueue(s) ? '<div class="session-seats">僅開放候補</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
     </div>`).join("")}</div>`;
 }
 
@@ -335,9 +335,8 @@ function actionBoxInner(c, user) {
   }
   const waiting = Store.all("waitlist").find(w => w.classId === c.id && w.userId === user.id && w.status === "waiting");
   if (waiting) {
-    const pos = Store.all("waitlist").filter(w => w.sessionId === waiting.sessionId && w.status === "waiting" && w.createdAt <= waiting.createdAt).length;
     const s = c.sessions.find(x => x.id === waiting.sessionId) || {};
-    return `<p><span class="event-status soon">候補中</span></p><p style="margin-top:10px">你在 <b>${sessionSummary(s)}</b> 場次的候補名單，目前第 <b>${pos}</b> 位。${siteCopy("signup","inQueue")}</p>`;
+    return `<p><span class="event-status soon">候補中</span></p><p style="margin-top:10px">你在 <b>${sessionSummary(s)}</b> 場次的候補名單中。${siteCopy("signup","inQueue")}</p>`;
   }
   const role = user.role, my = tierIndex(role), now = phaseIndex(c);
   if (c.membersOnly && role === "general") {

@@ -777,11 +777,22 @@ function renderClassStaff() {
     }
   });
   box.querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", async () => {
-    if (b.dataset.paid === "true" && !bankReady()) return toast("請先完成收款設定");
-    b.disabled = true;
-    const r = await Api.staffPromote(b.dataset.promote);
-    toast(r.ok ? `已遞補 ${r.name}，他會看到保留名額並完成報名（自動寄送遞補通知）` : r.code === "session_over" ? "這個場次已結束，不能遞補" : r.code === "full" ? "這個場次還是滿的" : "沒有人在候補");
-    rerender();
+    const w = Store.get("waitlist", b.dataset.promote);
+    const u = w && Store.get("users", w.userId);
+    if (!u || w.status !== "waiting") return toast("候補名單已變更，請重新整理");
+    if (feeFor(c, effectiveRole(u)) > 0 && !bankReady()) return toast("請先完成收款設定");
+    const panel = b.closest(".sub-panel");
+    if (!confirm(`確定遞補 ${u.name}（${u.sid}）至 ${panel.querySelector("b").textContent}？\n系統將保留名額 ${HOLD_HOURS} 小時並自動寄送通知信。`)) return;
+    panel.querySelectorAll("[data-promote]").forEach(btn => btn.disabled = true);
+    try {
+      const r = await Api.staffPromote(w.sessionId, w.id);
+      const errors = { session_over: "這個場次已結束，不能遞補", full: "這個場次已額滿", not_waiting: "此人已不在候補名單", already_registered: "此人已有報名紀錄", forbidden: "沒有遞補權限" };
+      await refreshSeats(c);
+      rerender();
+      toast(r.ok ? `已遞補 ${r.name}，系統將自動寄送通知信` : errors[r.code] || "無法確認遞補結果，請重新整理查看名單");
+    } catch {
+      toast("無法確認遞補結果，請重新整理查看名單");
+    }
   }));
   const runLot = box.querySelector("[data-run-lottery]");
   if (runLot) runLot.addEventListener("click", async () => {
@@ -808,15 +819,16 @@ function renderClassStaff() {
 
 function waitlistPanel(c) {
   const rows = Store.all("waitlist").filter(w => w.classId === c.id && w.status === "waiting");
-  if (!rows.length) return `<h4 class="staff-h">候補名單</h4><p class="form-hint">目前沒有人候補。額滿後報名的人可以排候補，名額釋出後在這裡手動遞補。</p>`;
+  if (!rows.length) return `<h4 class="staff-h">候補名單</h4><p class="form-hint">目前沒有人候補。額滿後報名的人可以加入候補，名額釋出後在這裡手動遞補。</p>`;
   return `<h4 class="staff-h">候補名單（${rows.length}）</h4>
-    <p class="form-hint" style="margin-bottom:8px">有候補者時，釋出的名額不開放直接報名。請按「遞補下一位」：依身分順序、再依排隊先後。被遞補的人會先保留名額，${HOLD_HOURS} 小時內自己完成報名。</p>
+    <p class="form-hint" style="margin-bottom:8px">有候補者時，釋出的名額不開放直接報名。請選擇要遞補的成員。確認後系統會自動寄信，並保留名額 ${HOLD_HOURS} 小時。</p>
     <div class="wait-grid">${c.sessions.map(s => {
       const q = rows.filter(w => w.sessionId === s.id).map(w => ({ w, u: Store.get("users", w.userId) })).filter(x => x.u)
-        .sort((a, b) => tierIndex(a.u.role) - tierIndex(b.u.role) || a.w.createdAt.localeCompare(b.w.createdAt));
+        .sort((a, b) => a.w.createdAt.localeCompare(b.w.createdAt));
+      const disabled = s.date < TODAY ? "場次已結束" : remaining(s) <= 0 ? "沒有空位" : "";
       return `<div class="sub-panel"><b>${sessionSummary(s)}</b>　剩 ${remaining(s)} 位・候補 ${q.length} 人
-        <ol class="wait-list">${q.map(({ u }) => `<li>${esc(u.name)} <span class="badge role-${ROLE[u.role].cls}">${ROLE[u.role].label}</span></li>`).join("") || "<li class='form-hint'>沒有人</li>"}</ol>
-        ${q.length ? `<button class="btn-sm dark" data-promote="${esc(s.id)}" data-paid="${feeFor(c, effectiveRole(q[0].u)) > 0}" type="button" ${s.date < TODAY ? "disabled title='場次已結束'" : remaining(s) <= 0 ? "disabled title='沒有空位'" : ""}>遞補下一位</button>` : ""}</div>`;
+        <ul class="wait-list">${q.map(({ w, u }) => `<li><span>${esc(u.name)} <span class="badge role-${ROLE[u.role].cls}">${ROLE[u.role].label}</span><br><small>${esc(u.sid)}</small></span>
+          <button class="btn-sm dark" type="button" data-promote="${esc(w.id)}" aria-label="遞補 ${esc(u.name)} ${esc(u.sid)}" ${disabled ? `disabled title="${disabled}"` : ""}>遞補</button></li>`).join("") || "<li class='form-hint'>沒有人</li>"}</ul></div>`;
     }).join("")}</div>`;
 }
 function lotteryPanel(c) {
