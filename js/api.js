@@ -33,8 +33,8 @@ const Api = (function () {
   const validTransfer = t => {
     const m = /^(\d{4})-(\d{2})-(\d{2}) ([01]\d|2[0-3]):([0-5]\d)$/.exec(t || "");
     if (!m) return false;
-    const d = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
-    return d.getDate() === +m[3] && d.getTime() <= Date.now() + serverOffset + 5 * 60e3;
+    const ms = Date.parse(t.replace(" ", "T") + ":00+08:00");
+    return Number.isFinite(ms) && taipeiTime(ms).slice(0, 10) === t.slice(0, 10) && ms <= Date.now() + serverOffset + 5 * 60e3;
   };
   const nowStr = () => NOW();
   const active = () => activeRegs();   // 會先取消逾期 24 小時的保留名額
@@ -73,13 +73,13 @@ const Api = (function () {
       const [c, s] = findSession(sessionId);
       if (!s) return { ok: false, code: "not_found" };
       const err = eligible(c, p); if (err) return err;
-      if (s.date < TODAY) return { ok: false, code: "session_over" };
+      if (s.date < today()) return { ok: false, code: "session_over" };
       if (c.mode === "lottery") return { ok: false, code: "use_lottery" };
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
       if (queued(s.id)) return { ok: false, code: "waitlist_only" };
       const cnt = active().filter(r => r.sessionId === s.id).length;
       if (cnt >= s.capacity) {
-        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id && !queued(x.id) && x.date >= TODAY).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
+        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id && !queued(x.id) && x.date >= today()).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
       }
       const fee = feeFor(c, p.role);
       const r = Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: p.id, name: p.name, sid: p.sid, dept: p.dept, email: p.email,
@@ -135,7 +135,7 @@ const Api = (function () {
       const err = eligible(c, p); if (err) return err;
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
       if (Store.all("waitlist").some(w => w.classId === c.id && w.userId === p.id && w.status === "waiting")) return { ok: false, code: "already_waiting" };
-      if (s.date < TODAY || c.mode === "lottery") return { ok:false, code:"session_over" };
+      if (s.date < today() || c.mode === "lottery") return { ok:false, code:"session_over" };
       if (!queued(s.id) && active().filter(r => r.sessionId === s.id).length < s.capacity) return { ok:false, code:"seat_available" };
       Store.insert("waitlist", { classId: c.id, sessionId: s.id, userId: p.id, status: "waiting" });
       return { ok: true, code: "waiting", position: Store.all("waitlist").filter(w => w.sessionId === s.id && w.status === "waiting").length };
@@ -148,7 +148,7 @@ const Api = (function () {
       if (!p) return { ok: false, code: "login_required" };
       const [c, s] = findSession(sessionId);
       if (!s) return { ok:false, code:"not_found" };
-      if (s.date < TODAY) return { ok:false, code:"session_over" };
+      if (s.date < today()) return { ok:false, code:"session_over" };
       if (c.mode !== "lottery") return { ok: false, code: "not_lottery" };
       const err = eligible(c, p); if (err) return err;
       if (Store.all("lottery").some(e => e.classId === c.id && e.userId === p.id)) return { ok: false, code: "already_entered" };
@@ -228,7 +228,7 @@ const Api = (function () {
       const u = Store.all("users").find(x => String(x.sid || "").toUpperCase() === sid);
       if (!d || !u) return { ok: false, code: "not_found" };
       if (decision === "single" && u.feeStatus === "paid") return { ok: false, code: "already_paid" };
-      if (decision === "member" && r.feeDue && r.feeDue < TODAY) return { ok:false, code:"overdue" };
+      if (decision === "member" && r.feeDue && r.feeDue < today()) return { ok:false, code:"overdue" };
       if (decision === "member" && d.decision !== "single") return { ok:false, code:"not_waiting" };
       d.promoted = decision === "member" && d.decision === "single";
       d.offerRequested = d.promoted;
@@ -264,7 +264,7 @@ const Api = (function () {
       await wait(200);
       const [c, s] = findSession(sessionId);
       if (!s) return { ok:false, code:"not_found" };
-      if (s.date < TODAY) return { ok:false, code:"session_over" };
+      if (s.date < today()) return { ok:false, code:"session_over" };
       if (active().filter(r => r.sessionId === s.id).length >= s.capacity) return { ok: false, code: "full" };
       if (me()?.role !== "staff") return { ok:false, code:"forbidden" };
       const w = Store.all("waitlist").find(x => x.id === waitlistId && x.sessionId === s.id && x.classId === c.id && x.status === "waiting");

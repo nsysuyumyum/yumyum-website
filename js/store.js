@@ -65,7 +65,7 @@ const Store = (function () {
     if (hooks) return db;
     try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
     if (!db || !db.users) { db = seed(); save(); }
-    // 預覽用的預設帳號（左下角切換身分用：陳社長、王小明…）：被刪掉就補回預設資料；身分組固定成切換選單上的身分
+    // 預覽用的預設帳號（頁尾切換身分用：陳社長、王小明…）：被刪掉就補回預設資料；身分組固定成切換選單上的身分
     // （例如「非社員」一定是非社員），被改掉的話改回來，其他資料不動
     let restored = 0;
     Object.entries(DEMO_USERS).forEach(([k, u]) => {

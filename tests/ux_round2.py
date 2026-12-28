@@ -15,7 +15,9 @@ for role in ['guest','general','single','member','staff']:
    t.wait_for_timeout(130)
    assert body(t).strip()
    if "-detail.html" in url:assert t.locator("#article h1, #staff-class h3").count(),(role,url)
-   if url=="index":assert not t.locator('.hero-actions a[href="event.html"]').count()
+   if url=="index":
+    assert t.locator('.hero-actions a[href="event.html"]').count()==1
+    assert t.locator('#home-events').bounding_box()['y'] < t.locator('#home-news').bounding_box()['y']
    if url.startswith("event-detail") and role=="staff":
     assert t.evaluate("Array.from(document.querySelectorAll('.admin-toolbar select')).every(s=>s.offsetWidth<=s.parentElement.clientWidth)")
     t.screenshot(path=out/("admin-mobile.png" if w==360 else "admin.png"),full_page=True)

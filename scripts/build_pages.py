@@ -84,7 +84,7 @@ HEAD = """<!DOCTYPE html>
 <link rel="stylesheet" href="{style}">
 {scripts}
 </head>
-<body data-page="{page}">
+<body data-page="{page}"{admin}>
 <div id="site-header">{header}</div>
 <main>
 """
@@ -120,31 +120,33 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
     <div>
       <span class="slide-tag">YUMYUM</span>
       <h2>中山大學<br>甜點研究社</h2>
+      <p class="hero-intro">從攪拌到出爐，和我們一起學做甜點。</p>
       <div class="hero-actions">
-          <a href="login.html" class="btn" id="hero-login">用 Google 登入 →</a>
+        <a href="event.html" class="btn hero-events">查看近期社課 →</a>
+        <a href="membership.html" class="btn outline hero-join">成為社員</a>
       </div>
     </div>
-    <div class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
+    <div aria-hidden="true" class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
   </div>
 </section>
 
 <section class="section alt">
   <div class="container">
     <div class="section-head">
-      <h2 class="section-title"><span class="en">NEWS</span><span class="zh">最新公告</span></h2>
-      <a class="view-more" href="news.html">VIEW MORE →</a>
+      <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期社課・活動</span></h2>
+      <a class="view-more" href="event.html">VIEW MORE →</a>
     </div>
-    <ul class="news-list" id="home-news"></ul>
+    <div class="event-list" id="home-events"></div>
   </div>
 </section>
 
 <section class="section">
   <div class="container">
     <div class="section-head">
-      <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期社課・活動</span></h2>
-      <a class="view-more" href="event.html">VIEW MORE →</a>
+      <h2 class="section-title"><span class="en">NEWS</span><span class="zh">最新公告</span></h2>
+      <a class="view-more" href="news.html">VIEW MORE →</a>
     </div>
-    <div class="event-list" id="home-events"></div>
+    <ul class="news-list" id="home-news"></ul>
   </div>
 </section>
 
@@ -236,7 +238,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
       <p class="form-hint" style="margin-top:10px">完成後是「非社員」。學期社員請在學期初的申請期間另外申請，沒抽中也會成為單堂社員。</p>
     </form>
   </div>
-  <p class="form-hint preview-note" style="text-align:center;margin-top:16px">※ 預覽版：按下按鈕會模擬第一次用 Google 登入，也可以用左下角切換身分</p>
+  <p class="form-hint preview-note" style="text-align:center;margin-top:16px">※ 預覽版：按下按鈕會模擬第一次用 Google 登入，也可以用頁尾切換身分</p>
 </section>""")
 
 pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問題", "FAQ") + """
@@ -312,16 +314,24 @@ shell = json.loads(subprocess.check_output(
 
 for name, (title, page, body) in pages.items():
     modules = ["navigation", "data", "store", "media", "main", "member", "api", "backend"]
+    if page == "event-detail":
+        modules.append("registration")
     if page in ("event-detail", "grouping"):
         modules.append("grouping")
-    modules.extend(["staff", "content"])
+    modules.append("content")
+    admin = ""
+    if page in ("about", "news", "news-detail", "gallery", "gallery-detail", "recipe", "recipe-detail",
+                "event", "event-detail", "members", "membership"):
+        extra = {"event":"events", "event-detail":"events", "members":"members", "membership":"membership"}.get(page)
+        files = ["staff"] + (["staff-" + extra] if extra else [])
+        admin = ' data-admin="' + " ".join(asset("js/" + m + ".js") for m in files) + '"'
     if page in ("content", "faq"):
         modules.append("content-editor")
     if page == "membership":
         modules.append("membership")
     scripts = "\n".join(f'<script defer src="{asset("js/" + m + ".js")}"></script>' for m in modules)
     preload = '<link rel="preload" as="script" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js">' if page in ("login", "event-detail") else ""
-    head = HEAD.format(preload=preload, title=title, page=page, seo=seo_tags(name, title),
+    head = HEAD.format(admin=admin, preload=preload, title=title, page=page, seo=seo_tags(name, title),
                        header=shell["headers"][page], style=asset("css/style.css"), scripts=scripts)
     body = body.replace('data-art="cupcake"></div>', 'data-art="cupcake">' + shell["cupcake"] + '</div>')
     html = head + body + FOOT.format(footer=shell["footer"])

@@ -1,12 +1,12 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 from datetime import datetime
-import json
-out=Path('ux-results/content')
+import json, os
+out=Path(os.getenv('UX_OUT', 'ux-results/content'))
 out.mkdir(exist_ok=True,parents=True)
 errors=[]
 p=sync_playwright().start()
-b=p.chromium.launch(channel='msedge')
+b=p.chromium.launch(channel=os.getenv('UX_CHANNEL', 'msedge') or None)
 print(b.version)
 def new(role,w=375,date='2026-12-04T12:00:00+08:00',bank=True):
  t=b.new_context(viewport=dict(width=w,height=812),timezone_id='Asia/Taipei',locale='zh-TW').new_page()

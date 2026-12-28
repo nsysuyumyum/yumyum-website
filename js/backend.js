@@ -172,6 +172,7 @@ const Backend = (function () {
   const CONTENT = ["classes", "news", "blog", "recipes", "albums"];
   const PRIVATE = ["users", "registrations", "waitlist", "lottery", "applications", "decisions"];
   const PRIVATE_PLAN = {
+    home: ["users", "registrations"],
     profile: ["users", "registrations"],
     "event-detail": ["users", "registrations", "waitlist", "lottery"],
     membership: ["users", "applications", "decisions"],
@@ -188,7 +189,7 @@ const Backend = (function () {
   const loaded = new Set();        // 這一頁讀過的表（重新讀取時只讀這些）
   let plan = {};
   const pageId = () => new URLSearchParams(location.search).get("id") || "";
-  const isUpcoming = c => !c.sessions.length || c.sessions.some(s => s.date >= TODAY);
+  const isUpcoming = c => !c.sessions.length || c.sessions.some(s => s.date >= today());
 
   async function selectRows(t, mode) {
     const table = MAP[t].table, col = HEAVY[t];
@@ -607,7 +608,7 @@ const Backend = (function () {
       const { error } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: new URL("login.html", location.href).href } });
       if (error) throw error;
     },
-    async signOut() { await ready(); clearCache(); await client.auth.signOut(); },
+    async signOut() { await ready(); clearCache(); const { error } = await client.auth.signOut(); if (error) throw error; },
     async createProfile({ name, sid, dept }) {   // 第一次登入：只送姓名、學號、系級、信箱（其他欄位資料庫會強制用預設值）
       await ready();
       const { error } = await client.from("profiles").insert({ id: session.user.id, email: session.user.email, name, sid, dept });
@@ -634,10 +635,10 @@ const Backend = (function () {
       p_action: action, p_title: title,
     }),
     async serverNow() { await ready(); return new Date(await q(client.rpc("server_now"))); },
-    async seatCounts(classId) {
+    async seatCounts(classId, current = () => true) {
       await ready();
       const rows = await q(client.rpc("seat_counts", { p_class: classId }));
-      rows.forEach(r => { seatMap[r.session_id] = r; });
+      if (current()) rows.forEach(r => { seatMap[r.session_id] = r; });
       return rows;
     },
     async register(sessionId, requestId) {

@@ -165,15 +165,22 @@ const PAGES = {
   home() {
     $("#home-news").innerHTML = db("news").slice().sort(byDateDesc).slice(0, 4).map(newsItem).join("");
     $("#home-gallery").innerHTML = db("albums").filter(albumVisible).sort(byDateDesc).slice(0, 4).map(albumCard).join("");
-    // 首頁主畫面：已登入就改成前往 Profile
-    const login = $("#hero-login");
-    if (login && typeof currentUser === "function" && currentUser()) { login.href = "profile.html"; login.textContent = SiteContent.text("home","profile"); }
+    $("#home-events").innerHTML = upcomingClasses().slice(0, 2).map(classCard).join("") || `<p class="empty">${siteCopy("home","noEvents")}</p>`;
+    const user = currentUser();
+    const link = $(".hero-join");
+    if (!user) {
+      $("#site-header .account-links a").title = SiteContent.text("home","signIn");
+      link.href = "membership.html";
+      return;
+    }
+    const held = user.registrations.find(r => r.status === "held" && findClass(r.classId));
+    link.href = held ? "event-detail.html?id=" + encodeURIComponent(held.classId) : "profile.html";
+    link.textContent = held ? "繼續完成報名" : SiteContent.text("home","profile");
   },
   news() {
     const list = $("#news-list");
     const draw = t => list.innerHTML = db("news").filter(n => t === "all" || newsCategory(n) === t).sort(byDateDesc).map(newsItem).join("") || `<li class="empty">${siteCopy("home","noNews")}</li>`;
     filters("#news-filters", Object.entries(NEWS_TYPE), draw);
-    draw("all");
   },
   "news-detail"() {
     const n = Store.get("news", getParam("id"));
@@ -263,8 +270,10 @@ const PAGES = {
 
 function filters(sel, opts, onPick) {
   const wrap = $(sel);
-  wrap.innerHTML = opts.map(([v, l]) => `<button class="filter-btn" aria-pressed="false" data-v="${v}">${l}</button>`).join("");
-  wrap.addEventListener("click", e => {
+  const previous = wrap.querySelector(".active")?.dataset.v;
+  const current = opts.some(([v]) => v === previous) ? previous : "all";
+  wrap.innerHTML = opts.map(([v, l]) => `<button class="filter-btn${current === v ? " active" : ""}" aria-pressed="${current === v}" data-v="${v}">${l}</button>`).join("");
+  wrap.onclick = e => {
     const b = e.target.closest(".filter-btn");
     if (!b) return;
     const selected = !b.classList.contains("active");
@@ -273,7 +282,47 @@ function filters(sel, opts, onPick) {
       x.setAttribute("aria-pressed", String(selected && x === b));
     });
     onPick(selected ? b.dataset.v : "all");
-  });
+  };
+  onPick(current);
+}
+
+const isStaff = (area = "operations") => { const u = typeof currentUser === "function" && currentUser(); return !!u && u.role === "staff" && (!Store.live || Backend.canManage(area)); };
+
+function toast(msg) {
+  let t = $(".toast");
+  if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove("show"), 2800);
+}
+// 模組路徑由建置程式依頁面產生，只有通過權限檢查才下載。
+let adminReady;
+async function renderPage() {
+  const { page, admin } = document.body.dataset;
+  const area = ["event", "event-detail", "members", "membership"].includes(page) ? "operations" : "content";
+  if (admin && isStaff(area)) {
+    adminReady ??= Promise.all(admin.split(" ").map(src => new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.async = false;
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    })));
+    try { await adminReady; }
+    catch {
+      document.querySelector("main").insertAdjacentHTML("afterbegin",
+        '<p role="alert" class="notice-box">幹部工具載入失敗，請重新整理。</p>');
+      return;
+    }
+  } else if (page === "members") {
+    $("#members").innerHTML = '<div class="notice-box"><h3>這裡是幹部專用頁面</h3><p>只有具社務管理權限的幹部可以進入。</p></div>';
+    return;
+  }
+  SiteContent.apply();
+  updateAccount();
+  await PAGES[page]?.();
 }
 
 /* ---------- 啟動 ---------- */
@@ -296,14 +345,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
   document.documentElement.classList.remove("loading-data");
-  SiteContent.apply();
-  updateAccount();
-  if (typeof renderDemoBar === "function") renderDemoBar();
-  const p = PAGES[document.body.dataset.page];
-  if (p) p();
-  // 正式版：先顯示的是上次看過的內容，最新資料讀完有變化就重畫
-  if (typeof Backend !== "undefined" && Backend.live && Backend.refreshed) {
-    Backend.refreshed.then(changed => { if (changed) { SiteContent.apply(); updateAccount(); if (p) p(); } }).catch(() => console.warn("更新資料失敗"));
+  renderDemoBar();
+  await renderPage();
+  if (Backend.live && Backend.refreshed) {
+    Backend.refreshed.then(changed => changed && renderPage()).catch(() => console.warn("更新資料失敗"));
   }
 });
 // CSV 和剪貼簿會由試算表推斷型別。只在輸出時處理文字，不改變原始資料。

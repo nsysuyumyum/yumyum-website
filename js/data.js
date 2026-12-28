@@ -70,9 +70,6 @@ const NEWS = [
    capacity 是每個場次的名額，剩餘名額會依報名資料自動計算。
    注意：後台修改過的資料存在資料庫（預覽版是瀏覽器），改這裡只影響第一次載入的範例。
    ========================================================= */
-function localISO(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
-const TODAY = localISO(new Date()); // 預覽時想看不同階段，可改成固定日期，例如 "2026-11-24"
-
 const CLASSES = [
   {
     id: "gingerbread", title: "聖誕薑餅屋（範例）", art: "cookie", tone: "t-caramel", type: "class",

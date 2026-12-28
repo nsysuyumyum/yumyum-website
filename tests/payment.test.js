@@ -2,7 +2,8 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const source = fs.readFileSync("js/api.js","utf8");
+const clock = fs.readFileSync("js/member.js","utf8").match(/^const taipeiTime = .*$/m)[0];
+const source = clock + "\n" + fs.readFileSync("js/api.js","utf8");
 
 function demo(fee) {
   const reg = {id:"registration", userId:"student", fee, status:"held"};

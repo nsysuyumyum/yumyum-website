@@ -10,7 +10,7 @@ const SiteContent = (() => {
     }],
     home: ["首頁與內容列表", "content", {
       title:["首頁大標題","中山大學\n甜點研究社","long"], events:["首頁社課區","近期社課・活動"],
-      signIn:["登入按鈕","用 Google 登入 →"], profile:["登入後按鈕","我的 Profile →"],
+      signIn:["首頁登入提示","用 Google 登入 →"], profile:["登入後按鈕","我的報名"],
       more:["查看更多","VIEW MORE →"], upcoming:["近期列表","即將舉行"], archive:["過去列表","過去的社課與活動"],
       noEvents:["沒有近期社課","目前沒有即將舉行的社課"], noNews:["沒有公告","目前沒有公告"],
       noAlbums:["沒有相簿","還沒有相簿"], noRecipes:["沒有食譜","還沒有食譜"],
@@ -160,9 +160,13 @@ const SiteContent = (() => {
     }
     if (key==="home") {
       put(".hero-card h2",text("home","title"));
-      put("#hero-login",text("home","signIn"));
-      put(".section-head .view-more",text("home","more"));
-      document.querySelectorAll(".section-title .zh").forEach((el,i)=>el.textContent=[text("nav","news"),text("home","events"),text("nav","gallery")][i]);
+      put(".hero-join",text("nav","membership"));
+      for (const [id, page] of [["events","event"], ["news","news"], ["gallery","gallery"]]) {
+        const section = $("#home-" + id).closest("section");
+        section.querySelector(".view-more").textContent = text("home","more");
+        section.querySelector(".section-title .en").textContent = text("nav",page+"En");
+        section.querySelector(".section-title .zh").textContent = page === "event" ? text("home","events") : text("nav",page);
+      }
     }
     if (key==="event") document.querySelectorAll(".section-title .zh").forEach((el,i)=>el.textContent=text("home",i?"archive":"upcoming"));
     if(key==="faq") {
@@ -171,7 +175,6 @@ const SiteContent = (() => {
       link.parentNode.replaceChildren(text("member","faqIntro")+" ",link,"。");
     }
     if(key==="grouping")put("#g-input + .form-hint",text("signup","tool"));
-    if(key==="home")document.querySelectorAll(".section-title .en").forEach((el,i)=>el.textContent=text("nav",["newsEn","eventEn","galleryEn"][i]));
     if (key==="login") {
       put("#login-step h3",text("login","welcome"));
       put("#login-step p:first-of-type",text("login","guide"));
