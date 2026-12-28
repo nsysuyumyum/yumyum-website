@@ -13,10 +13,10 @@ function bindRegistration(c) {
     btn.innerHTML = `<span class="spinner"></span> 處理中，請不要關閉頁面…`;
     msg.textContent = "";
     form.dataset.rid = form.dataset.rid || newRequestId();   // 同一次送出（含重試）用同一個編號
-    const sid = form.session.value;
+    const sid = form.session.value, requestId = form.dataset.rid;
     let res;
     try {
-      res = await callWithRetry(() => form.dataset.mode === "lottery" ? Api.lotteryEnter(sid, form.dataset.rid) : Api.register(sid, form.dataset.rid));
+      res = await callWithRetry(() => form.dataset.mode === "lottery" ? Api.lotteryEnter(sid, requestId) : Api.register(sid, requestId));
     } catch {
       btn.disabled = false; btn.textContent = label;
       msg.innerHTML = `<b>網路不穩，報名沒有送出</b>，請再按一次（不會重複報名）。`;
@@ -65,6 +65,18 @@ function bindCompletion(c) {
   });
   const f = $("#done-form");
   if (!f) return;
+  const reg = Store.get("registrations", f.dataset.reg);
+  const warning = $("#expiry-warning");
+  function warnExpiry() {
+    if (!warning?.isConnected || !reg) return;
+    const left = holdExpiry(reg).getTime() - Date.now() - serverOffset;
+    warning.hidden = left > 30 * 60000;
+    if (!warning.hidden) warning.textContent = left > 0
+      ? `保留名額剩下 ${Math.ceil(left / 60000)} 分鐘，請在期限內完成報名。`
+      : "保留已逾期，請勿匯款。若已匯款請聯絡幹部。";
+    if (left > 0) setTimeout(warnExpiry, Math.min(left, 60000));
+  }
+  warnExpiry();
   const key = `ym-companions:${currentUserId()}:${f.dataset.reg}`;
   const hint = document.createElement("p");
   hint.className = "form-hint";
@@ -93,11 +105,16 @@ function bindCompletion(c) {
     if (!f.reportValidity()) return;
     const btn = $("#done-submit"), msg = $("#done-msg");
     if (btn.disabled || cancel?.disabled) return;
+    const transfer = readTransferTime(f), friends = f.friends.value.trim(), last5 = f.last5?.value.trim() || "";
+    if (transfer && !holdExpired(reg)) {
+      if (transfer < holdMinute(reg)) { msg.textContent = REG_MSG.before_hold; return; }
+      if (transfer > NOW().slice(0,16).replace("T"," ")) { msg.textContent = REG_MSG.transfer_at_required; return; }
+    }
     btn.disabled = true;
     const label = btn.textContent;
     btn.innerHTML = `<span class="spinner"></span> 送出中…`;
     let res;
-    try { res = await callWithRetry(() => Api.complete(f.dataset.reg, f.friends.value.trim(), f.last5 ? f.last5.value.trim() : "", readTransferTime(f))); }
+    try { res = await callWithRetry(() => Api.complete(f.dataset.reg, friends, last5, transfer)); }
     catch { btn.disabled = false; btn.textContent = label; msg.innerHTML = "<b>網路不穩，沒有送出</b>，請再按一次。"; return; }
     if (res.ok || res.code === "expired") {
       try { sessionStorage.removeItem(key); } catch {}

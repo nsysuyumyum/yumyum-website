@@ -89,14 +89,26 @@ function bindTables(root, { onEdit, onDelete, after } = {}) {
     const el = e.target, tr = el.closest("tr[data-id]"), tb = el.closest("table[data-table]");
     if (!tr || !tb || !el.dataset.k) return;
     let val = el.type === "checkbox" ? el.checked : el.value;
-    if (el.type === "number") val = +val;
+    if (el.type === "number") {
+      if (!val || !Number.isInteger(+val) || +val < 0 || +val > 2147483647) {
+        el.value = el.defaultValue; toast("請填寫非負整數"); return;
+      }
+      val = +val;
+    }
+    if (["name","title","dept"].includes(el.dataset.k) && !String(val).trim() && (tb.dataset.table === "users" || el.dataset.k !== "dept")) {
+      el.value = el.defaultValue; toast("請勿只填空白"); return;
+    }
+    if (el.dataset.k === "sid" && val && !/^[A-Z]\d{9}$/.test(val)) {
+      el.value = el.defaultValue; toast("學號格式錯誤"); return;
+    }
     const res = onEdit ? onEdit(tb.dataset.table, tr.dataset.id, el.dataset.k, val) : true;
     if (typeof res === "string") {
-      const row = Store.get(tb.dataset.table, tr.dataset.id), old = row ? row[el.dataset.k] : "";
+      const row = Store.all(tb.dataset.table)?.find(x => String(x.id) === tr.dataset.id), old = row ? row[el.dataset.k] : el.defaultValue;
       if (el.type === "checkbox") el.checked = !!old; else el.value = old ?? "";
       toast(res); return;
     }
     if (res !== false) Store.update(tb.dataset.table, tr.dataset.id, { [el.dataset.k]: val });
+    if (el.tagName === "INPUT") el.defaultValue = el.value;
     toast("已儲存");
     after && after(el.dataset.k);
   });
@@ -105,7 +117,9 @@ function bindTables(root, { onEdit, onDelete, after } = {}) {
     if (!b) return;
     const tr = b.closest("tr[data-id]"), tb = b.closest("table[data-table]");
     if (tr.dataset.confirm !== "1") {
-      tr.dataset.confirm = "1"; b.textContent = "確定刪除？"; b.classList.add("danger");
+      tr.dataset.confirm = "1"; const record = Store.all(tb.dataset.table)?.find(x => String(x.id) === tr.dataset.id);
+      const label = record?.name || record?.title || tr.querySelector("input")?.value || "這筆資料";
+      b.textContent = `確定刪除「${label}」？`; b.classList.add("danger");
       setTimeout(() => { tr.dataset.confirm = ""; b.textContent = "✕"; b.classList.remove("danger"); }, 2500);
       return;
     }
@@ -159,10 +173,13 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     </form></div>`;
   const close = () => wrap.remove();
   wrap.addEventListener("click", e => {
-    if (e.target === wrap || e.target.closest("[data-close]")) close();
+    if (e.target === wrap || e.target.closest("[data-close]")) {
+      if (!wrap.querySelector("[data-dirty]") || confirm("變更尚未儲存，確定放棄修改？")) close();
+    }
     const d = e.target.closest("[data-delete]");
     if (d) {
-      if (d.dataset.sure !== "1") { d.dataset.sure = "1"; d.textContent = "再按一次確認刪除"; return; }
+      if (d.dataset.sure !== "1") { d.dataset.sure = "1"; const affected = value.sessions ? Store.all("registrations").filter(x => x.classId === value.id).length + Store.all("waitlist").filter(x => x.classId === value.id).length + Store.all("lottery").filter(x => x.classId === value.id).length : 0;
+        d.textContent = `確定刪除「${value.title || title}」${value.sessions ? `（關聯報名、候補及抽籤共 ${affected} 筆）` : ""}？`; return; }
       onDelete(); close();
     }
   });
@@ -186,6 +203,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
   });
   wrap.querySelector("form").addEventListener("submit", e => {
     e.preventDefault();
+    for (const el of e.target.querySelectorAll("input[required][type=text],textarea[required]")) el.value = el.value.trim();
     if (!e.target.reportValidity()) return;
     if (wrap.querySelector(".media-field.busy")) { toast("檔案還在處理中，請稍等"); return; }
     const out = {};
@@ -209,6 +227,17 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
       out[f.key] = f.type === "check" ? el.checked : f.type === "number" ? +el.value : f.type === "textarea" ? el.value : el.value.trim();
     });
     if (scope && out.membersOnly) out.link = "";
+    if (out.openAt && out.closeAt <= out.openAt) return toast("截止時間必須晚於開放時間");
+    if (out.publishAt && out.publishAt < out.closeAt) return toast("公布時間不能早於截止時間");
+    if (out.feeDue && out.feeDue < (out.publishAt || out.closeAt).slice(0,10)) return toast("繳費期限不能早於公布或截止日期");
+    if (out.singleOpen < out.memberOpen || (out.publicOpen && out.publicOpen < out.singleOpen)) return toast("請依學期社員、單堂社員、非社員的順序開放報名");
+    if (out.sessions && value.sessions) {
+      const active = activeRegs().filter(x => x.classId === value.id);
+      for (const session of value.sessions) {
+        const count = active.filter(x => x.sessionId === session.id).length;
+        if (count > (out.sessions.find(x => x.id === session.id)?.capacity ?? 0)) return toast(`這個場次已有 ${count} 人，不能移除或將名額調得更低`);
+      }
+    }
     if (onSave(out) !== false) close();
   });
   document.body.appendChild(wrap);

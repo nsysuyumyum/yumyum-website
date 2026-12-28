@@ -2,11 +2,11 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const clock = fs.readFileSync("js/member.js","utf8").match(/^const taipeiTime = .*$/m)[0];
+const clock = fs.readFileSync("js/member.js","utf8").match(/^const (?:taipeiTime|holdMinute) = .*$/gm).join("\n");
 const source = clock + "\n" + fs.readFileSync("js/api.js","utf8");
 
 function demo(fee) {
-  const reg = {id:"registration", userId:"student", fee, status:"held"};
+  const reg = {id:"registration", userId:"student", fee, createdAt:"2025-01-02T04:30:57Z", status:"held"};
   const actor = {id:"student", role:"single"};
   const api = vm.runInNewContext(source + "\nApi", {
     currentUserId:()=>actor.id, effectiveRole:u=>u.role, setTimeout:fn=>fn(),
@@ -21,6 +21,8 @@ function demo(fee) {
 
 test("匯款資料送出與重送均停在待對帳，只有幹部能確認一次", async()=>{
   const {api,reg,actor}=demo(300);
+  assert.equal((await api.complete(reg.id,"","01234","2025-01-02 12:29")).code,"before_hold");
+  assert.equal(reg.status,"held");
   const submit=()=>api.complete(reg.id,"","01234","2025-01-02 12:30");
   assert.equal((await submit()).status,"reviewing");
   assert.equal((await submit()).status,"reviewing");

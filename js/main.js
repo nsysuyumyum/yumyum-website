@@ -342,9 +342,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderDemoBar();
   await renderPage();
   if (Backend.live && Backend.refreshed) {
-    Backend.refreshed.then(changed => changed && renderPage()).catch(() => console.warn("更新資料失敗"));
+    Backend.refreshed.then(changed => changed && !document.querySelector('[data-dirty="1"]') && renderPage()).catch(() => console.warn("更新資料失敗"));
   }
 });
+// 僅保護尚未送出的欄位，表格內即時儲存的編輯不在此列。
+document.addEventListener("input", e => {
+  const target = e.target.closest(".modal form, #dec-member, #add-reserved, #apply-form, #fee-form, #done-form, #onboard-form");
+  if (target) target.dataset.dirty = "1";
+});
+window.addEventListener("beforeunload", e => {
+  if (!document.querySelector('[data-dirty="1"]')) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+
 // CSV 和剪貼簿會由試算表推斷型別。只在輸出時處理文字，不改變原始資料。
 function sheetText(value) {
   if (typeof value === "number" && Number.isFinite(value)) return String(value);

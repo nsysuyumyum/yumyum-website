@@ -29,12 +29,12 @@ const Api = (function () {
   const delay = () => wait(250 + Math.random() * 450);
   const meRaw = () => { const id = currentUserId(); return id ? Store.get("users", id) : null; };
   const me = () => { const u = meRaw(); return u ? { ...u, role: effectiveRole(u) } : null; };  // 申請期間的生效身分
-  // 匯款時間 "YYYY-MM-DD HH:MM"（24 小時制）：格式正確、日期存在、不能晚於現在（容許 5 分鐘誤差）
+  // 匯款時間 "YYYY-MM-DD HH:MM"（24 小時制）：格式正確、日期存在、不能晚於現在
   const validTransfer = t => {
     const m = /^(\d{4})-(\d{2})-(\d{2}) ([01]\d|2[0-3]):([0-5]\d)$/.exec(t || "");
     if (!m) return false;
     const ms = Date.parse(t.replace(" ", "T") + ":00+08:00");
-    return Number.isFinite(ms) && taipeiTime(ms).slice(0, 10) === t.slice(0, 10) && ms <= Date.now() + serverOffset + 5 * 60e3;
+    return Number.isFinite(ms) && taipeiTime(ms).slice(0, 10) === t.slice(0, 10) && ms <= Date.now() + serverOffset;
   };
   const nowStr = () => NOW();
   const active = () => activeRegs();   // 會先取消逾期 24 小時的保留名額
@@ -119,6 +119,7 @@ const Api = (function () {
       if (r.fee > 0) {
         if (!/^[0-9]{5}$/.test(last5 || "")) return { ok: false, code: "last5_required" };
         if (!validTransfer(transferAt)) return { ok: false, code: "transfer_at_required" };
+        if (transferAt < holdMinute(r)) return { ok: false, code: "before_hold" };
         Store.update("registrations", r.id, { friends: (friends || "").slice(0, 200), last5, transferAt, status: "reviewing", paidAt: new Date().toISOString() });
       } else {
         Store.update("registrations", r.id, { friends: (friends || "").slice(0, 200), status: "confirmed" });

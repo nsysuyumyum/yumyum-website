@@ -263,8 +263,24 @@ function renderClassStaff() {
     </div>
   </div>`;
 
+  const checkSeat = (sessionId, sid, id) => {
+    const session = c.sessions.find(x => x.id === sessionId);
+    const others = activeRegs().filter(x => x.classId === c.id && x.id !== id);
+    if (!session || others.filter(x => x.sessionId === sessionId).length >= session.capacity) return "場次已滿，請更換場次";
+    if (sid && others.some(x => (x.sid || "").toUpperCase() === sid)) return "這個學號已報名本活動";
+  };
   bindTables(box, {
     onEdit: (t, id, k, v) => {
+      if (t === "registrations" && ["sessionId","status","sid"].includes(k)) {
+        const row = { ...Store.get(t, id), [k]: v };
+        if (row.status !== "cancelled") {
+          const problem = checkSeat(row.sessionId, (row.sid || "").toUpperCase(), id);
+          if (problem) return problem;
+        }
+      }
+      if (t === "sessions" && k === "capacity" && (!Number.isInteger(v) || v < activeRegs().filter(x => x.sessionId === id).length)) {
+        rerender(); return "名額不能少於已佔名額";
+      }
       // 幹部手動改回「保留名額」：重新給 24 小時；改成其他狀態就不再算逾期取消
       if (t === "registrations" && k === "status") { Store.update("registrations", id, { status: v, cancelReason: "", ...(v === "held" ? { createdAt: new Date().toISOString() } : {}) }); return false; }
       if (t !== "sessions") return true;
@@ -365,13 +381,23 @@ function renderClassStaff() {
     toast(`抽籤完成：抽中 ${r.won} 人、未抽中 ${r.lost} 人（之後會自動寄信通知）`);
     rerender();
   });
-  box.querySelector("#add-reserved").addEventListener("submit", e => {
+  box.querySelector("#add-reserved").addEventListener("submit", async e => {
     e.preventDefault();
-    const f = e.target, sid = f.sid.value.trim();
-    const u = sid && Store.all("users").find(x => x.sid.toUpperCase() === sid.toUpperCase());
-    Store.insert("registrations", { classId: c.id, sessionId: f.sessionId.value, userId: u ? u.id : null, name: f.name.value.trim(), sid, dept: f.dept.value.trim() || (u ? u.dept : ""),
+    const f = e.target, btn = f.querySelector("button"), name = f.name.value.trim();
+    const sid = f.sid.value.normalize("NFKC").trim().toUpperCase();
+    if (btn.disabled) return;
+    if (!name) return toast("請填寫姓名");
+    if (sid && !/^[A-Z]\d{9}$/.test(sid)) return toast("學號應為一個英文字母加九位數字");
+    const problem = checkSeat(f.sessionId.value, sid);
+    if (problem) return toast(problem);
+    if (activeRegs().some(x => x.classId === c.id && (x.name || "").trim() === name)
+        && !confirm("本活動已有同名報名者，請核對學號。確定是不同人並加入名單？")) return;
+    const u = sid && Store.all("users").find(x => (x.sid || "").toUpperCase() === sid);
+    btn.disabled = true;
+    Store.insert("registrations", { classId: c.id, sessionId: f.sessionId.value, userId: u ? u.id : null, name, sid, dept: f.dept.value.trim() || (u ? u.dept : ""),
       email: u ? u.email : "", kind: "reserved", friends: "", last5: "", status: "confirmed", group: "" });
-    toast(`已加入 ${f.name.value.trim()}`); rerender();
+    if (!await Store.flush()) { btn.disabled = false; return; }
+    toast("已加入 " + name); rerender();
   });
 }
 

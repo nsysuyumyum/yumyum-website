@@ -4,6 +4,36 @@ create or replace function pg_temp.as_user(n int) returns void language sql as $
 create or replace function pg_temp.check(ok boolean, label text) returns text language plpgsql as $$
 begin if ok is not true then raise exception '❌ %', label; end if; return '✅ ' || label; end $$;
 
+-- 獨立回復測試資料，避免占用後續報名測試的名額。
+begin;
+update sessions set capacity=1 where id='cls1';
+insert into registrations(class_id,session_id,kind,status,name,sid) values ('cls','cls1','reserved','confirmed','測試','B999999999');
+do $$
+begin
+  begin
+    insert into registrations(class_id,session_id,kind,status,name) values ('cls','cls1','reserved','confirmed','測試二');
+    raise exception 'manual overbooking';
+  exception when check_violation then null; end;
+  begin
+    update sessions set capacity=0 where id='cls1';
+    raise exception 'capacity below occupancy';
+  exception when check_violation then null; end;
+  begin
+    insert into registrations(class_id,session_id,kind,status,name,sid) values ('cls','cls2','reserved','confirmed','重複','b999999999');
+    raise exception 'duplicate across sessions';
+  exception when unique_violation then null; end;
+  begin
+    insert into application_rounds(semester,open_at,close_at) values ('測試',now(),now()-interval '1 day');
+    raise exception 'reversed round';
+  exception when check_violation then null; end;
+  begin
+    update profiles set dept='　 ' where email='u1@t';
+    raise exception 'blank dept';
+  exception when check_violation then null; end;
+end $$;
+select pg_temp.check((select count(*)=1 from registrations where class_id='cls'),'手動加人、縮減名額與跨場次重複檢查');
+rollback;
+
 update club_private.staff_access set appointing_account=true where user_id=(select id from public.profiles where email='u1@t');
 select pg_temp.as_user(1);
 set role authenticated;
@@ -205,8 +235,9 @@ select pg_temp.check(public.complete_registration((select id from registrations 
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', to_char(now() at time zone 'Asia/Taipei' + interval '1 day', 'YYYY-MM-DD HH24:MI')) ->> 'code' = 'transfer_at_required', '匯款時間不能是未來');
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-02-30 10:00') ->> 'code' = 'transfer_at_required', '匯款時間日期不合法');
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 9:05') ->> 'code' = 'transfer_at_required', '匯款時間要 24 小時制兩位數');
-select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 21:05') ->> 'status' = 'reviewing', '匯款後送出變成待對帳');
-select pg_temp.check((select transfer_at from registrations where session_id = 'vip1' and sid = 'B000000040') = '2026-11-30 21:05'::timestamp, '記下使用者填的匯款時間');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '', '12345', to_char((now() at time zone 'Asia/Taipei') - interval '1 minute', 'YYYY-MM-DD HH24:MI')) ->> 'code' = 'before_hold', '匯款不可早於保留分鐘');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', to_char(now() at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) ->> 'status' = 'reviewing', '匯款後送出變成待對帳');
+select pg_temp.check((select transfer_at from registrations where session_id = 'vip1' and sid = 'B000000040') = to_char(now() at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')::timestamp, '記下使用者填的匯款時間');
 update registrations set status = 'confirmed' where session_id = 'vip1' and sid = 'B000000040';
 select pg_temp.check((select status from registrations where session_id = 'vip1' and sid = 'B000000040') = 'reviewing', '報名者不得自行確認收款');
 select pg_temp.as_user(1);
@@ -271,6 +302,9 @@ select pg_temp.as_user(1);
 set local role authenticated;
 select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222','','{}')->>'code'='staff_no_signup','幹部不能提交社員申請');
 select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222')->>'code'='still_open','申請未截止不能公布');
+select pg_temp.check(public.save_club_decisions('22222222-2222-2222-2222-222222222222',array['B000000003'],array['B000000200'],true)->>'code'='still_open','尚未截止公布時回復草稿');
+select pg_temp.check(public.save_club_decisions('22222222-2222-2222-2222-222222222222',array['B000000003'],array['B000000200'],false)->>'ok'='true','可儲存原草稿變更');
+select pg_temp.check(public.save_club_decisions('22222222-2222-2222-2222-222222222222',array['B000000003'],array['B000000200'],false)->>'code'='changed','舊畫面不能覆寫新草稿');
 rollback;
 update application_rounds set close_at=now()-interval '1 second' where id='22222222-2222-2222-2222-222222222222';
 begin;

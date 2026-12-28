@@ -509,6 +509,8 @@ const Backend = (function () {
   }
   const errorText = e => {
     const m = (e && (e.message || e.details)) || String(e);
+    if (/session_capacity_exceeded/.test(m)) return "場次已滿或名額不足，請重新確認人數";
+    if (/duplicate_registration_sid/.test(m)) return "這個學號已報名本活動";
     if (/profiles_sid_format/.test(m)) return "學號格式不對（1 個大寫英文字母＋9 位數字）";
     if (/duplicate key.*sid|profiles_sid_key/.test(m)) return "這個學號已經有人註冊了";
     if (/row-level security|permission denied/i.test(m)) return "沒有權限";
@@ -664,6 +666,9 @@ const Backend = (function () {
       if (prefetchedApp && prefetchedApp.round === roundId) { const v = prefetchedApp.value; prefetchedApp = null; return v; }
       await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { reportError(e); return null; } },
     submitSemesterFee: (last5, transferAt) => rpc("submit_semester_fee", { p_last5: last5, p_transfer_at: transferAt || "" }, ["users"]),
+    saveDecisions: (roundId, members, previous, publish) => rpc("save_club_decisions", {
+      p_round: roundId, p_members: members, p_previous: previous, p_publish: publish
+    }, publish ? ["users", "settings", "decisions", "applications"] : ["decisions"]),
     staffPublish: roundId => rpc("staff_publish_results", { p_round: roundId }, ["users", "settings", "decisions", "applications"]),
     staffSetDecision: (roundId, sid, decision) => rpc("staff_set_decision", { p_round: roundId, p_sid: sid, p_decision: decision }, ["users", "decisions"]),
     staffFinalize: roundId => rpc("staff_finalize_round", { p_round: roundId }, ["users", "settings", "applications", "decisions"]),

@@ -244,10 +244,11 @@ function countdownHTML(target) {
 }
 
 /* 匯款時間欄位（報名、學期社費共用）：日期不自動帶入（點日期框時月曆停在今天）、不能選未來；時、分各打 2 位數字（24 小時制） */
-function transferTimeField(id) {
+const holdMinute = reg => taipeiTime(Date.parse(reg.createdAt)).slice(0, 16).replace("T", " ");
+function transferTimeField(id, min = "") {
   return `<div class="form-row"><label for="${id}-date">匯款時間<span class="req">*</span></label>
     <div class="transfer-time">
-      <input id="${id}-date" name="transferDate" type="date" max="${today()}" required aria-label="匯款日期">
+      <input id="${id}-date" name="transferDate" type="date" ${min ? `min="${min.slice(0,10)}"` : ""} max="${today()}" required aria-label="匯款日期">
       <span class="hm-group"><input name="transferHour" class="transfer-hm" inputmode="numeric" maxlength="2" autocomplete="off" required pattern="([01][0-9]|2[0-3])" placeholder="時" title="00–23，2 位數字" aria-label="匯款時（24 小時制，00–23）"><span>:</span>
       <input name="transferMinute" class="transfer-hm" inputmode="numeric" maxlength="2" autocomplete="off" required pattern="[0-5][0-9]" placeholder="分" title="00–59，2 位數字" aria-label="匯款分（00–59）"></span>
     </div>
@@ -286,6 +287,9 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("invalid", e => {
   const el = e.target; if (el.validity.customError) return;   // 已經有自訂的錯誤（例如學號重複）就不覆蓋
+  if (el.name === "transferDate" && el.validity.rangeUnderflow) {
+    el.setCustomValidity("匯款日期不能早於保留名額的日期"); return;
+  }
   const msg = el.id === "o-sid" ? SID_MSG : INVALID_MSG[el.name]; if (msg) el.setCustomValidity(msg);
 }, true);
 
@@ -304,11 +308,13 @@ function regResultHTML(c, reg, user) {
     if (fee && !bankReady()) return `${head}<p>${when} 保留至 ${holdUntil(reg)}</p>${bankNotice()}${cancel}`;
     return `${head}<p style="margin-top:10px">已為你保留 ${when} 的名額！${fee ? siteCopy("signup","pay") : "再填一下共同參與人送出，就完成報名。"}</p>
       ${fee ? bankInfo(fee, holdUntil(reg)) : ""}
+      <p id="expiry-warning" role="status" class="form-hint" hidden></p>
       <form id="done-form" class="reg-form" style="margin-top:14px" data-reg="${esc(reg.id)}">
         ${fee ? `<div class="form-row"><label for="last5">匯款帳號末五碼<span class="req">*</span></label>
           <input id="last5" name="last5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required placeholder="5 位數字，例如 12345" title="5 位阿拉伯數字" autocomplete="off">
           <span class="form-hint">只能填 5 位阿拉伯數字；請在匯款完成後再送出，幹部會用末五碼對帳</span></div>
-        ${transferTimeField("reg-transfer")}` : ""}
+        ${transferTimeField("reg-transfer", holdMinute(reg))}
+        <p class="form-hint">請填寫保留名額後的匯款時間（台灣時間 ${holdMinute(reg)} 起至現在）。</p>` : ""}
         <div class="form-row"><label for="friends">共同參與人</label>
           <input id="friends" name="friends" value="${esc(reg.friends || "")}" placeholder="想同組的人：姓名或學號，多人用頓號隔開；沒有可以空白">
           <span class="form-hint">${siteCopy("signup","friends")}</span></div>
@@ -397,6 +403,7 @@ const REG_MSG = {
   not_found: "找不到這個場次，請重新整理",
   use_lottery: "這次採抽籤，請重新整理頁面",
   last5_required: "請填寫匯款帳號末五碼（5 位數字）",
+  before_hold: "匯款時間不能早於保留名額的時間",
   transfer_at_required: "請填寫匯款時間（日期、時、分），不能晚於現在",
   not_member: "你不是學期社員",
   cancelled: "這筆報名已被取消，請聯絡幹部",
@@ -545,10 +552,18 @@ Object.assign(PAGES, {
       sessionStorage.removeItem(key);
     } catch {}
     const finishLogin = () => {
+      $("#onboard-form")?.removeAttribute("data-dirty");
       try { sessionStorage.removeItem(key); } catch {}
       location.replace(next);
     };
     if (currentUser()) return finishLogin();
+    const onboard = $("#onboard-form");
+    onboard.addEventListener("submit", e => {
+      for (const el of [$("#o-name"), $("#o-dept")]) {
+        el.value = el.value.trim();
+        if (!el.reportValidity()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      }
+    });
     if (live) {
       // 正式版：Google 登入回來後，資料庫還沒有這個人的資料 → 顯示補資料畫面
       document.querySelectorAll(".preview-note").forEach(el => el.remove());
@@ -563,8 +578,10 @@ Object.assign(PAGES, {
         const sidEl = $("#o-sid"); sidEl.value = normSid(sidEl.value);
         if (!e.target.reportValidity()) return;
         const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
-        const res = await Backend.auth.createProfile({ name: $("#o-name").value.trim(), sid: sidEl.value, dept: $("#o-dept").value.trim() });
-        btn.disabled = false;
+        let res;
+        try { res = await Backend.auth.createProfile({ name: $("#o-name").value.trim(), sid: sidEl.value, dept: $("#o-dept").value.trim() });
+        } catch { toast("連線中斷，請確認資料後重試"); return; }
+        finally { btn.disabled = false; }
         if (!res.ok) { if (/學號/.test(res.message)) { sidEl.setCustomValidity(res.message); sidEl.reportValidity(); } else toast(`送出失敗：${res.message}`); return; }
         finishLogin();
       });

@@ -11,7 +11,6 @@ const ROUND_FIELDS = [
   { key: "nextOpen", label: "非申請期間顯示的「下次申請開放」", hint: "例如：115-2 學期：2027/2/16（二）中午 12:00 開放申請" },
 ];
 // 學號：1 個英文字母＋9 位數字（例：B124020000），從貼上的每一行裡找出來
-const findSidToken = line => (String(line).match(/[A-Za-z]\d{9}(?!\d)/) || [])[0];
 
 const upper = v => String(v || "").toUpperCase();
 const userBySid = sid => Store.all("users").find(u => upper(u.sid) === upper(sid));
@@ -127,16 +126,31 @@ function bindMembershipStaff(box, r, rerender) {
   const decOf = sid => (Store.all("decisions").find(d => d.roundId === r.id && d.sid.toUpperCase() === String(sid).toUpperCase()) || {}).decision;
   const winnerInput = box.querySelector("#dec-member");
   function refreshCandidates() {
-    const m = [...new Set(winnerInput.value.split(/\r?\n/).map(findSidToken).filter(Boolean).map(upper))];
-    const selected = new Set(m);
     const eligible = eligibleApplicants(r.id);
-    const sg = [...eligible].filter(sid => !selected.has(sid));
-    const bad = m.filter(sid => !eligible.has(sid));
-    box.querySelector("#decision-count").textContent = `中選 ${m.length-bad.length} 人、候補 ${sg.length} 人` + (bad.length ? `，另有 ${bad.length} 個無效學號` : "");
+    const selected = new Set(), bad = [], duplicates = [];
+    winnerInput.value.split(/\r?\n/).forEach((line, index) => {
+      if (!line.trim()) return;
+      const tokens = line.normalize("NFKC").toUpperCase().match(/(?<![A-Z0-9])[A-Z]\d{9}(?![A-Z0-9])/g) || [];
+      if (tokens.length !== 1 || !eligible.has(tokens[0])) bad.push(index + 1);
+      else if (selected.has(tokens[0])) duplicates.push(index + 1);
+      else selected.add(tokens[0]);
+    });
+    const m = [...selected], sg = [...eligible].filter(sid => !selected.has(sid));
+    const old = new Set(Store.all("decisions").filter(d => d.roundId === r.id && d.decision === "member").map(d => upper(d.sid)));
+    const added = m.filter(sid => !old.has(sid)).length;
+    const removed = old.size - m.length + added;
+    box.querySelector("#decision-count").textContent = `中選 ${m.length} 人、候補 ${sg.length} 人（新增 ${added}、移出 ${removed}）` +
+      (bad.length ? `，無效 ${bad.length} 行：第 ${bad.join("、")} 行` : "") +
+      (duplicates.length ? `，重複 ${duplicates.length} 行已合併：第 ${duplicates.join("、")} 行` : "");
     return {m,sg,bad};
   }
   if (winnerInput) {
-    winnerInput.addEventListener("input", refreshCandidates);
+    winnerInput.addEventListener("input", () => {
+      refreshCandidates();
+      const pub = box.querySelector("[data-publish]");
+      if (pub) { pub.dataset.sure = ""; pub.textContent = "公布結果"; }
+      box.querySelector("#publish-msg").textContent = "";
+    });
     refreshCandidates();
   }
   bindTables(box, {
@@ -169,21 +183,43 @@ function bindMembershipStaff(box, r, rerender) {
           rerender();
         } });
     }
-    const saveLists = () => {
-      const {m,sg,bad} = refreshCandidates();
-      if (bad.length) return { m, sg, bad };
+    const saveLists = async (m, sg, publish) => {
+      if (Store.live) {
+        const previous = Store.all("decisions").filter(d => d.roundId === r.id && d.decision === "member").map(d => upper(d.sid));
+        return Api.saveDecisions(r.id, m, previous, publish);
+      }
       const d = Store.all("decisions");
+      const previous = d.slice();
       for (let i = d.length - 1; i >= 0; i--) if (d[i].roundId === r.id) d.splice(i, 1);
       m.forEach(sid => d.push({ id: `d-${r.id}-${sid}`, roundId: r.id, sid, decision: "member" }));
       sg.forEach(sid => d.push({ id: `d-${r.id}-${sid}`, roundId: r.id, sid, decision: "single" }));
-      Store.save();
-      return { m, sg, bad };
+      const result = !Store.save() ? {ok:false} : publish ? await Api.staffPublish(r.id) : {ok:true};
+      if (!result.ok) {
+        d.splice(0, d.length, ...previous);
+        Store.save();
+      }
+      return result;
     };
-    const badText = bad => `⚠️ 下列學號未申請本輪、帳號不符或為幹部，名單未儲存：${bad.join("、")}`;
+    const commit = async (m, sg, publish) => {
+      const controls = box.querySelectorAll("#dec-member,[data-save-decisions],[data-publish]");
+      controls.forEach(el => el.disabled = true);
+      try {
+        const result = await saveLists(m, sg, publish);
+        if (result.ok) return result;
+        box.querySelector("#publish-msg").textContent = ({
+          changed:"其他幹部已修改名單，請先複製目前內容並重新整理。",
+          still_open:"申請尚未截止，不能公布", already_published:"已公布，請重新整理。",
+          not_applied:"申請資料已變動，請重新核對學號。"
+        })[result.code] || "無法確認儲存結果，請保留內容並重新核對。";
+      } catch { box.querySelector("#publish-msg").textContent = "連線中斷，請先保留名單並確認儲存結果。"; }
+      finally { controls.forEach(el => el.disabled = false); }
+    };
+    const badText = bad => `第 ${bad.join("、")} 行格式錯誤或學號不在有效申請名單內。每行請填一個學號，名單尚未儲存。`;
     if (t.closest("[data-save-decisions]")) {
-      const { m, sg, bad } = saveLists();
+      const { m, sg, bad } = refreshCandidates();
       if (bad.length) { box.querySelector("#publish-msg").textContent = badText(bad); return; }
-      if (!await Store.flush()) { toast("儲存失敗，請重新確認名單"); return; }
+      if (!m.length && !confirm("確定清空草稿並將全部有效申請者列為候補？")) return;
+      if (!await commit(m, sg, false)) return;
       toast(`已儲存：學期社員 ${m.length} 人、候補 ${sg.length} 人（還沒公布）`);
       rerender();
       return;
@@ -191,17 +227,15 @@ function bindMembershipStaff(box, r, rerender) {
     const pub = t.closest("[data-publish]");
     if (pub) {
       if (r.semesterFee && !bankReady()) return toast("請先完成收款設定再公布");
-      const { m, sg, bad } = saveLists();
+      const { m, sg, bad } = refreshCandidates();
       const msg = box.querySelector("#publish-msg");
       const problem = !m.length ? "學期社員名單是空的，不能公布" : bad.length ? `${badText(bad)}。修正後才能公布` : "";
       msg.textContent = problem;
       if (problem) { pub.dataset.sure = ""; pub.textContent = "公布結果"; return; }
       const sure = `${m.join()}|${sg.join()}`;   // 名單改過就要重新確認
       if (pub.dataset.sure !== sure) { pub.dataset.sure = sure; pub.textContent = `確定公布？只通知學期社員 ${m.length} 人，候補 ${sg.length} 人暫不寄信`; return; }
-      pub.disabled = true;
-      if (!await Store.flush()) { pub.disabled = false; msg.textContent = "名單未儲存，已停止公布"; return; }
-      const res = await Api.staffPublish(r.id);
-      if (!res.ok) { pub.disabled = false; msg.textContent = ({ still_open:"申請尚未截止，不能公布", not_applied:"名單中有人未申請本輪或帳號不符，請重新核對" })[res.code] || "公布失敗，請重新確認名單"; return; }
+      const res = await commit(m, sg, true);
+      if (!res) return;
       toast(`已公布：中選 ${res.member} 人、候補 ${res.single} 人，接著對帳`);
       return rerender();
     }
