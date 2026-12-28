@@ -170,7 +170,7 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
   background: var(--cream-2); color: var(--choco);
 }
 .badge.class { background: var(--choco); color: var(--cream); }
-.badge.event, #news-filters [data-v="event"].active { background: var(--pistachio); color: var(--choco); }
+.badge.event, #news-filters [data-v="event"].active { background: var(--lemon); color: var(--choco); }
 .badge.member { background: var(--pistachio); color: var(--choco); }
 .badge.notice { background: var(--lemon); color: var(--choco); }
 .news-title { font-weight: 500; }
