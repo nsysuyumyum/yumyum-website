@@ -72,9 +72,9 @@ function membershipStaffHTML(r) {
     : `<div class="sub-panel"><div class="admin-toolbar"><h4>學期社員中選名單</h4><span class="spacer"></span>
       <button type="button" class="btn-sm" data-import-winners>匯入 Excel</button>
       <input hidden type="file" accept=".xlsx" aria-label="匯入中選名單 Excel" data-winner-file></div>
-      <p class="form-hint">請用本期匯出的申請名單（.xlsx），保留標題列，只留下中選者。請直接刪除未中選的列，勿用篩選或隱藏。也可直接貼上學號。</p>
+      <p class="form-hint">請用本期匯出的申請名單（.xlsx），保留標題列，只留下中選者。請直接刪除未中選的列，勿用篩選或隱藏。</p>
       <p class="form-hint" role="status" data-import-msg></p>
-      <textarea aria-label="學期社員中選名單" id="dec-member" rows="6" placeholder="每行一個中選學號">${esc(decisions.filter(d => d.decision === "member").map(d => d.sid).join("\n"))}</textarea></div>
+      <div id="dec-member"></div></div>
     <div class="admin-toolbar"><button class="btn-sm dark" data-save-decisions type="button">儲存名單</button>
       <span class="form-hint" id="decision-count" aria-live="polite"></span></div>
     <p class="form-hint">其餘有效申請者自動列入候補，最終名單公布時仍未遞補者成為單堂社員。</p>
@@ -130,29 +130,30 @@ function bindMembershipStaff(box, r, rerender) {
   const historySheet = setupSemesterTools(box,r);
   const apps = () => Store.all("applications").filter(a => a.roundId === (r && r.id));
   const decOf = sid => (Store.all("decisions").find(d => d.roundId === r.id && d.sid.toUpperCase() === String(sid).toUpperCase()) || {}).decision;
-  const winnerInput = box.querySelector("#dec-member");
+  const preview = box.querySelector("#dec-member");
+  let winners = Store.all("decisions").filter(d => d.roundId === r.id && d.decision === "member").map(d => upper(d.sid));
   function refreshCandidates() {
     const eligible = eligibleApplicants(r.id);
-    const selected = new Set(), bad = [], duplicates = [];
-    winnerInput.value.split(/\r?\n/).forEach((line, index) => {
-      if (!line.trim()) return;
-      const tokens = line.normalize("NFKC").toUpperCase().match(/(?<![A-Z0-9])[A-Z]\d{9}(?![A-Z0-9])/g) || [];
-      if (tokens.length !== 1 || !eligible.has(tokens[0])) bad.push(index + 1);
-      else if (selected.has(tokens[0])) duplicates.push(index + 1);
-      else selected.add(tokens[0]);
-    });
+    const selected = new Set(winners.filter(sid => eligible.has(sid)));
+    const bad = winners.filter(sid => !eligible.has(sid));
     const m = [...selected], sg = [...eligible].filter(sid => !selected.has(sid));
     const old = new Set(Store.all("decisions").filter(d => d.roundId === r.id && d.decision === "member").map(d => upper(d.sid)));
     const added = m.filter(sid => !old.has(sid)).length;
     const removed = old.size - m.length + added;
     box.querySelector("#decision-count").textContent = `中選 ${m.length} 人、候補 ${sg.length} 人（新增 ${added}、移出 ${removed}）` +
-      (bad.length ? `，無效 ${bad.length} 行：第 ${bad.join("、")} 行` : "") +
-      (duplicates.length ? `，重複 ${duplicates.length} 行已合併：第 ${duplicates.join("、")} 行` : "");
+      (bad.length ? `，無效 ${bad.length} 人` : "");
+    const bySid = new Map(apps().map(a => [upper(a.sid), a]));
+    const open = preview.querySelector("details")?.open;
+    preview.innerHTML = winners.length ? `<details class="stage-more" ${open ? "open" : ""}>
+      <summary>查看中選名單（${winners.length} 人）</summary>
+      ${editableTable("winner-preview", FINAL_COLS.slice(0,3), winners.map(sid => bySid.get(sid) || {sid, name:"查無申請"}), {noDelete:true})}
+    </details>` : "";
     return {m,sg,bad};
   }
-  if (winnerInput) {
-    bindWinnerImport(box, r, winnerInput, apps);
-    winnerInput.addEventListener("input", () => {
+  if (preview) {
+    bindWinnerImport(box, r, apps, ids => {
+      winners = ids;
+      preview.dataset.dirty = "1";
       refreshCandidates();
       box.querySelector("#publish-msg").textContent = "";
     });
@@ -185,7 +186,7 @@ function bindMembershipStaff(box, r, rerender) {
     }
     if (t.closest("[data-new-round]")) {
       if (r && !r.finalized && !await confirmAction("建立新學期", "繼續建立", "本期尚未定案。開新學期後本期將僅供查閱，確定繼續？")) return;
-      if (winnerInput?.dataset.dirty) return toast("請先儲存名單");
+      if (preview?.dataset.dirty) return toast("請先儲存名單");
       return openEditor({ title: "開新一輪申請", saveLabel: "建立", fields: ROUND_FIELDS,
         value: { semester: "", semesterFee: r ? r.semesterFee : 2000, intro: r ? r.intro : "", questions: (r && r.questions || []).join("\n"), nextOpen: "" },
         onSave: v => {
@@ -216,20 +217,20 @@ function bindMembershipStaff(box, r, rerender) {
       return result;
     };
     const commit = async (m, sg, publish) => {
-      const controls = box.querySelectorAll("#dec-member,[data-save-decisions],[data-publish],[data-import-winners]");
+      const controls = box.querySelectorAll("[data-save-decisions],[data-publish],[data-import-winners]");
       controls.forEach(el => el.disabled = true);
       try {
         const result = await saveLists(m, sg, publish);
         if (result.ok) return result;
         box.querySelector("#publish-msg").textContent = ({
-          changed:"其他幹部已修改名單，請先複製目前內容並重新整理。",
+          changed:"其他幹部已修改名單，請重新整理後再核對。",
           still_open:"申請尚未截止，不能公布", already_published:"已公布，請重新整理。",
           not_applied:"申請資料已變動，請重新核對學號。"
         })[result.code] || "無法確認儲存結果，請保留內容並重新核對。";
       } catch { box.querySelector("#publish-msg").textContent = "連線中斷，請先保留名單並確認儲存結果。"; }
       finally { controls.forEach(el => el.disabled = false); }
     };
-    const badText = bad => `第 ${bad.join("、")} 行格式錯誤或學號不在有效申請名單內。每行請填一個學號，名單尚未儲存。`;
+    const badText = bad => `有 ${bad.length} 個學號不在本期有效申請名單內，請重新匯入。`;
     if (t.closest("[data-save-decisions]")) {
       const { m, sg, bad } = refreshCandidates();
       if (bad.length) { box.querySelector("#publish-msg").textContent = badText(bad); return; }
@@ -322,19 +323,18 @@ async function readWinnerSheet(file, round, applications) {
   return { ids:[...selected], waiting:eligible.size-selected.size, duplicates };
 }
 
-function bindWinnerImport(box, round, input, apps) {
+function bindWinnerImport(box, round, apps, onImport) {
   const button = box.querySelector("[data-import-winners]");
   const picker = box.querySelector("[data-winner-file]");
   const msg = box.querySelector("[data-import-msg]");
   button.onclick = () => picker.click();
-  input.addEventListener("input", () => { msg.textContent = ""; });
   picker.onchange = async () => {
     const file = picker.files[0];
     picker.value = "";
-    if (!file || input.disabled) return;
-    const original = input.value;
-    const active = () => input.isConnected && !input.disabled && !input.closest("[hidden]") &&
-      input.value === original && currentRound()?.id === round.id;
+    if (!file || button.disabled) return;
+    const actions = box.querySelectorAll("[data-save-decisions],[data-publish]");
+    actions.forEach(el => el.disabled = true);
+    const active = () => button.isConnected && !button.closest("[hidden]") && currentRound()?.id === round.id;
     button.disabled = true;
     msg.textContent = "正在核對本期申請名單…";
     try {
@@ -342,15 +342,15 @@ function bindWinnerImport(box, round, input, apps) {
       msg.textContent = "";
       if (!active()) return toast("名單或學期已變更，請重新匯入。");
       const summary = `中選 ${ids.length} 人、候補 ${waiting} 人` + (duplicates ? `，已合併 ${duplicates} 筆重複學號` : "");
-      if (!await confirmAction("匯入中選名單", "帶入草稿", `${summary}。將以檔案內的所有人取代目前輸入的名單，尚不會儲存或公布。`)) return;
+      if (!await confirmAction("匯入中選名單", "帶入草稿", `${summary}。將以檔案內的所有人取代目前的名單，尚不會儲存或公布。`)) return;
       if (!active()) return toast("名單或學期已變更，請重新匯入。");
-      input.value = ids.join("\n");
-      input.dispatchEvent(new Event("input", { bubbles:true }));
+      onImport(ids);
       msg.textContent = `已帶入 ${ids.length} 人，請核對後儲存名單。`;
     } catch (error) {
       msg.textContent = `${error.message} 原名單未變更。`;
     } finally {
-      button.disabled = input.disabled;
+      actions.forEach(el => el.disabled = false);
+      button.disabled = false;
     }
   };
 }
