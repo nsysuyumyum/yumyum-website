@@ -937,3 +937,78 @@ select.term-filter:hover, #mail-delivery select:hover { border-color:var(--caram
 }
 :is(.form-row,.admin-toolbar,.sub-panel) select:disabled { cursor:not-allowed; opacity:.7; }
 :is(input,select,textarea):focus-visible { outline:2px solid var(--caramel-dark); outline-offset:2px; }
+
+/* 原生捲動與表單控制項保留鍵盤行為 */
+@media (forced-colors:none) {
+  :root, * { scrollbar-color:var(--caramel-dark) var(--cream-2); }
+  ::-webkit-scrollbar { width:12px; height:12px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:var(--cream-2); }
+  ::-webkit-scrollbar-thumb { background:var(--caramel-dark); border:3px solid var(--cream-2); border-radius:12px; }
+  ::-webkit-scrollbar-thumb:hover { background:var(--choco); }
+  input:is([type=checkbox],[type=radio]) {
+    appearance:none; width:19px; height:19px; flex:none; padding:0; display:inline-grid; place-content:center;
+    border:1.5px solid var(--caramel-dark); border-radius:6px; background:var(--white); vertical-align:middle; cursor:pointer;
+  }
+  input[type=radio] { border-radius:50%; }
+  input:is([type=checkbox],[type=radio]):checked { background:var(--caramel-dark); border-color:var(--caramel-dark); }
+  input[type=checkbox]:checked::after { content:""; width:5px; height:9px; border:solid white; border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg); }
+  input[type=radio]:checked::after { content:""; width:7px; height:7px; background:white; border-radius:50%; }
+  input[type=checkbox]:indeterminate::after { content:""; width:10px; height:2px; background:currentColor; }
+  input:is([type=checkbox],[type=radio]):disabled { cursor:not-allowed; opacity:.5; }
+}
+input:is([type=number],[type=date],[type=time],[type=datetime-local]), .clock-row select { font-variant-numeric:tabular-nums; }
+input[type=number]::-webkit-inner-spin-button { cursor:pointer; }
+@media(min-width:761px) and (pointer:fine) {
+  input:is([type=date],[type=time],[type=datetime-local]):enabled:not([readonly]) { cursor:pointer; }
+  input:is([type=date],[type=time],[type=datetime-local])::-webkit-calendar-picker-indicator {
+    pointer-events:none; padding:3px; border-radius:5px; filter:sepia(1) brightness(2.1); opacity:.75;
+  }
+  @supports (appearance:base-select) {
+    select:not([multiple]):not([size]), select::picker(select) { appearance:base-select; }
+    select:not([multiple]):not([size]) {
+      background-image:none; padding-right:12px; gap:10px; align-items:center; cursor:pointer;
+    }
+    select::picker-icon { color:var(--caramel-dark); font-size:.8em; }
+    select:open::picker-icon { rotate:180deg; }
+    select::picker(select) {
+      padding:5px; margin-block:5px; border:1px solid var(--line); border-radius:15px; box-shadow:0 8px 28px #3b2a2426;
+      background:var(--white); color:var(--ink); max-height:min(45vh,330px); max-width:calc(100vw - 20px); overflow:auto;
+    }
+    select option { padding:9px 12px; gap:9px; border-radius:10px; font:500 .94rem/1.5 var(--font-body); white-space:normal; overflow-wrap:anywhere; }
+    select option:checked { background:var(--cream-2); color:var(--choco); font-weight:700; }
+    select option:is(:hover,:focus-visible):not(:disabled) { background:var(--caramel-dark); color:white; outline:none; }
+    select option:disabled { color:var(--muted); opacity:.6; }
+  }
+}
+.date-panel {
+  margin:auto; padding:20px 22px; border:0; width:min(374px,100vw - 24px); max-height:calc(100dvh - 24px);
+  border-radius:22px; color:var(--choco); background:var(--white); box-shadow:0 18px 65px #321c1640;
+  overflow:auto; overscroll-behavior:contain; font-variant-numeric:tabular-nums;
+}
+.date-panel::backdrop { background:rgba(44,32,27,.45); }
+body:has(.date-panel[open]) { overflow:hidden; }
+.date-panel :is(header,footer,.month-nav,.clock-row) { display:flex; align-items:center; gap:8px; }
+.date-panel header { justify-content:space-between; margin-bottom:14px; }
+.date-panel h2 { font:700 1.33rem/1.4 var(--font-hand); }
+.date-panel button:not(.btn-sm) { border-radius:12px; color:var(--choco); min-height:36px; font-weight:600; }
+.date-panel :is(header,.month-nav) button { width:36px; font:500 1.5rem/1 var(--font-body); background:var(--cream); }
+.date-panel select { width:auto; flex:1; font-weight:600; padding:6px 12px; line-height:1.6; }
+.date-panel .month-nav { justify-content:space-between; margin-bottom:10px; }
+.weekdays,.month-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; }
+.weekdays { color:var(--choco-soft); font-size:.82rem; padding:5px 0 8px; font-weight:600; }
+.weekdays span:is(:first-child,:last-child) { color:var(--caramel-dark); }
+.month-days button { height:40px; font-size:.98rem; }
+.date-panel button:not(.btn-sm):enabled:hover { background:var(--cream-2); }
+.date-panel button[aria-current=date] { box-shadow:inset 0 0 0 2px var(--caramel); }
+.date-panel .month-days [aria-pressed=true]:enabled { background:var(--caramel-dark); color:white; }
+.date-panel button:disabled { opacity:.32; }
+.date-panel .clock-row { border-top:1px solid var(--line); padding-top:14px; margin-top:12px; }
+.clock-row span { font-size:.92rem; font-weight:600; margin-right:10px; }
+.date-panel [role=status]:not(:empty) { color:var(--muted); font-size:.86rem; text-align:center; margin-top:10px; }
+.date-panel footer { padding-top:14px; margin-top:14px; border-top:1px solid var(--line); }
+.date-panel footer button { padding-inline:12px; font-size:.92rem; }
+.date-panel [data-apply] { margin-left:auto; min-width:88px; }
+.club-tip {
+  position:fixed; inset:auto; margin:0; padding:7px 12px; max-width:min(280px,90vw); border:0; border-radius:10px;
+  color:var(--white); background:var(--choco); box-shadow:var(--shadow); font-size:.85rem; line-height:1.5; pointer-events:none;
+}

@@ -65,12 +65,6 @@ function newsItem(n) {
     <span class="news-arrow">→</span></a></li>`;
 }
 
-document.addEventListener("click", e => {
-  const el = e.target;
-  if (!el.matches?.('input[type="date"],input[type="datetime-local"],input[type="time"]') || el.disabled || el.readOnly || !el.showPicker) return;
-  try { el.showPicker(); e.preventDefault(); } catch { /* 保留瀏覽器原生操作 */ }
-});
-
 function albumVisible(a) {
   if (!a) return false;
   if (!a.membersOnly) return true;
