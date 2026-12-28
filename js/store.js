@@ -119,8 +119,7 @@ const Store = (function () {
     insert(t, row) { const r = { id: hooks && UUID_TABLES.includes(t) && crypto.randomUUID ? crypto.randomUUID() : uid(t[0]), createdAt: now(), ...row }; load()[t].push(r); save(); return r; },
     update(t, id, patch) { const r = this.get(t, id); if (r) { Object.assign(r, patch); save(); } return r; },
     remove(t, id) {
-      const d = load(), row = this.get(t,id);
-      if (!hooks && row) (d.settings.recycle ||= []).unshift({id:uid("bin"),source:t,label:row.title || row.name || id,at:now(),row});
+      const d = load();
       d[t] = d[t].filter(r => String(r.id) !== String(id)); save();
     },
     save,

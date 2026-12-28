@@ -49,6 +49,7 @@ function mountContentEditor(root, faqOnly) {
     <div class="cms-main">
       <div class="cms-head"><div><small id="cms-version"></small><h2 id="cms-title"></h2></div><button class="btn-sm" id="cms-history">版本紀錄</button></div>
       <p id="cms-note" class="form-hint"></p>
+      <div id="mail-delivery" hidden></div>
       <form id="cms-form"><div id="cms-fields"></div>
         <div class="cms-actions">
         <button type="submit" class="btn" id="cms-preview">預覽與發布 →</button></div>
@@ -163,6 +164,9 @@ function mountContentEditor(root, faqOnly) {
   function select(next) {
     if(busy || (dirty && !confirm("切換會捨棄未發布的內容，確定切換？"))) return;
     id=next; ticket++;
+    const delivery = root.querySelector("#mail-delivery");
+    delivery.hidden = id!=="mail";
+    if (!delivery.hidden && !delivery.childElementCount) renderMailDelivery(delivery);
     const saved=cms.read()[id];
     if(id==="mail") savedMail=saved?.body||{};
     revision=saved?.revision||0;
@@ -268,3 +272,48 @@ function mountContentEditor(root, faqOnly) {
   };
   select(ids.includes(location.hash.slice(1))?location.hash.slice(1):ids[0]);
 };
+
+// 寄送模式獨立於模板表單，切換時保留尚未發布的內容。
+async function renderMailDelivery(root) {
+  async function request(action="list", id=null) {
+    if (Store.live) return Api.operations(action,id);
+    const choices = Store.all("users").filter(u=>u.role==="staff" && u.email);
+    if (action==="test" && !choices.some(x=>x.id===id)) return {ok:false};
+    if (action!=="list") Store.setSetting("recipient",action==="test" ? id : null);
+    return {ok:true,choices,recipient:Store.setting("recipient")};
+  }
+  function draw(data) {
+    const receiver = data.choices.find(x=>x.id===data.recipient);
+    root.innerHTML = `<details ${data.recipient?"open":""}>
+      <summary>自動寄信 · ${data.recipient ? "測試模式" : "正式模式"}</summary>
+      <p>${data.recipient ? `測試信只寄至 ${esc(receiver?.email || "已失效的帳號（停止寄送）")}` : "通知會寄給實際收件人。"}</p>
+      <label>指定幹部信箱<select data-recipient><option value="">請選擇已驗證的幹部信箱</option>
+      ${data.choices.map(x=>`<option value="${esc(x.id)}" ${x.id===data.recipient?"selected":""}>${esc(x.name)} · ${esc(x.email)}</option>`).join("")}</select></label>
+      <p class="form-hint">啟用後，尚未寄出的正式通知及新通知會改寄指定信箱。已排入的測試信不會轉寄社員。手動在 Gmail 撰寫的信件不受此設定影響。</p>
+      <div class="admin-toolbar"><button type="button" class="btn-sm dark" data-mode="test">${data.recipient?"更新測試信箱":"開啟測試模式"}</button>
+      ${data.recipient?'<button type="button" class="btn-sm" data-mode="live">恢復正式寄信</button>':""}</div></details>`;
+  }
+  root.textContent="讀取寄信設定中…";
+  try {
+    const data = await request();
+    if (!data.ok) throw Error();
+    draw(data);
+  } catch { root.textContent="無法讀取寄信設定，請重新整理。"; return; }
+  root.onclick = async e => {
+    const btn = e.target.closest("[data-mode]");
+    if (!btn || root.hasAttribute("aria-busy")) return;
+    const picker = root.querySelector("[data-recipient]");
+    const test = btn.dataset.mode==="test";
+    if (test && !picker.value) return toast("請先選擇幹部信箱");
+    if (!confirm(test ? `確定將待寄及新通知改寄至 ${picker.selectedOptions[0].textContent}？` :
+        "確定恢復正式寄信？新通知將寄給實際收件人。")) return;
+    root.setAttribute("aria-busy","true");
+    try {
+      const res = await request(btn.dataset.mode,test ? picker.value : null);
+      if (!res.ok) return toast(res.code==="sending" ? "郵件寄送中，請稍後再切換" : "無法變更寄信設定，請核對信箱與權限");
+      draw(res);
+      toast("寄信模式已更新");
+    } catch { toast("請重新整理後核對寄信模式"); }
+    finally { root.removeAttribute("aria-busy"); }
+  };
+}

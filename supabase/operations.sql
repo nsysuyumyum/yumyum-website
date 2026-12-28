@@ -1,44 +1,29 @@
 -- Run after schema.sql and gmail.sql. Existing activities remain unassigned.
 begin;
 alter table public.classes add column if not exists round_id uuid references public.application_rounds(id) on delete restrict;
-alter table public.classes add column if not exists archived boolean not null default false;
 create index if not exists classes_round on public.classes(round_id);
 
-create or replace function club_private.archive_check() returns trigger
-language plpgsql security definer set search_path='' as $$
-begin
-  if tg_table_name='classes' then
-    if new.archived and not old.archived and exists(select from public.registrations r
-      where r.class_id=new.id and r.status in ('held','reviewing') and public.reg_live(r)) then
-      raise exception 'archive_pending';
-    end if;
-  else
-    if tg_table_name='registrations' then
-      if new.status='cancelled' then return new; end if;
-    end if;
-    perform from public.classes where id=new.class_id and not archived for share;
-    if not found then raise exception 'class_archived'; end if;
+-- Retire the former features only when neither contains user data.
+lock table public.classes in access exclusive mode;
+do $$ begin
+  if exists (select from information_schema.columns where table_schema='public' and table_name='classes' and column_name='archived') then
+    if exists(select from public.classes where archived) then raise exception 'archived_events_exist'; end if;
   end if;
-  return new;
+  if to_regclass('club_private.recycle') is not null then
+    lock table club_private.recycle in access exclusive mode;
+    if exists(select from club_private.recycle) then raise exception 'recycle_not_empty'; end if;
+  end if;
 end $$;
 drop trigger if exists check_archive on public.classes;
-create trigger check_archive before update of archived on public.classes for each row execute function club_private.archive_check();
-do $$ declare t text; begin
-  foreach t in array array['registrations','waitlist','lottery_entries'] loop
-    execute format('drop trigger if exists check_archive on public.%I',t);
-    execute format('create trigger check_archive before insert or update on public.%I for each row execute function club_private.archive_check()',t);
-  end loop;
-end $$;
+drop trigger if exists check_archive on public.registrations;
+drop trigger if exists check_archive on public.waitlist;
+drop trigger if exists check_archive on public.lottery_entries;
+drop function if exists club_private.archive_check();
+alter table public.classes drop column if exists archived;
 
--- The row and its sessions are restored together. Never cascade away dependent history.
-create table if not exists club_private.recycle (
-  id uuid primary key default gen_random_uuid(), source text not null, item jsonb not null,
-  slots jsonb, removed_at timestamptz not null default now(), removed_by uuid
-);
-revoke all on club_private.recycle from public,anon,authenticated;
-create or replace function club_private.keep_deleted() returns trigger
+create or replace function club_private.protect_history() returns trigger
 language plpgsql security definer set search_path='' as $$
-declare row_data jsonb := to_jsonb(old); key_id text := row_data->>'id'; slots jsonb;
+declare row_data jsonb := to_jsonb(old); key_id text := row_data->>'id';
 begin
   if pg_trigger_depth()>1 then return old; end if;
   if tg_table_name in ('classes','sessions') then
@@ -46,9 +31,6 @@ begin
       or exists(select from public.waitlist where case when tg_table_name='classes' then class_id else session_id end=key_id)
       or exists(select from public.lottery_entries where case when tg_table_name='classes' then class_id else session_id end=key_id)
       then raise exception 'history_in_use'; end if;
-    if tg_table_name='classes' then
-      select jsonb_agg(to_jsonb(s)) into slots from public.sessions s where class_id=key_id;
-    end if;
   elsif tg_table_name='profiles' then
     if row_data->>'role'<>'general' or exists(select from public.registrations where user_id=key_id::uuid)
       or exists(select from public.applications where user_id=key_id::uuid)
@@ -60,15 +42,18 @@ begin
   elsif tg_table_name='applications' then
     if exists(select from public.application_rounds where id=(row_data->>'round_id')::uuid and published) then raise exception 'history_in_use'; end if;
   end if;
-  insert into club_private.recycle(source,item,slots,removed_by) values(tg_table_name,row_data,slots,auth.uid());
   return old;
 end $$;
 do $$ declare t text; begin
   foreach t in array array['classes','sessions','registrations','profiles','applications','news','blog','albums','recipes'] loop
     execute format('drop trigger if exists keep_deleted on public.%I',t);
-    execute format('create trigger keep_deleted before delete on public.%I for each row execute function club_private.keep_deleted()',t);
+    execute format('drop trigger if exists protect_history on public.%I',t);
+    if t in ('classes','sessions','registrations','profiles','applications') then
+      execute format('create trigger protect_history before delete on public.%I for each row execute function club_private.protect_history()',t);
+    end if;
   end loop;
 end $$;
+drop function if exists club_private.keep_deleted();
 
 -- Pin test jobs to a staff account. Turning testing off never releases them to members.
 create table if not exists club_private.delivery_mode (
@@ -80,7 +65,6 @@ alter table club_private.mail_jobs add column if not exists test_recipient uuid;
 create or replace function club_private.tag_delivery() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
-  if current_setting('club.restoring',true)='yes' then return null; end if;
   select recipient into new.test_recipient from club_private.delivery_mode for share;
   return new;
 end $$;
@@ -89,24 +73,11 @@ create trigger tag_delivery before insert on club_private.mail_jobs for each row
 
 create or replace function public.club_operations(p_action text default 'list', p_id uuid default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare rec club_private.recycle; target uuid; choices jsonb; bin jsonb; ops boolean:=coalesce(public.is_staff(),false);
-  content boolean:=coalesce(public.can_edit_content(),false);
+declare target uuid; choices jsonb;
 begin
-  if not ops and not content then return jsonb_build_object('ok',false,'code','forbidden'); end if;
-  if p_action='restore' then
-    select * into rec from club_private.recycle where id=p_id for update;
-    if not found or not (case when rec.source in ('news','blog','recipes','albums') then content else ops end)
-      then return jsonb_build_object('ok',false,'code','unavailable'); end if;
-    perform set_config('club.restoring','yes',true);
-    execute format('insert into public.%I select * from jsonb_populate_record(null::public.%I,$1)',rec.source,rec.source) using rec.item;
-    if rec.slots is not null then
-      insert into public.sessions select * from jsonb_populate_recordset(null::public.sessions,rec.slots);
-    end if;
-    perform set_config('club.restoring','no',true);
-    delete from club_private.recycle where id=p_id;
-    return jsonb_build_object('ok',true);
+  if public.staff_scope() is distinct from 'both' or p_action is null or p_action not in ('list','test','live') then
+    return jsonb_build_object('ok',false,'code','forbidden');
   end if;
-  if ops then
     select coalesce(jsonb_agg(jsonb_build_object('id',u.id,'email',u.email,'name',p.name) order by u.email),'[]') into choices
       from auth.users u join public.profiles p on p.id=u.id join club_private.staff_access a on a.user_id=p.id
       where p.role='staff' and u.email_confirmed_at is not null and u.email is not null;
@@ -121,15 +92,13 @@ begin
       end if;
     end if;
     select recipient into target from club_private.delivery_mode;
-  end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id',id,'source',source,'label',coalesce(item->>'title',item->>'name',item->>'date',item->>'id'),'at',removed_at)
-    order by removed_at desc),'[]') into bin from club_private.recycle
-    where case when source in ('news','blog','recipes','albums') then content else ops end;
-  return jsonb_build_object('ok',true,'recipient',target,'choices',choices,'bin',bin);
+  return jsonb_build_object('ok',true,'recipient',target,'choices',choices);
 end $$;
 revoke all on function public.club_operations(text,uuid) from public,anon;
 grant execute on function public.club_operations(text,uuid) to authenticated;
-revoke all on function club_private.keep_deleted(),club_private.archive_check(),club_private.tag_delivery() from public,anon,authenticated;
+revoke all on function club_private.protect_history(),club_private.tag_delivery() from public,anon,authenticated;
+
+drop table if exists club_private.recycle;
 
 create or replace function public.club_mail_worker(p_key text,p_action text,p_id uuid default null,p_results boolean default false)
 returns jsonb language plpgsql security definer set search_path='' as $$

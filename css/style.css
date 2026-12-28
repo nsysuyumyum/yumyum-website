@@ -818,9 +818,9 @@ input:is([type=date],[type=time],[type=datetime-local]) { cursor:pointer }
   .btn:hover, a.event-card:hover, .card:hover { transform: none; }
 }
 
-.semester-tools { margin-bottom: 20px; }
-.semester-tools select, [data-recipient] { display:block; width:100%; max-width:100%; padding:10px; border-radius:10px; border:1px solid var(--line); background:white; color:inherit; font:inherit; margin:6px 0 12px; }
-.semester-tools p, .semester-tools span, #content-bin span { overflow-wrap:anywhere; min-width:0; }
-.semester-tools .stage-more, #content-bin { margin:12px 0; }
-.semester-tools summary, #content-bin summary { cursor:pointer; font-weight:700; padding:8px 0; }
-#membership-staff > [hidden] { display:none !important; }
+select.term-filter { width:auto; max-width:100%; min-width:0; padding:7px 10px; border:1px solid var(--line); border-radius:10px; background:white; color:inherit; font:inherit; font-size:.9rem; }
+#membership-staff [hidden], #mail-delivery[hidden] { display:none !important; }
+[data-history] p, #mail-delivery { overflow-wrap:anywhere; }
+#mail-delivery details { margin:12px 0; padding:10px 0; border-bottom:1px solid var(--line); }
+#mail-delivery summary { cursor:pointer; font-weight:700; }
+#mail-delivery select { display:block; width:100%; min-width:0; padding:10px; border-radius:10px; border:1px solid var(--line); background:white; color:inherit; font:inherit; margin:6px 0 12px; }

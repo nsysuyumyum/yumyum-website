@@ -267,41 +267,37 @@ function bindMembershipStaff(box, r, rerender) {
 }
 
 function setupSemesterTools(box, current) {
-  const rounds = staffRounds();
-  box.insertAdjacentHTML("afterbegin", `<div class="staff-panel semester-tools">
-    <div class="staff-panel-head"><h3>學期管理</h3></div>
-    <label>查閱學期<select data-term>
-      ${rounds.map(r=>`<option value="${esc(r.id)}">${esc(r.semester)} · ${esc(r.openAt.slice(0,10))}${r.id===current?.id?"（本期）":""}</option>`).join("")}
-      <option value="">未分類活動</option></select></label>
-    <div data-history></div>
-    <details class="stage-more" data-ops><summary>寄信設定與資源回收筒</summary><div></div></details></div>`);
-  const tools = box.querySelector(".semester-tools"), select = tools.querySelector("[data-term]");
-  const panel = tools.querySelector("[data-history]"), settings = tools.querySelector("[data-ops]");
-  loadOperations(settings.querySelector("div"),true);
-  settings.ontoggle = () => {
-    const section = settings.querySelector("div");
-    if (settings.open && !section.querySelector("[data-recipient]")) loadOperations(section,true);
-  };
-  let events;
-  const draw = async () => {
-    const id = select.value, history = current && current.id !== id;
-    for (const child of box.children) if (child!==tools) child.hidden = !!history;
-    const apps = id ? Store.all("applications").filter(x=>x.roundId===id) : [];
-    const decisions = new Map(Store.all("decisions").filter(x=>x.roundId===id).map(x=>[upper(x.sid),x.decision]));
-    const result = a => a.result || decisions.get(upper(a.sid));
+  if (!current) return;
+  const head = box.querySelector(".staff-panel-head");
+  const section = head.parentElement;
+  const status = head.querySelector(".event-status");
+  const title = head.querySelector("h3");
+  const label = title.textContent;
+  head.insertAdjacentHTML("beforeend", `<select class="term-filter" aria-label="篩選社員申請學期" data-term>
+    ${staffRounds().map(r=>`<option value="${esc(r.id)}">${esc(r.semester)} · ${esc(r.openAt.slice(0,10))}${r.id===current.id?"（本期）":""}</option>`).join("")}
+    </select>`);
+  const select = head.querySelector("[data-term]");
+  const live = document.createElement("div");
+  while (head.nextSibling) live.append(head.nextSibling);
+  section.append(live);
+  const history = document.createElement("div");
+  history.dataset.history = "";
+  history.hidden = true;
+  section.append(history);
+  select.onchange = () => {
+    const id = select.value;
+    const past = id !== current.id;
+    live.hidden = past;
+    status.hidden = past;
+    history.hidden = !past;
+    title.textContent = past ? "歷屆社員申請" : label;
+    history.replaceChildren();
+    if (!past) return;
+    const apps = Store.all("applications").filter(a=>a.roundId===id);
+    const decisions = new Map(Store.all("decisions").filter(d=>d.roundId===id).map(d=>[upper(d.sid),d.decision]));
     const names = {member:"學期社員",single:"單堂社員",none:"未錄取"};
-    panel.innerHTML = `${history ? '<p class="form-hint">僅供查閱。切回本期即可繼續管理，社員身分不會變動。</p>' : ""}
-      ${id ? `<details class="stage-more"><summary>申請紀錄（${apps.length}）</summary>
-      ${apps.map(a=>`<p>${esc(a.name)} · ${esc(a.sid)} · ${esc(a.result ? names[a.result] || "未定" : result(a)==="member" ? "中選" : result(a)==="single" ? "候補" : "未定")}</p>`).join("")}</details>` : ""}
-      <div data-sessions>讀取活動中…</div>`;
-    const list = panel.querySelector("[data-sessions]");
-    try {
-      events ||= Store.live ? await Api.termEvents() : allClasses();
-      const items = events.filter(x=>(x.roundId || "")===id);
-      list.innerHTML = `<details class="stage-more" ${history?"open":""}><summary>社課與活動（${items.length}）</summary>
-        ${items.map(x=>`<p><a href="event-detail.html?id=${encodeURIComponent(x.id)}">${esc(x.title)}${x.archived?" · 已封存":""} →</a></p>`).join("")}</details>`;
-    } catch { list.textContent="活動讀取失敗，請重新整理"; }
+    const result = a => a.result ? names[a.result] : ({member:"中選",single:"候補"})[decisions.get(upper(a.sid))];
+    history.innerHTML = `<p class="form-hint">共 ${apps.length} 筆申請 · 僅供查閱</p>
+      ${apps.map(a=>`<p>${esc(a.name)} · ${esc(a.sid)} · ${esc(result(a)||"未定")}</p>`).join("")}`;
   };
-  select.onchange = draw;
-  draw();
 }

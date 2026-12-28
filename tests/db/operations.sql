@@ -2,7 +2,7 @@
 begin;
 select public.test_set_user(1);
 do $$
-declare result jsonb; staff_id uuid; other_id uuid; job jsonb; secret_key text; recycle_id uuid;
+declare result jsonb; staff_id uuid; other_id uuid; job jsonb; secret_key text;
 begin
   select id into staff_id from auth.users where email='u1@t';
   select id into other_id from auth.users where email='u32@t';
@@ -10,30 +10,9 @@ begin
   if public.club_operations('test',other_id)->>'code' is distinct from 'recipient' then raise exception 'invalid recipient'; end if;
   insert into public.classes(id,title) values('ops','test');
   insert into public.sessions(id,class_id,date) values('ops1','ops',current_date+3);
-  update public.classes set archived=true where id='ops';
-  begin
-    insert into public.registrations(class_id,session_id,kind,status) values('ops','ops1','reserved','confirmed');
-    raise exception 'archived class accepted registration';
-  exception when raise_exception then if sqlerrm<>'class_archived' then raise; end if; end;
-  begin
-    insert into public.waitlist(class_id,session_id,user_id,status) values('ops','ops1',other_id,'waiting');
-    raise exception 'archived class accepted waitlist';
-  exception when raise_exception then if sqlerrm<>'class_archived' then raise; end if; end;
-  begin
-    insert into public.lottery_entries(class_id,session_id,user_id) values('ops','ops1',other_id);
-    raise exception 'archived class accepted lottery';
-  exception when raise_exception then if sqlerrm<>'class_archived' then raise; end if; end;
-  delete from public.classes where id='ops';
-  select id into recycle_id from club_private.recycle where source='classes' and item->>'id'='ops';
-  result:=public.club_operations('restore',recycle_id);
-  if result->>'ok' is distinct from 'true' or not exists(select from public.sessions where id='ops1') then raise exception 'failed restore'; end if;
-  if public.club_operations('restore',recycle_id)->>'ok' is distinct from 'false' then raise exception 'duplicate restore'; end if;
-  update public.classes set archived=false where id='ops';
+  if to_regclass('club_private.recycle') is not null or exists(select from information_schema.columns where table_schema='public' and table_name='classes' and column_name='archived') then raise exception 'legacy objects'; end if;
+  if public.club_operations('restore')->>'code' is distinct from 'forbidden' then raise exception 'restore still enabled'; end if;
   insert into public.registrations(class_id,session_id,kind,status,user_id) values('ops','ops1','single','held',other_id);
-  begin
-    update public.classes set archived=true where id='ops';
-    raise exception 'archived with active hold';
-  exception when raise_exception then if sqlerrm<>'archive_pending' then raise; end if; end;
   begin
     delete from public.profiles where id=other_id;
     raise exception 'removed connected account';
