@@ -824,3 +824,11 @@ select.term-filter { width:auto; max-width:100%; min-width:0; padding:7px 10px; 
 #mail-delivery details { margin:12px 0; padding:10px 0; border-bottom:1px solid var(--line); }
 #mail-delivery summary { cursor:pointer; font-weight:700; }
 #mail-delivery select { display:block; width:100%; min-width:0; padding:10px; border-radius:10px; border:1px solid var(--line); background:white; color:inherit; font:inherit; margin:6px 0 12px; }
+
+.media-cleanup { margin-top:24px; border-top:1px solid var(--line); padding-top:16px; min-width:0; }
+.media-cleanup summary { font-weight:700; cursor:pointer; }
+.media-cleanup [data-files] { max-height:360px; overflow:auto; }
+.media-cleanup [data-files] label { display:flex; gap:10px; align-items:center; padding:10px 0; font-size:.85rem; overflow-wrap:anywhere; }
+.media-cleanup input[type=checkbox] { width:20px; flex:none; }
+.media-cleanup img { object-fit:contain; flex:none; }
+.media-cleanup [hidden] { display:none !important; }

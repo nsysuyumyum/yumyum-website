@@ -363,7 +363,16 @@ const Backend = (function () {
       if (partial.has(row) || (storageBroken && !restricted)) continue;
       for (const it of row[col] || []) if (it && isDataUrl(it.src)) {
         if (restricted) { it.src = await upload(it.src, t, true); continue; }
-        try { it.src = await upload(it.src, t); }
+        try {
+          const original = it.src;
+          it.src = await upload(original, t);
+          if (t==="albums" || it===row[col][0]) {
+            try {
+              const thumb = await Media.thumbnail({...it,src:original});
+              if (thumb) it.thumb = await upload(thumb,t);
+            } catch { /* 縮圖失敗時仍可使用完整圖片。 */ }
+          }
+        }
         catch (e) {
           storageBroken = true; reportError(e);
           (typeof toast === "function" ? toast : alert)("照片沒辦法上傳到檔案空間，這次先存進資料庫（請確認 Supabase 已執行最新的 schema.sql）");

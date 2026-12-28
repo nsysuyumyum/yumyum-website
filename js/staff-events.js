@@ -13,12 +13,12 @@ function setupSlots(container, existing) {
     row.className = "schedule-slot";
     row.dataset.id = s.id || "";
     const range = s.time?.match(/^([01]\d|2[0-3]):([0-5]\d)\s*[-–—~～]\s*([01]\d|2[0-3]):([0-5]\d)$/);
-    const times = s.id && !range
-      ? `<label class="legacy-time">時間<input data-time value="${esc(s.time || "")}" placeholder="17:30–20:30"></label>`
+    const times = (s.id || s.time) && !range
+      ? `<label class="legacy-time">時間<input data-time required value="${esc(s.time || "")}" placeholder="17:30–20:30"></label>`
       : `<label>開始<input data-start type="time" required value="${range ? range[1]+":"+range[2] : "17:30"}"></label>
          <label>結束<input data-end type="time" required value="${range ? range[3]+":"+range[4] : "20:30"}"></label>`;
     row.innerHTML = `<legend></legend><div class="slot-fields">
-      <label class="slot-date">日期<input data-date type="date" required value="${esc(s.date || inDays(7))}"></label>
+      <label class="slot-date">日期<input data-date type="date" required value="${esc(s.date ?? inDays(7))}"></label>
       ${times}
       <label class="slot-place">地點<input data-place placeholder="例：CM1037" value="${esc(s.place || "")}" ${s.id && !s.place ? "" : "required"}></label>
       <label>名額<input data-capacity type="number" required min="0" max="2147483647" value="${esc(s.capacity ?? 24)}"></label>
@@ -174,14 +174,62 @@ function pagesToPDF(pages) {
 const inDays = n => { const d = new Date(today() + "T00:00:00"); d.setDate(d.getDate() + n); return localIso(d).slice(0, 10); };
 const rosterState = { session: "all", pendingOnly: false };
 
+// 僅複製活動設定。日期以首場為基準平移，建立時由表單產生新的場次編號。
+function copyEvent(source) {
+  const sessions = [...source.sessions].sort((a,b)=>a.date.localeCompare(b.date));
+  const base = sessions[0]?.date;
+  const value = {
+    roundId:currentRound()?.id || "", title:source.title+"（副本）", desc:source.desc,
+    fee:source.fee, memberPays:source.memberPays, singlePays:source.singlePays, generalPays:source.generalPays,
+    media:structuredClone(source.media || []),
+    sessions:sessions.map(({time,place,capacity})=>({date:"",time,place,capacity}))
+  };
+  const fields = hasSignup(source) ? CLASS_FIELDS : CLASS_FIELDS.filter(f=>!["memberOpen","singleOpen","publicOpen","payers","fee"].includes(f.key));
+  const editor = openEditor({title:"複製活動", fields, value, saveLabel:"建立新活動", onSave:out=>{
+    if (out.sessions.some(s=>s.date<today())) { toast("新活動的日期不可早於今天"); return false; }
+    const id = "c"+crypto.randomUUID();
+    Store.insert("classes", {id, type:source.type, signup:source.signup, mode:source.mode,
+      membersOnly:!!source.membersOnly, art:source.art, tone:source.tone, ...out});
+    if (!storageOk()) return false;
+    go(`event-detail.html?id=${encodeURIComponent(id)}`);
+  }});
+  const first = editor.querySelector("[data-date]");
+  first.closest("fieldset").parentElement.before(Object.assign(document.createElement("p"), {className:"form-hint",
+    textContent:"選擇首場日期後會帶入其他場次與報名時間，可再調整。不複製報名、候補、抽籤或分組名單。"}));
+  if (!base) return;
+  const dates = [...editor.querySelectorAll("[data-date]")];
+  const shifted = new Map();
+  first.addEventListener("change", () => {
+    if (!first.value) return;
+    const delta = Date.parse(first.value) - Date.parse(base);
+    const fill = (el,old) => {
+      if (!el || !old || !Number.isFinite(delta) || (el.value && el.value!==shifted.get(el))) return;
+      const day = Date.parse(old.slice(0,10));
+      if (!Number.isFinite(day)) return;
+      el.value = new Date(day+delta).toISOString().slice(0,10) + (el.type==="date" ? "" : old.slice(10,16)||"T00:00");
+      shifted.set(el,el.value);
+    };
+    dates.slice(1).forEach((el,i)=>fill(el,sessions[i+1].date));
+    for (const k of ["memberOpen","singleOpen","publicOpen"]) fill(editor.querySelector(`[name="${k}"]`),source[k]);
+  });
+}
+
 function renderClassStaff() {
   const box = $("#staff-class");
   if (!box) return;
   const c = findClass(getParam("id"));
   const rerender = () => PAGES["event-detail"]();
+  const addCopy = () => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "btn-sm"; button.textContent = "複製活動";
+    button.dataset.copyEvent = "";
+    button.onclick = () => copyEvent(c);
+    box.querySelector("[data-edit]").after(button);
+  };
   if (!hasSignup(c)) {
     box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・活動管理</h3><span class="spacer"></span><button class="btn-sm" data-edit type="button">✎ 編輯活動資訊</button>
       <span class="form-hint">在編輯裡勾選「活動需要報名」，就會出現報名與名單管理</span></div>${sessionTable(c, false)}${paras(c.desc)}</div>`;
+    addCopy();
     box.querySelector("[data-edit]").addEventListener("click", () => openEditor({ title: "編輯活動", fields: CLASS_FIELDS, value: c, onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); } }));
     return;
   }
@@ -264,6 +312,7 @@ function renderClassStaff() {
     </div>
   </div>`;
 
+  addCopy();
   const checkSeat = (sessionId, sid, id) => {
     const session = c.sessions.find(x => x.id === sessionId);
     const others = activeRegs().filter(x => x.classId === c.id && x.id !== id);

@@ -5,7 +5,7 @@ create schema auth;
 -- 僅用於驗證 Storage 的 SQL 政策，不模擬實際檔案服務。
 create schema storage;
 create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects(bucket_id text, name text, primary key(bucket_id, name));
+create table storage.objects(bucket_id text, name text, metadata jsonb, created_at timestamptz default now(), updated_at timestamptz default now(), primary key(bucket_id, name));
 alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated;
 grant select, insert, update, delete on storage.objects to anon, authenticated;

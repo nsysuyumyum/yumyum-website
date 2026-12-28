@@ -59,6 +59,7 @@ function mountContentEditor(root, faqOnly) {
     <dialog class="cms-dialog" aria-labelledby="cms-dialog-title">
       <div class="cms-head"><h2 id="cms-dialog-title"></h2><button type="button" class="btn-sm" id="cms-close">關閉</button></div>
       <div id="cms-body"></div></dialog>`;
+  if (!faqOnly && cms.allowed("mail")) mountMediaCleanup(root.querySelector(".cms-main"));
   const form=$("#cms-form"), fields=$("#cms-fields"), status=$("#cms-status"), dialog=root.querySelector("dialog"), body=$("#cms-body");
   const message = s => {status.textContent=s; status.focus();};
   const toggle = on => {
@@ -315,5 +316,64 @@ async function renderMailDelivery(root) {
       toast("寄信模式已更新");
     } catch { toast("請重新整理後核對寄信模式"); }
     finally { root.removeAttribute("aria-busy"); }
+  };
+}
+
+function mountMediaCleanup(parent) {
+  const box = document.createElement("details");
+  box.className = "media-cleanup";
+  box.innerHTML = `<summary>清理未使用的圖片</summary>
+    <p class="form-hint">只列出超過 7 天、網站及版本紀錄未引用的公開圖片。私人相簿不會列入。外部分享連結無法偵測。</p>
+    <button class="btn-sm" type="button" data-scan>掃描圖片</button>
+    <p role="status"></p><div data-files></div>
+    <button class="btn-sm danger-btn" type="button" data-clean hidden>刪除勾選圖片</button>`;
+  parent.append(box);
+  const scan = box.querySelector("[data-scan]"), files = box.querySelector("[data-files]");
+  const status = box.querySelector("[role=status]"), clean = box.querySelector("[data-clean]");
+  const size = n => n>=1048576 ? (n/1048576).toFixed(2)+" MB" : Math.ceil(n/1024)+" KB";
+  async function candidates() {
+    const {data,error} = await Backend.client.rpc("club_unused_media");
+    if (error) throw error;
+    if (!Array.isArray(data)) throw Error();
+    return data;
+  }
+  function show(rows) {
+    files.replaceChildren();
+    for (const file of rows) {
+      const src = Backend.client.storage.from("media").getPublicUrl(file.path).data.publicUrl;
+      const label = document.createElement("label");
+      label.innerHTML = `<input type="checkbox" value="${esc(file.path)}"><img width="64" height="48" loading="lazy" alt="" src="${Media.imageAttr(src)}"><span>${esc(file.path)}<br>${esc(file.uploaded.slice(0,10))} · ${size(file.bytes)}</span>`;
+      files.append(label);
+    }
+    clean.hidden = !rows.length;
+    clean.disabled = true;
+    status.textContent = rows.length ? `找到 ${rows.length} 張，共 ${size(rows.reduce((n,r)=>n+Number(r.bytes),0))}。請逐一確認。` : "沒有符合條件的圖片。";
+  }
+  files.onchange = () => { clean.disabled = !files.querySelector(":checked"); };
+  scan.onclick = async () => {
+    if (!Store.live) { status.textContent="本機預覽不會連線或刪除正式圖片。"; return; }
+    scan.disabled=true; clean.hidden=true; files.replaceChildren(); status.textContent="掃描中…";
+    try { show(await candidates()); }
+    catch (e) { status.textContent=e.code==="PGRST202" ? "圖片清理尚未啟用，請先安裝 media_cleanup.sql。" : "掃描失敗，請確認權限與連線後重試。"; }
+    finally { scan.disabled=false; }
+  };
+  clean.onclick = async () => {
+    const selected = Array.from(files.querySelectorAll(":checked"),el=>el.value);
+    if (!selected.length || !confirm(`確定永久刪除勾選的 ${selected.length} 張圖片？外部連結也會失效，無法復原。`)) return;
+    clean.hidden=true; scan.disabled=true; files.replaceChildren();
+    status.textContent="重新檢查引用中…";
+    try {
+      if (!await Store.flush()) throw Error();
+      const current = new Set((await candidates()).map(r=>r.path));
+      const paths = selected.filter(p=>current.has(p));
+      let removed = 0;
+      if (paths.length) {
+        const {data,error} = await Backend.client.storage.from("media").remove(paths);
+        if (error) throw error;
+        removed = data?.length || 0;
+      }
+      status.textContent = `已刪除 ${removed} 張，略過 ${selected.length-removed} 張。`;
+    } catch { status.textContent="無法確認清理結果，請重新掃描。"; }
+    finally { scan.disabled=false; }
   };
 }

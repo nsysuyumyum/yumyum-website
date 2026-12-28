@@ -233,7 +233,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     if (out.publishAt && out.publishAt < out.closeAt) return toast("公布時間不能早於截止時間");
     if (out.feeDue && out.feeDue < (out.publishAt || out.closeAt).slice(0,10)) return toast("繳費期限不能早於公布或截止日期");
     if (out.singleOpen < out.memberOpen || (out.publicOpen && out.publicOpen < out.singleOpen)) return toast("請依學期社員、單堂社員、非社員的順序開放報名");
-    if (out.sessions && value.sessions) {
+    if (value.id && out.sessions && value.sessions) {
       const active = activeRegs().filter(x => x.classId === value.id);
       for (const session of value.sessions) {
         const count = active.filter(x => x.sessionId === session.id).length;
@@ -245,6 +245,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
   document.body.appendChild(wrap);
   const first = wrap.querySelector("input:not([type=checkbox]),textarea");
   first && first.focus();
+  return wrap;
 }
 
 /* ---------- 上傳區（拖放或點選，自動轉換並預覽在網站框架裡的樣子） ---------- */
@@ -281,6 +282,10 @@ function mediaWidget(el, list, frameName, opts = {}) {
     el.classList.remove("busy");
     draw();
     const msgs = [...rejected, ...errors];
+    if (items.length) {
+      const kb = Math.ceil(items.reduce((sum,m)=>sum + (m.src.split(",")[1]?.length || 0)*0.75,0)/1024);
+      msgs.push(`已處理 ${items.length} 張，圖片合計約 ${kb} KB`);
+    }
     if (msgs.length) el.querySelector(".media-status").innerHTML = msgs.map(esc).join("<br>");
   };
   el.addEventListener("click", e => {
