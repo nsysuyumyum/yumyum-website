@@ -61,13 +61,11 @@ go(t,'membership')
 snap(t,'apply')
 assert t.locator('#apply-submit').count()
 if t.locator('#apply-submit').count():
- t.fill('#a-phone','abc')
+ assert not t.locator('#apply-form [type=tel], #a-phone').count()
+ assert t.locator('#a-email').get_attribute('readonly') is not None
  t.fill('#q0 + .rich-box .rich-edit','可保留文字')
- t.check('#apply-form [type=checkbox]')
- t.click('#apply-submit')
- assert '請輸入手機' in t.eval_on_selector('#a-phone','e=>e.validationMessage')
  assert t.input_value('#q0')=='可保留文字'
- t.fill('#a-phone','+886 912 345 678')
+ t.check('#apply-form [type=checkbox]')
  t.click('#apply-submit')
  t.wait_for_selector('#apply-submit',state='detached')
  snap(t,'submitted')

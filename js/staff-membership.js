@@ -7,7 +7,7 @@ const ROUND_FIELDS = [
   { key: "semesterFee", label: "學期社費", type: "number" },
   { key: "feeDue", label: "社費繳費期限", type: "date", hint: "超過期限只會標示「已逾期」，要不要改成單堂社員由幹部手動決定" },
   { key: "intro", label: "申請頁說明", type: "textarea", rows: 4 },
-  { key: "questions", label: "申請表問題", type: "textarea", rows: 4, hint: "每行一題；姓名、學號、系級、Email、手機會自動帶入，不用寫" },
+  { key: "questions", label: "申請表問題", type: "textarea", rows: 4, hint: "每行一題；姓名、學號、系級、Email 會自動帶入，不用寫" },
   { key: "nextOpen", label: "非申請期間顯示的「下次申請開放」", hint: "例如：115-2 學期：2027/2/16（二）中午 12:00 開放申請" },
 ];
 // 學號：1 個英文字母＋9 位數字（例：B124020000），從貼上的每一行裡找出來
@@ -72,7 +72,7 @@ function membershipStaffHTML(r) {
     : `<div class="sub-panel"><div class="admin-toolbar"><h4>學期社員中選名單</h4><span class="spacer"></span>
       <button type="button" class="btn-sm" data-import-winners>匯入 Excel</button>
       <input hidden type="file" accept=".xlsx" aria-label="匯入中選名單 Excel" data-winner-file></div>
-      <p class="form-hint">請用本期匯出的申請名單（.xlsx），保留標題列，只留下中選者。請直接刪除未中選的列，勿用篩選或隱藏。</p>
+      <p class="form-hint">請在本期申請名單（.xlsx）的「匯入的結果」欄填入「學期社員」，其餘留空或填「候補」。若整欄空白或皆為「—」，只保留中選者的資料列。</p>
       <p class="form-hint" role="status" data-import-msg></p>
       <div id="dec-member"></div></div>
     <div class="admin-toolbar"><button class="btn-sm dark" data-save-decisions type="button">儲存名單</button>
@@ -112,7 +112,7 @@ function appCols(r, decOf) {
   return [
     { key: "createdAt", label: "申請時間", type: "view", text: a => new Date(a.createdAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) },
     { key: "name", label: "姓名", type: "view" }, { key: "sid", label: "學號", type: "view" }, { key: "dept", label: "系級", type: "view" },
-    { key: "email", label: "Email", type: "view" }, { key: "phone", label: "手機", type: "view" },
+    { key: "email", label: "Email", type: "view" },
     ...qs.map((q, i) => ({ key: `q${i}`, label: q.length > 8 ? q.slice(0, 8) + "…" : q, type: "view", multiline: true, text: a => (a.answers || {})[`q${i}`] || "" })),
     { key: "_dec", label: r && r.published ? "結果" : "匯入的結果", type: "view", text: a => r && r.published ? RESULT_LABEL[a.result || "none"] : (RESULT_LABEL[decOf(a.sid)] || "—") },
   ];
@@ -281,7 +281,7 @@ async function readWinnerSheet(file, round, applications) {
   if (!/\.xlsx$/i.test(file.name) || !file.size || file.size > 5 * 1024 * 1024)
     throw new Error("請選擇 5 MB 以內的 .xlsx 申請名單。");
   await loadXlsx();
-  if (!window.XLSX) throw new Error("無法載入 Excel 工具，請改貼學號或稍後再試。");
+  if (!window.XLSX) throw new Error("無法載入 Excel 工具，請稍後再試。");
   let book, sheet, range;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -294,33 +294,50 @@ async function readWinnerSheet(file, round, applications) {
   }
   if (book.SheetNames.length !== 1) throw new Error("請只保留一張中選名單工作表。");
   const columns = appCols(round, () => null);
-  const headers = columns.map(c => c.label);
+  const full = columns.map(c => c.label.trim());
+  const compact = [...full.slice(0,5), "匯入的結果"];
   const cell = (row, col) => sheet[XLSX.utils.encode_cell({r:row, c:col})];
   const value = (row, col) => String(cell(row,col)?.v ?? "").trim();
   if (range.e.r > 10000) throw new Error("名單超過 10,000 列，請移除多餘的空白列。");
-  if (range.e.c !== headers.length - 1 || headers.some((h,i) => value(0,i) !== h.trim()))
-    throw new Error("欄位與本期申請名單不符，請保留匯出的第一列、欄位和順序。");
+  const headers = range.e.c===5 ? compact : full;
+  const last = headers.length-1;
+  if (range.e.c !== last || headers.some((h,i) => value(0,i) !== h))
+    throw new Error("請使用本期匯出的原始欄位，或依序提供申請時間、姓名、學號、系級、Email、匯入的結果。");
   const eligible = eligibleApplicants(round.id);
   const records = new Map(applications.map(a => [upper(a.sid),a]));
-  const selected = new Set(), invalid = [];
+  const choices = new Map(), invalid = [];
+  function sameMinute(row, a) {
+    const raw = cell(row,0)?.v;
+    if (typeof raw !== "number") return value(row,0) === columns[0].text(a);
+    const t = XLSX.SSF.parse_date_code(raw,{date1904:!!book.Workbook?.WBProps?.date1904});
+    return !!t && Date.UTC(t.y,t.m-1,t.d,t.H,t.M-8*60) === Math.floor(Date.parse(a.createdAt)/60000)*60000;
+  }
   let duplicates = 0;
   for (let row=1; row<=range.e.r; row++) {
     if (!headers.some((_,i) => value(row,i))) continue;
     if (sheet["!rows"]?.[row]?.hidden)
-      throw new Error("工作表含隱藏的資料列，請取消篩選並刪除未中選者後重新匯入。");
+      throw new Error("工作表含隱藏的資料列，請取消篩選並顯示所有列後重新匯入。");
     const sid = upper(value(row,2).normalize("NFKC"));
     const a = records.get(sid);
+    const result = value(row,last);
+    const choice = ["","—"].includes(result) ? null : result==="學期社員" ? true : false;
+    if (cell(row,last)?.f || !["","—","學期社員","候補","單堂社員","未錄取"].includes(result))
+      throw new Error(`第 ${row+1} 列的結果無法辨識，請使用「學期社員」、「候補」或留空，勿使用公式。`);
+    if (choices.has(sid) && choices.get(sid)!==choice)
+      throw new Error(`第 ${row+1} 列的學號重複且結果不一致，請先核對。`);
     if (!/^[A-Z]\d{9}$/.test(sid) || !eligible.has(sid) || !a ||
-        [0,1,2,4].some(i => cell(row,i)?.f) || value(row,0) !== columns[0].text(a) ||
+        [0,1,2,4].some(i => cell(row,i)?.f) || !sameMinute(row,a) ||
         value(row,1) !== String(a.name || "").trim() ||
         upper(value(row,4)) !== upper(a.email).trim()) {
       invalid.push(row+1);
-    } else if (selected.has(sid)) duplicates++;
-    else selected.add(sid);
+    } else if (choices.has(sid)) duplicates++;
+    else choices.set(sid,choice);
   }
   if (invalid.length) throw new Error(`第 ${invalid.slice(0,8).join("、")}${invalid.length>8?" 等":""} 列無法核對，請保留本期匯出的申請時間、姓名、學號和 Email 原文。`);
-  if (!selected.size) throw new Error("檔案中沒有中選者，請保留中選者的完整資料列。");
-  return { ids:[...selected], waiting:eligible.size-selected.size, duplicates };
+  const marked = [...choices.values()].some(v => v!==null);
+  const ids = [...choices].filter(([,v])=> !marked || v===true).map(([id])=>id);
+  if (!ids.length) throw new Error("檔案中沒有中選者，請在結果欄標記「學期社員」。");
+  return { ids, waiting:eligible.size-ids.length, duplicates, marked };
 }
 
 function bindWinnerImport(box, round, apps, onImport) {
@@ -338,11 +355,11 @@ function bindWinnerImport(box, round, apps, onImport) {
     button.disabled = true;
     msg.textContent = "正在核對本期申請名單…";
     try {
-      const {ids, waiting, duplicates} = await readWinnerSheet(file, round, apps());
+      const {ids, waiting, duplicates, marked} = await readWinnerSheet(file, round, apps());
       msg.textContent = "";
       if (!active()) return toast("名單或學期已變更，請重新匯入。");
       const summary = `中選 ${ids.length} 人、候補 ${waiting} 人` + (duplicates ? `，已合併 ${duplicates} 筆重複學號` : "");
-      if (!await confirmAction("匯入中選名單", "帶入草稿", `${summary}。將以檔案內的所有人取代目前的名單，尚不會儲存或公布。`)) return;
+      if (!await confirmAction("匯入中選名單", "帶入草稿", `${summary}。${marked?"只帶入標記為「學期社員」的人":"結果欄未標記，將帶入檔案內的全部申請者"}，取代目前名單，尚不會儲存或公布。`)) return;
       if (!active()) return toast("名單或學期已變更，請重新匯入。");
       onImport(ids);
       msg.textContent = `已帶入 ${ids.length} 人，請核對後儲存名單。`;
@@ -396,7 +413,7 @@ function setupSemesterTools(box, current) {
     const members = apps.filter(a => a.result === "member" || a.result === "single");
     sheets.pastMembers = {
       name:`會員資料表_${round.semester}`, rows:members,
-      cols:[...FINAL_COLS, {key:"phone",label:"手機",type:"view"}, {key:"result",label:"當期身分",type:"view",text:result}]
+      cols:[...FINAL_COLS, {key:"result",label:"當期身分",type:"view",text:result}]
     };
     sheets.pastApps = { name:`社員申請_${round.semester}`, rows:apps, cols };
     const table = (key, title, empty) => {

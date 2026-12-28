@@ -19,11 +19,6 @@ function invalidApplicants(roundId, sids) {
   return sids.filter(sid => !applied.has(sid.toUpperCase()));
 }
 
-function validPhone(phone) {
-  const raw = (phone ?? "").trim();
-  return !raw || (raw.length <= 30 && /^(?:09[0-9]{8}|\+8869[0-9]{8}|\+(?!886)[1-9][0-9]{7,14})$/.test(raw.replace(/[ ()-]/g, "")));
-}
-
 const Api = (function () {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const delay = () => wait(250 + Math.random() * 450);
@@ -158,8 +153,8 @@ const Api = (function () {
     },
 
     /* ---------- 學期社員申請 ---------- */
-    // 正式版：supabase.rpc("submit_application", { p_round, p_phone, p_answers })
-    async submitApplication(roundId, phone, answers) {
+    // 正式版：supabase.rpc("submit_application", { p_round, p_answers })
+    async submitApplication(roundId, answers) {
       await delay();
       const p = meRaw();
       if (!p) return { ok: false, code: "login_required" };
@@ -167,12 +162,11 @@ const Api = (function () {
       if (!p.sid) return { ok: false, code: "profile_incomplete" };
       const r = currentRound();
       if (!r || r.id !== roundId) return { ok: false, code: "not_found" };
-      if (!validPhone(phone)) return { ok: false, code: "invalid_phone" };
       const st = roundState(r);
       if (st === "before" || st === "none") return { ok: false, code: "not_open" };
       if (st !== "open") return { ok: false, code: "closed" };
       if (Store.all("applications").some(a => a.roundId === r.id && a.userId === p.id)) return { ok: false, code: "already_applied" };
-      Store.insert("applications", { roundId: r.id, userId: p.id, name: p.name, sid: p.sid, dept: p.dept, email: p.email, phone: (phone || "").slice(0, 30), answers: answers || {}, result: null });
+      Store.insert("applications", { roundId: r.id, userId: p.id, name: p.name, sid: p.sid, dept: p.dept, email: p.email, answers: answers || {}, result: null });
       return { ok: true, code: "applied" };
     },
     // 正式版：supabase.rpc("my_application", { p_round })（公布前不會回傳結果）

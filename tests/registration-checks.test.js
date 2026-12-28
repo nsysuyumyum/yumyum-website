@@ -22,7 +22,7 @@ test("跨日後不接受舊頁面的遞補或登記抽籤",async()=>{
 });
 test("幹部不能送出社員申請，截止前不能公布",async()=>{
   const {ctx,r}=setup();
-  assert.equal((await ctx.api.submitApplication(r.id,"",{})).code,"staff_no_signup");
+  assert.equal((await ctx.api.submitApplication(r.id,{})).code,"staff_no_signup");
   assert.equal((await ctx.api.staffPublish(r.id)).code,"still_open");
   assert.equal(r.published,false);
 });

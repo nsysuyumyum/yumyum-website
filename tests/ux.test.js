@@ -15,14 +15,10 @@ test("登入後僅返回站內活動或入社頁", () => {
   assert.equal(target("event-detail.html?id=a%26b"), "event-detail.html?id=a%26b");
 });
 
-test("手機選填，支援國碼及常用分隔符號", () => {
-  const valid = vm.runInNewContext(read("api") + "\nvalidPhone");
-  for (const phone of ["", "  ", "0912-345-678", "+886 912 345 678", "+1 (415) 123-4567"]) {
-    assert.equal(valid(phone), true, phone);
-  }
-  for (const phone of ["abc", "0912", "09ab123456", "+8860912345678", "1234567890", "--------"]) {
-    assert.equal(valid(phone), false, phone);
-  }
+test("入社申請不收集手機，也不匯出電話欄位", () => {
+  assert.doesNotMatch(read("membership"), /a-phone|name="phone"|type="tel"/);
+  assert.doesNotMatch(read("staff-membership"), /key:\s*"phone"/);
+  assert.doesNotMatch(read("backend"), /p_phone|r\.phone/);
 });
 
 test("收款設定缺漏、未替換範例時停用付費表單", () => {

@@ -65,9 +65,9 @@ const Backend = (function () {
       from: r => ({ id: r.id, classId: r.class_id, sessionId: r.session_id, userId: r.user_id, result: r.result, requestId: r.request_id, createdAt: r.created_at }),
       to: r => ({ id: r.id, class_id: r.classId, session_id: r.sessionId, user_id: r.userId, result: r.result }) },
     applications: { table: "applications",
-      from: r => ({ id: r.id, roundId: r.round_id, userId: r.user_id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "", phone: r.phone || "",
+      from: r => ({ id: r.id, roundId: r.round_id, userId: r.user_id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "",
         answers: r.answers || {}, result: r.result, createdAt: r.created_at }),
-      to: r => ({ id: r.id, round_id: r.roundId, user_id: r.userId || null, name: r.name, sid: r.sid, dept: r.dept, email: r.email, phone: r.phone, answers: r.answers || {}, result: r.result || null }) },
+      to: r => ({ id: r.id, round_id: r.roundId, user_id: r.userId || null, name: r.name, sid: r.sid, dept: r.dept, email: r.email, answers: r.answers || {}, result: r.result || null }) },
     decisions: { table: "application_decisions", key: r => `${r.roundId}|${String(r.sid).toUpperCase()}`, match: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase() }),
       from: r => ({ id: `${r.round_id}|${r.sid}`, roundId: r.round_id, sid: r.sid, decision: r.decision, demoted: !!r.demoted, promoted: !!r.promoted, offerRequested: !!r.offer_requested }),
       to: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase(), decision: r.decision, demoted: !!r.demoted }) },
@@ -192,6 +192,10 @@ const Backend = (function () {
 
   async function selectRows(t, mode) {
     const table = MAP[t].table, col = HEAVY[t];
+    if (t === "applications") {
+      const fields = "id,round_id,user_id,name,sid,dept,email,answers,result,created_at";
+      return { rows: await rest(table + "?" + sel(fields)), mode:"full" };
+    }
     if (session && !rosterPages.has(document.body.dataset.page) && (t === "users" || t === "registrations")) {
       const key = t === "users" ? "id" : "user_id";
       return { rows: await rest(table + "?select=*&" + key + "=eq." + encodeURIComponent(session.user.id)), mode };
@@ -672,7 +676,7 @@ const Backend = (function () {
     complete: (regId, friends, last5, transferAt) => rpc("complete_registration", { p_reg: regId, p_friends: friends || "", p_last5: last5 || "", p_transfer_at: transferAt || "" }, ["registrations"]),
     joinWaitlist: sessionId => rpc("join_waitlist", { p_session: sessionId }, ["waitlist"]),
     lotteryEnter: (sessionId, requestId) => rpc("lottery_enter", { p_session: sessionId, p_request: requestId || null }, ["lottery"]),
-    submitApplication: (roundId, phone, answers) => rpc("submit_application", { p_round: roundId, p_phone: phone || "", p_answers: answers || {} }, isStaffNow() ? ["applications"] : []),
+    submitApplication: (roundId, answers) => rpc("submit_application", { p_round: roundId, p_answers: answers || {} }, isStaffNow() ? ["applications"] : []),
     async myApplication(roundId) {
       // 開頁時已經一起讀好的就直接用（只用一次；送出申請後重畫會重新查）
       if (prefetchedApp && prefetchedApp.round === roundId) { const v = prefetchedApp.value; prefetchedApp = null; return v; }

@@ -8,7 +8,7 @@
      classes        社課    （從 data.js 的 CLASSES 複製，場次名額可以在後台修改）
      registrations  報名    { id, classId, sessionId, userId, name, sid, dept, email, kind: staff|member|single|guest(非社員)|reserved(內定),
                               friends(共同參與人), last5, fee, status: held(保留名額)|reviewing(待對帳)|confirmed|cancelled, group, createdAt }
-     applications   學期社員申請 { id, roundId, userId, name, sid, dept, email, phone, answers, result(公布後), createdAt }
+     applications   學期社員申請 { id, roundId, userId, name, sid, dept, email, answers, result(公布後), createdAt }
      decisions      幹部匯入的結果 { id, roundId, sid, decision: member|single }（公布前只有幹部看得到）
      news / blog / recipes / albums  公告、幹部日誌、食譜、活動相簿（幹部在各頁面編輯）
      settings       設定    { apply: {...}, about: {...} }

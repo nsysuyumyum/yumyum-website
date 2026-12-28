@@ -38,9 +38,9 @@ function membershipStatusHTML(r, user, app) {
         </div>
         <div class="form-row two">
           <div><label for="a-dept">系級</label><input id="a-dept" value="${esc(user.dept || "")}" readonly></div>
-          <div><label for="a-phone">手機（選填）</label><input maxlength="30" autocomplete="tel" id="a-phone" name="phone" type="tel" placeholder="09xx-xxx-xxx"></div>
+          <div><label for="a-email">Email</label><input id="a-email" value="${esc(user.email)}" readonly></div>
         </div>
-        <p class="form-hint" style="margin:-8px 0 14px">姓名、學號、系級來自你的帳號資料；Email：${esc(user.email)}</p>
+        <p class="form-hint" style="margin:-8px 0 14px">姓名、學號、系級和 Email 由帳號資料自動帶入。</p>
         ${(r.questions || []).map((q, i) => `<div class="form-row"><label for="q${i}">${esc(q)}</label><textarea id="q${i}" name="q${i}" rows="2"></textarea></div>`).join("")}
         <div class="form-row"><div class="checks"><label><input type="checkbox" required>我已閱讀並同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></label></div></div>
         <button class="btn" type="submit" id="apply-submit" style="width:100%;justify-content:center">送出申請 →</button>
@@ -135,22 +135,19 @@ PAGES.membership = async function () {
 
   const form = $("#apply-form");
   form?.querySelectorAll("textarea").forEach(addRichEditor);
-  const phoneError = "請輸入手機號碼，例如 0912-345-678 或 +886 912 345 678，也可留空。";
-  if (form) form.phone.addEventListener("input", () => form.phone.setCustomValidity(""));
   if (form) form.addEventListener("submit", async e => {
     e.preventDefault();
-    form.phone.setCustomValidity(validPhone(form.phone.value) ? "" : phoneError);
     if (!form.reportValidity()) return;
     const btn = $("#apply-submit");
     btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> 送出中…`;
     const answers = {};
     (r.questions || []).forEach((q, i) => { answers[`q${i}`] = form[`q${i}`].value; });
     let res;
-    try { res = await callWithRetry(() => Api.submitApplication(r.id, form.phone.value.trim(), answers)); }
+    try { res = await callWithRetry(() => Api.submitApplication(r.id, answers)); }
     catch { btn.disabled = false; btn.textContent = "送出申請 →"; $("#apply-msg").textContent = "網路不穩，沒有送出，請再試一次"; return; }
     if (res.ok || res.code === "already_applied") return PAGES.membership();
     btn.disabled = false; btn.textContent = "送出申請 →";
-    $("#apply-msg").innerHTML = `<b>${{ invalid_phone: phoneError, staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
+    $("#apply-msg").innerHTML = `<b>${{ staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
   });
 
   const fee = $("#fee-form");
