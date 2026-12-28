@@ -29,7 +29,7 @@ t.reload()
 assert t.input_value('#dec-member') == sid and not t.evaluate('currentRound().published')
 t.click('[data-publish]')
 assert not t.evaluate('currentRound().published')
-t.click('[data-publish]')
+t.click(".action-dialog [data-accept]")
 t.wait_for_selector('[data-publish]',state='detached')
 assert t.evaluate('currentRound().published')
 print('draft, invalid lines, duplicates, confirmation OK')
@@ -40,8 +40,10 @@ for k,v in [('openAt','2027-02-18T12:00'),('closeAt','2027-02-17T12:00')]:
     t.fill('.modal-box [name='+k+']',v)
 t.click('.modal-box [type=submit]')
 assert t.locator('.modal-box').count() and t.evaluate('currentRound().openAt < currentRound().closeAt')
-t.once('dialog',lambda d:d.dismiss())
 t.click('.modal-box [data-close]')
+assert t.locator('.action-dialog [autofocus]').evaluate('e=>document.activeElement===e')
+t.keyboard.press("Escape")
+t.wait_for_selector(".action-dialog",state="detached")
 assert t.locator('.modal-box').count()
 print('date ordering and discard prompt OK')
 
@@ -74,10 +76,10 @@ count="Store.all('registrations').filter(x=>x.sessionId==='g1'&&x.kind==='reserv
 insert('測試','b123456789')
 insert('其他','B123456789')
 assert t.evaluate(count)==1
-dialogs=[]
-t.once('dialog',lambda d:(dialogs.append(d.message),d.dismiss()))
 insert('測試')
-assert dialogs and t.evaluate(count)==1
+assert '同名' in t.inner_text('.action-dialog')
+t.click('.action-dialog [value=cancel]')
+assert t.evaluate(count)==1
 insert('第二')
 insert('第三')
 assert t.evaluate(count)==2

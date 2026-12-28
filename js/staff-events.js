@@ -194,7 +194,7 @@ function copyEvent(source) {
     go(`event-detail.html?id=${encodeURIComponent(id)}`);
   }});
   const first = editor.querySelector("[data-date]");
-  first.closest("fieldset").parentElement.before(Object.assign(document.createElement("p"), {className:"form-hint",
+  first.closest("fieldset").parentElement.before(Object.assign(document.createElement("p"), {className:"form-hint copy-hint",
     textContent:"選擇首場日期後會帶入其他場次與報名時間，可再調整。不複製報名、候補、抽籤或分組名單。"}));
   if (!base) return;
   const dates = [...editor.querySelectorAll("[data-date]")];
@@ -358,7 +358,7 @@ function renderClassStaff() {
   box.querySelectorAll("[data-reconcile]").forEach(button => button.addEventListener("click", async () => {
     const r = Store.get("registrations", button.closest("tr").dataset.id);
     if (!r || r.status !== "reviewing" || !(r.fee > 0)) return;
-    if (!confirm(`確認已收到 ${r.name} 的 NT${r.fee}？\n末五碼 ${r.last5}　匯款時間 ${fmtTransfer(r.transferAt)}\n確認後將完成報名並寄送成功通知。`)) return;
+    if (!await confirmAction("核對匯款", "確認收款", `確認已收到 ${r.name} 的 NT${r.fee}？\n末五碼 ${r.last5}　匯款時間 ${fmtTransfer(r.transferAt)}\n確認後將完成報名並寄送成功通知。`)) return;
     button.disabled = true;
     try {
       const ok = await Api.confirmPayment(r);
@@ -409,7 +409,7 @@ function renderClassStaff() {
     if (!u || w.status !== "waiting") return toast("候補名單已變更，請重新整理");
     if (feeFor(c, effectiveRole(u)) > 0 && !bankReady()) return toast("請先完成收款設定");
     const panel = b.closest(".sub-panel");
-    if (!confirm(`確定遞補 ${u.name}（${u.sid}）至 ${panel.querySelector("b").textContent}？\n系統將保留名額 ${HOLD_HOURS} 小時並自動寄送通知信。`)) return;
+    if (!await confirmAction("候補遞補", "確認遞補", `確定遞補 ${u.name}（${u.sid}）至 ${panel.querySelector("b").textContent}？\n系統將保留名額 ${HOLD_HOURS} 小時並自動寄送通知信。`)) return;
     panel.querySelectorAll("[data-promote]").forEach(btn => btn.disabled = true);
     try {
       const r = await Api.staffPromote(w.sessionId, w.id);
@@ -428,7 +428,7 @@ function renderClassStaff() {
       const u = Store.get("users", entry.userId);
       return feeFor(c, u ? effectiveRole(u) : "general") > 0;
     })) return toast("請先完成收款設定");
-    if (runLot.dataset.sure !== "1") { runLot.dataset.sure = "1"; runLot.textContent = "確定執行抽籤？再按一次"; return; }
+    if (!await confirmAction("執行抽籤", "開始抽籤", `確定為「${c.title}」執行抽籤？`)) return;
     runLot.disabled = true;
     const r = await Api.staffRunLottery(c.id);
     toast(`抽籤完成：抽中 ${r.won} 人、未抽中 ${r.lost} 人（之後會自動寄信通知）`);
@@ -444,7 +444,7 @@ function renderClassStaff() {
     const problem = checkSeat(f.sessionId.value, sid);
     if (problem) return toast(problem);
     if (activeRegs().some(x => x.classId === c.id && (x.name || "").trim() === name)
-        && !confirm("本活動已有同名報名者，請核對學號。確定是不同人並加入名單？")) return;
+        && !await confirmAction("發現同名報名者", "仍要加入", "本活動已有同名報名者，請核對學號。確定是不同人並加入名單？")) return;
     const u = sid && Store.all("users").find(x => (x.sid || "").toUpperCase() === sid);
     btn.disabled = true;
     Store.insert("registrations", { classId: c.id, sessionId: f.sessionId.value, userId: u ? u.id : null, name, sid, dept: f.dept.value.trim() || (u ? u.dept : ""),

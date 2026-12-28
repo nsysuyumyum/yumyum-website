@@ -148,8 +148,6 @@ function bindMembershipStaff(box, r, rerender) {
   if (winnerInput) {
     winnerInput.addEventListener("input", () => {
       refreshCandidates();
-      const pub = box.querySelector("[data-publish]");
-      if (pub) { pub.dataset.sure = ""; pub.textContent = "公布結果"; }
       box.querySelector("#publish-msg").textContent = "";
     });
     refreshCandidates();
@@ -175,7 +173,7 @@ function bindMembershipStaff(box, r, rerender) {
         onSave: v => { Store.setSetting("apply", { ...r, ...v, questions: v.questions.split("\n").map(x => x.trim()).filter(Boolean) }); if (!storageOk()) return false; rerender(); } });
     }
     if (t.closest("[data-new-round]")) {
-      if (r && !r.finalized && !confirm("本期尚未定案。開新學期後本期將僅供查閱，確定繼續？")) return;
+      if (r && !r.finalized && !await confirmAction("建立新學期", "繼續建立", "本期尚未定案。開新學期後本期將僅供查閱，確定繼續？")) return;
       if (winnerInput?.dataset.dirty) return toast("請先儲存名單");
       return openEditor({ title: "開新一輪申請", saveLabel: "建立", fields: ROUND_FIELDS,
         value: { semester: "", semesterFee: r ? r.semesterFee : 2000, intro: r ? r.intro : "", questions: (r && r.questions || []).join("\n"), nextOpen: "" },
@@ -184,7 +182,7 @@ function bindMembershipStaff(box, r, rerender) {
           if (!storageOk()) return false;
           Store.flush().then(ok => {
             if (!ok) return;
-            toast("已建立新學期，歷屆名單可由學期管理查閱");
+            toast("已建立新學期，可切換學期篩選查看歷屆名單");
             rerender();
           });
         } });
@@ -224,7 +222,7 @@ function bindMembershipStaff(box, r, rerender) {
     if (t.closest("[data-save-decisions]")) {
       const { m, sg, bad } = refreshCandidates();
       if (bad.length) { box.querySelector("#publish-msg").textContent = badText(bad); return; }
-      if (!m.length && !confirm("確定清空草稿並將全部有效申請者列為候補？")) return;
+      if (!m.length && !await confirmAction("清空錄取草稿", "清空草稿", "確定清空草稿並將全部有效申請者列為候補？", true)) return;
       if (!await commit(m, sg, false)) return;
       toast(`已儲存：學期社員 ${m.length} 人、候補 ${sg.length} 人（還沒公布）`);
       rerender();
@@ -237,9 +235,10 @@ function bindMembershipStaff(box, r, rerender) {
       const msg = box.querySelector("#publish-msg");
       const problem = !m.length ? "學期社員名單是空的，不能公布" : bad.length ? `${badText(bad)}。修正後才能公布` : "";
       msg.textContent = problem;
-      if (problem) { pub.dataset.sure = ""; pub.textContent = "公布結果"; return; }
-      const sure = `${m.join()}|${sg.join()}`;   // 名單改過就要重新確認
-      if (pub.dataset.sure !== sure) { pub.dataset.sure = sure; pub.textContent = `確定公布？只通知學期社員 ${m.length} 人，候補 ${sg.length} 人暫不寄信`; return; }
+      if (problem) return;
+      if (!await confirmAction("公布錄取結果", "確認公布", `將通知 ${m.length} 位學期社員。${sg.length} 位候補暫時不會收到通知。`)) return;
+      const latest = refreshCandidates();
+      if (!pub.isConnected || latest.bad.length || latest.m.join()!==m.join() || latest.sg.join()!==sg.join()) return toast("名單已變更，請重新確認");
       const res = await commit(m, sg, true);
       if (!res) return;
       toast(`已公布：中選 ${res.member} 人、候補 ${res.single} 人，接著對帳`);
@@ -249,7 +248,7 @@ function bindMembershipStaff(box, r, rerender) {
     if (move) {
       const down = move.hasAttribute("data-demote");
       if (!down && r.semesterFee && !bankReady()) return toast("請先完成收款設定再遞補");
-      if (move.dataset.sure !== "1") { move.dataset.sure = "1"; move.textContent = down ? "確定移到候補？" : "確定遞補並寄送繳費通知？"; return; }
+      if (!await confirmAction("調整錄取名單", down ? "移至候補" : "確認遞補", down ? "確定將這位社員移到候補名單？" : "遞補後將寄送繳費通知。")) return;
       move.disabled = true;
       const res = await Api.staffSetDecision(r.id, down ? move.dataset.demote : move.dataset.promote, down ? "single" : "member");
       toast(res.ok ? (down ? "已改為單堂社員（定案時生效）" : "已遞補，請查看中選名單的通知狀態") : res.code === "overdue" ? "請先更新已過期的繳費期限" : "沒有完成，請重新整理再試");
@@ -257,7 +256,7 @@ function bindMembershipStaff(box, r, rerender) {
     }
     const fin = t.closest("[data-finalize]");
     if (fin) {
-      if (fin.dataset.sure !== "1") { fin.dataset.sure = "1"; fin.textContent = "確定定案並通知單堂社員？再按一次確認"; return; }
+      if (!await confirmAction("學期名單定案", "確認定案", "定案後將通知單堂社員，確定繼續？")) return;
       fin.disabled = true;
       const res = await Api.staffFinalize(r.id);
       toast(res.ok ? `已儲存最終名單：學期社員 ${res.member} 人` : "還有人未繳清，不能定案");

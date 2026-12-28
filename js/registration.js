@@ -44,7 +44,7 @@ function bindCompletion(c) {
   cancel?.addEventListener("click", async () => {
     if (cancel.disabled || submit?.disabled) return;
     const warning = cancel.dataset.paid === "true" ? "\n\n若已匯款，請保留名額並聯絡幹部。" : "";
-    if (!confirm("確定要取消保留名額嗎？\n取消後將立即釋出名額，無法保證能再次報名原場次。" + warning)) return;
+    if (!await confirmAction("取消保留名額", "釋出名額", "確定要取消保留名額嗎？\n取消後將立即釋出名額，無法保證能再次報名原場次。" + warning, true)) return;
     cancel.disabled = true;
     if (submit) submit.disabled = true;
     const msg = $("#cancel-msg");

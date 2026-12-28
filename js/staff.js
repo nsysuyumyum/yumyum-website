@@ -116,15 +116,11 @@ function bindTables(root, { onEdit, onDelete, after } = {}) {
     const b = e.target.closest("[data-del]");
     if (!b) return;
     const tr = b.closest("tr[data-id]"), tb = b.closest("table[data-table]");
-    if (tr.dataset.confirm !== "1") {
-      tr.dataset.confirm = "1"; const record = Store.all(tb.dataset.table)?.find(x => String(x.id) === tr.dataset.id);
-      const label = record?.name || record?.title || tr.querySelector("input")?.value || "這筆資料";
-      b.textContent = `確定刪除「${label}」？刪除後無法復原`; b.classList.add("danger");
-      setTimeout(() => { tr.dataset.confirm = ""; b.textContent = "✕"; b.classList.remove("danger"); }, 2500);
-      return;
-    }
+    const record = Store.all(tb.dataset.table)?.find(x => String(x.id) === tr.dataset.id);
+    const label = record?.name || record?.title || tr.querySelector("input")?.value || "這筆資料";
+    if (!await confirmAction("永久刪除", "確認刪除", `確定刪除「${label}」？刪除後無法復原。`, true) || !tr.isConnected) return;
     const res = onDelete ? onDelete(tb.dataset.table, tr.dataset.id) : true;
-    if (typeof res === "string") { tr.dataset.confirm = ""; b.textContent = "✕"; b.classList.remove("danger"); toast(res); return; }
+    if (typeof res === "string") { toast(res); return; }
     if (res !== false) Store.remove(tb.dataset.table, tr.dataset.id);
     b.disabled = true;
     if (!await Store.flush()) { b.disabled = false; return; }
@@ -174,14 +170,14 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
       </div>
     </form></div>`;
   const close = () => wrap.remove();
-  wrap.addEventListener("click", e => {
+  wrap.addEventListener("click", async e => {
     if (e.target === wrap || e.target.closest("[data-close]")) {
-      if (!wrap.querySelector("[data-dirty]") || confirm("變更尚未儲存，確定放棄修改？")) close();
+      if (!wrap.querySelector("[data-dirty]") || await confirmAction("放棄未儲存的修改", "放棄修改", "變更尚未儲存，確定放棄修改？", true)) close();
     }
     const d = e.target.closest("[data-delete]");
     if (d) {
-      if (d.dataset.sure !== "1") { d.dataset.sure = "1"; const affected = value.sessions ? Store.all("registrations").filter(x => x.classId === value.id).length + Store.all("waitlist").filter(x => x.classId === value.id).length + Store.all("lottery").filter(x => x.classId === value.id).length : 0;
-        d.textContent = `確定刪除「${value.title || title}」${value.sessions ? `（關聯報名、候補及抽籤共 ${affected} 筆）` : ""}？刪除後無法復原`; return; }
+      const affected = value.sessions ? Store.all("registrations").filter(x => x.classId === value.id).length + Store.all("waitlist").filter(x => x.classId === value.id).length + Store.all("lottery").filter(x => x.classId === value.id).length : 0;
+      if (!await confirmAction("永久刪除", "確認刪除", `確定刪除「${value.title || title}」${value.sessions ? `（關聯報名、候補及抽籤共 ${affected} 筆）` : ""}？刪除後無法復原。`, true)) return;
       onDelete(); close();
     }
   });
@@ -203,7 +199,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     mediaState[f.key] = (value[f.key] || []).slice();
     mediaWidget(wrap.querySelector(`[data-media="${f.key}"]`), mediaState[f.key], f.frame || "card", { pdfOnly: f.pdfOnly });
   });
-  wrap.querySelector("form").addEventListener("submit", e => {
+  wrap.querySelector("form").addEventListener("submit", async e => {
     e.preventDefault();
     for (const el of e.target.querySelectorAll("input[required][type=text],textarea[required]")) el.value = el.value.trim();
     if (!e.target.reportValidity()) return;
@@ -240,7 +236,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         if (count > (out.sessions.find(x => x.id === session.id)?.capacity ?? 0)) return toast(`這個場次已有 ${count} 人，不能移除或將名額調得更低`);
       }
     }
-    if (onSave(out) !== false) close();
+    if (await onSave(out) !== false) close();
   });
   document.body.appendChild(wrap);
   const first = wrap.querySelector("input:not([type=checkbox]),textarea");
@@ -259,7 +255,7 @@ function mediaWidget(el, list, frameName, opts = {}) {
         <strong>＋ 拖放或點這裡上傳${pdfOnly ? " PDF" : ""}</strong>
         <span>${pdfOnly ? "只能上傳 PDF，每一頁會轉成圖片顯示在網站上" : "PNG、JPEG、PDF 都可以，會自動縮放成網站用的尺寸；PDF 每一頁會轉成圖片"}</span>
       </label>
-      <div class="media-status"></div>
+      <div class="media-status" role="status"></div>
       ${list.length ? `<div class="media-thumbs">${list.map((m, i) => `
         <div class="media-thumb" data-i="${i}">
           ${Media.frame(m, frameName)}
@@ -408,7 +404,7 @@ const STAFF_HOOKS = {
     if (!a) return;
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯相簿</button>
       <label class="btn-sm caramel upload-btn">＋ 上傳照片／PDF<input type="file" accept="${Media.ACCEPT}" multiple hidden></label>
-      <span class="form-hint upload-status"></span>`, "#article");
+      <span class="form-hint upload-status" role="status"></span>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯相簿", fields: ALBUM_FIELDS, value: { ...a, date: isoDate(a.date) },
       onSave: v => { Store.update("albums", a.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
@@ -432,8 +428,8 @@ const STAFF_HOOKS = {
         <button class="icon-btn" data-delp title="刪除照片" type="button">✕</button></div>`);
       fig.querySelector("[data-cap]").addEventListener("change", e => { a.photos[i].caption = e.target.value; saved(); });
       fig.querySelector("[data-cover]")?.addEventListener("click", () => { a.photos.unshift(...a.photos.splice(i, 1)); Store.save(); reload(); });
-      fig.querySelector("[data-delp]").addEventListener("click", e => {
-        if (e.target.dataset.sure !== "1") { e.target.dataset.sure = "1"; e.target.textContent = "確定？"; e.target.classList.add("danger"); return; }
+      fig.querySelector("[data-delp]").addEventListener("click", async () => {
+        if (!await confirmAction("移除照片", "移除", "這張照片將從相簿移除，確定繼續？", true)) return;
         a.photos.splice(i, 1); Store.save(); reload();
       });
     });

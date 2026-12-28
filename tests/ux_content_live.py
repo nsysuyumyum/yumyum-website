@@ -55,6 +55,11 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
   assert t.locator("[data-clean]").is_disabled()
   for cb in t.locator("[data-files] input").all(): cb.check()
   t.click("[data-clean]")
+  t.click(".action-dialog [value=cancel]")
+  assert t.evaluate("!window.removed")
+  assert t.locator("[data-files] :checked").count()==2
+  t.click("[data-clean]")
+  t.click(".action-dialog [data-accept]")
   t.get_by_text("已刪除 1 張，略過 1 張。").wait_for()
   assert t.evaluate("window.removed")==["a.webp"]
   go(t,'profile.html?live=1&code=mock')

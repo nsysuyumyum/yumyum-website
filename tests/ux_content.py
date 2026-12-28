@@ -39,6 +39,7 @@ t.locator('[data-answer]').last.fill('<b>走路</b>')
 t.locator('[data-up]').last.click()
 assert t.locator('[data-question]').nth(-2).input_value()=='如何抵達？'
 t.locator('[data-delete]').last.click()
+t.click(".action-dialog [data-accept]")
 t.click('#cms-preview')
 t.click('#cms-publish')
 t.locator('#faq-result').get_by_text('已發布版本',exact=False).wait_for()

@@ -7,7 +7,12 @@ original = t.evaluate('findClass("gingerbread")')
 t.click("[data-copy-event]")
 dates = t.locator(".schedule-slot [data-date]")
 assert dates.count() == 2 and not dates.first.input_value()
+t.get_by_role("button", name="建立新活動").click()
+t.wait_for_selector(".field-hint")
+assert t.inner_text(".field-hint")=="請選擇日期"
+assert dates.first.evaluate("el=>el===document.activeElement && el.getAttribute('aria-invalid')==='true'")
 dates.first.fill("2026-12-18")
+assert not t.locator(".field-hint").count()
 assert dates.last.input_value() == "2026-12-19"
 dates.last.fill("2026-12-22")
 dates.first.fill("2026-12-20")
@@ -22,6 +27,15 @@ for a, c in zip(original["sessions"], copy["sessions"], strict=True):
     assert a["id"] != c["id"]
     assert all(a[k] == c[k] for k in ("capacity", "place", "time"))
 
+t.set_viewport_size(dict(width=320,height=710))
+t.click("#staff-class [data-edit]")
+t.click(".modal-box [data-delete]")
+assert "無法復原" in t.inner_text(".action-dialog")
+assert t.evaluate("document.querySelector('.action-dialog').scrollWidth<=document.querySelector('.action-dialog').clientWidth")
+t.click(".action-dialog [value=cancel]")
+assert t.locator(".modal-box").is_visible()
+t.click(".modal-box [data-close]")
+assert t.evaluate('findClass(new URLSearchParams(location.search).get("id")).title')==copy["title"]
 sizes = t.evaluate("""async()=>{
  const c=document.createElement("canvas");
  c.width=2200;c.height=1300;

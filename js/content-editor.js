@@ -64,7 +64,7 @@ function mountContentEditor(root, faqOnly) {
   const message = s => {status.textContent=s; status.focus();};
   const toggle = on => {
     busy=on;
-    root.querySelectorAll("button,input,textarea").forEach(el=>{el.disabled=on;});
+    root.querySelectorAll(":is(#cms-form,.cms-dialog,.cms-menu,.cms-head) :is(button,input,textarea)").forEach(el=>{el.disabled=on;});
   };
   function mark() { dirty=true; reset=false; status.textContent="尚未發布"; }
   form.oninput=mark;
@@ -87,9 +87,9 @@ function mountContentEditor(root, faqOnly) {
     row.querySelector("textarea").value=item.a;
     row.querySelector("[data-up]").onclick=()=>{if(row.previousElementSibling){row.previousElementSibling.before(row);number();}};
     row.querySelector("[data-down]").onclick=()=>{if(row.nextElementSibling){row.before(row.nextElementSibling);number();}};
-    row.querySelector("[data-delete]").onclick=()=>{
+    row.querySelector("[data-delete]").onclick=async ()=>{
       if ($("#cms-list").childElementCount===1) return message("請至少保留一題。");
-      if(confirm("刪除這組問答？發布後才會生效。")){row.remove();number();}
+      if(await confirmAction("刪除問答", "刪除", "刪除這組問答？發布後才會生效。", true)){row.remove();number();}
     };
     $("#cms-list").append(row);
     return row;
@@ -111,8 +111,8 @@ function mountContentEditor(root, faqOnly) {
         button.textContent=title;
         button.dataset.mail=key;
         button.setAttribute("aria-pressed",String(key===mailKey));
-        button.onclick=()=>{
-          if(busy || key===mailKey || (dirty && !confirm("切換信件會捨棄未發布的修改，確定切換？")))return;
+        button.onclick=async ()=>{
+          if(busy || key===mailKey || (dirty && !await confirmAction("切換信件", "放棄並切換", "切換信件會捨棄未發布的修改，確定切換？", true)))return;
           mailKey=key;
           dirty=false;
           select("mail");
@@ -162,8 +162,8 @@ function mountContentEditor(root, faqOnly) {
       fields.append(compose);
     }
   }
-  function select(next) {
-    if(busy || (dirty && !confirm("切換會捨棄未發布的內容，確定切換？"))) return;
+  async function select(next) {
+    if(busy || (dirty && !await confirmAction("切換區塊", "放棄並切換", "切換會捨棄未發布的內容，確定切換？", true))) return;
     id=next; ticket++;
     const delivery = root.querySelector("#mail-delivery");
     delivery.hidden = id!=="mail";
@@ -204,8 +204,8 @@ function mountContentEditor(root, faqOnly) {
         const btn=document.createElement("button");
         btn.className="cms-version";
         btn.textContent=`載入版本 ${v.revision} · ${v.author} · ${new Date(v.edited_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}`;
-        btn.onclick=()=>{
-          if(dirty&&!confirm("以這個版本取代目前未發布的修改？"))return;
+        btn.onclick=async ()=>{
+          if(dirty&&!await confirmAction("載入歷史版本", "取代修改", "以這個版本取代目前未發布的修改？", true))return;
           fill(v.body);
           dirty=true; reset=id==="bank" && !Object.keys(v.body).length;
           dialog.close();message("已載入版本 "+v.revision+"，請預覽後發布。");
@@ -286,7 +286,7 @@ async function renderMailDelivery(root) {
   function draw(data) {
     const receiver = data.choices.find(x=>x.id===data.recipient);
     root.innerHTML = `<details ${data.recipient?"open":""}>
-      <summary>自動寄信 · ${data.recipient ? "測試模式" : "正式模式"}</summary>
+      <summary>自動寄信 <span class="delivery-state ${data.recipient ? "test" : ""}">${data.recipient ? "測試模式" : "正式模式"}</span></summary>
       <p>${data.recipient ? `測試信只寄至 ${esc(receiver?.email || "已失效的帳號（停止寄送）")}` : "通知會寄給實際收件人。"}</p>
       <label>指定幹部信箱<select data-recipient><option value="">請選擇已驗證的幹部信箱</option>
       ${data.choices.map(x=>`<option value="${esc(x.id)}" ${x.id===data.recipient?"selected":""}>${esc(x.name)} · ${esc(x.email)}</option>`).join("")}</select></label>
@@ -306,7 +306,7 @@ async function renderMailDelivery(root) {
     const picker = root.querySelector("[data-recipient]");
     const test = btn.dataset.mode==="test";
     if (test && !picker.value) return toast("請先選擇幹部信箱");
-    if (!confirm(test ? `確定將待寄及新通知改寄至 ${picker.selectedOptions[0].textContent}？` :
+    if (!await confirmAction("調整寄信模式", "確認切換", test ? `確定將待寄及新通知改寄至 ${picker.selectedOptions[0].textContent}？` :
         "確定恢復正式寄信？新通知將寄給實際收件人。")) return;
     root.setAttribute("aria-busy","true");
     try {
@@ -347,9 +347,14 @@ function mountMediaCleanup(parent) {
     }
     clean.hidden = !rows.length;
     clean.disabled = true;
+    clean.textContent = "刪除勾選圖片";
     status.textContent = rows.length ? `找到 ${rows.length} 張，共 ${size(rows.reduce((n,r)=>n+Number(r.bytes),0))}。請逐一確認。` : "沒有符合條件的圖片。";
   }
-  files.onchange = () => { clean.disabled = !files.querySelector(":checked"); };
+  files.onchange = () => {
+    const count = files.querySelectorAll(":checked").length;
+    clean.disabled = !count;
+    clean.textContent = count ? `刪除勾選圖片（${count}）` : "刪除勾選圖片";
+  };
   scan.onclick = async () => {
     if (!Store.live) { status.textContent="本機預覽不會連線或刪除正式圖片。"; return; }
     scan.disabled=true; clean.hidden=true; files.replaceChildren(); status.textContent="掃描中…";
@@ -359,7 +364,7 @@ function mountMediaCleanup(parent) {
   };
   clean.onclick = async () => {
     const selected = Array.from(files.querySelectorAll(":checked"),el=>el.value);
-    if (!selected.length || !confirm(`確定永久刪除勾選的 ${selected.length} 張圖片？外部連結也會失效，無法復原。`)) return;
+    if (!selected.length || !await confirmAction("永久刪除圖片", "永久刪除", `確定永久刪除勾選的 ${selected.length} 張圖片？外部連結也會失效，無法復原。`, true)) return;
     clean.hidden=true; scan.disabled=true; files.replaceChildren();
     status.textContent="重新檢查引用中…";
     try {

@@ -18,9 +18,9 @@ function editStaffJob(user, directory) {
     ],
     value: { action: current || "content", title: user.staffTitle || "" },
     saveLabel: "確認變更",
-    onSave: ({ action, title }) => {
+    onSave: async ({ action, title }) => {
       if ([...title].length > 40) { toast("職稱最多 40 字"); return false; }
-      if (!confirm(`確認將 ${user.name}（${user.sid || user.email}）設定為「${optLabel(jobs, action)}」？`)) return false;
+      if (!await confirmAction("變更幹部職務", "確認變更", `確認將 ${user.name}（${user.sid || user.email}）設定為「${optLabel(jobs, action)}」？`)) return false;
       submitStaffJob({ id: user.id, role: user.role }, action, title);
     },
   });

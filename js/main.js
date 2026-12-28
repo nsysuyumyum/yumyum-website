@@ -282,13 +282,38 @@ function filters(sel, opts, onPick) {
 
 const isStaff = (area = "operations") => { const u = typeof currentUser === "function" && currentUser(); return !!u && u.role === "staff" && (!Store.live || Backend.canManage(area)); };
 
+// 用原生 dialog 管理鍵盤焦點，Esc 和取消都不執行操作。
+function confirmAction(title, label, message, danger = false) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "action-dialog" + (danger ? " is-danger" : "");
+  dialog.setAttribute("aria-labelledby","action-title");
+  dialog.setAttribute("aria-describedby","action-note");
+  dialog.innerHTML = `<div class="action-head"><span aria-hidden="true">${danger ? "!" : "?"}</span><h2 id="action-title"></h2></div>
+    <p id="action-note"></p>
+    <form method="dialog"><button class="btn-sm" value="cancel" autofocus>取消</button>
+      <button class="btn-sm dark" value="accept" data-accept></button></form>`;
+  dialog.querySelector("h2").textContent = title;
+  dialog.querySelector("p").textContent = message;
+  dialog.querySelector("[data-accept]").textContent = label;
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue === "accept");
+    }, {once:true});
+    dialog.showModal();
+  });
+}
+
 function toast(msg) {
   let t = $(".toast");
   if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
   t.textContent = msg;
+  t.dataset.tone = /失敗|錯誤|無法|不足|過期|不能|不可|沒辦法|已經有人|已額滿|已變更|請先|中斷|請勿|必須|請核對/.test(msg) ? "error"
+    : /^(已|寄信模式已)|成功$|已下載$|分組完成|抽籤完成/.test(msg) ? "success" : "note";
   t.classList.add("show");
   clearTimeout(t._h);
-  t._h = setTimeout(() => t.classList.remove("show"), 2800);
+  t._h = setTimeout(() => t.classList.remove("show"), Math.min(10000, Math.max(3600, String(msg).length*125)));
 }
 // 模組路徑由建置程式依頁面產生，只有通過權限檢查才下載。
 let adminReady;
@@ -345,6 +370,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     Backend.refreshed.then(changed => changed && !document.querySelector('[data-dirty="1"]') && renderPage()).catch(() => console.warn("更新資料失敗"));
   }
 });
+// 沿用瀏覽器和各表單的檢核規則，一次指出第一個需要修正的欄位。
+let pendingField, clearFieldHint;
+document.addEventListener("invalid", e => {
+  const field = e.target;
+  if (!field.form || !field.matches("input:not([type=file]), select, textarea") || !field.getClientRects().length) return;
+  e.preventDefault();
+  if (pendingField) return;
+  pendingField = field;
+  // 同一輪表單驗證可能連續觸發多個 invalid 事件。
+  setTimeout(() => {
+    pendingField = null;
+    clearFieldHint?.();
+    if (!field.isConnected || field.validity.valid) return;
+    const hint = document.createElement("span");
+    hint.className = "field-hint";
+    hint.id = "field-hint";
+    hint.setAttribute("role","alert");
+    const missing = {date:"請選擇日期", time:"請選擇時間", "datetime-local":"請選擇日期和時間",
+      "select-one":"請選擇一個選項", radio:"請選擇一個選項", checkbox:"請勾選此項目"};
+    hint.textContent = !field.validity.customError && field.validity.valueMissing
+      ? missing[field.type] || "請填寫此欄位" : field.validationMessage;
+    const described = field.getAttribute("aria-describedby");
+    const invalid = field.getAttribute("aria-invalid");
+    const anchor = field.closest(".transfer-time,.check-line,.session-pick") || field;
+    anchor.after(hint);
+    field.setAttribute("aria-invalid","true");
+    field.setAttribute("aria-describedby", [described,hint.id].filter(Boolean).join(" "));
+    clearFieldHint = () => {
+      hint.remove();
+      for (const [key,value] of [["aria-describedby",described],["aria-invalid",invalid]]) {
+        if (value === null) field.removeAttribute(key);
+        else field.setAttribute(key,value);
+      }
+      clearFieldHint = null;
+    };
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:"center",behavior:"instant"});
+  }, 0);
+}, true);
+document.addEventListener("input", e => {
+  if (e.target.getAttribute("aria-invalid")==="true" || e.target.closest(".schedule-editor,.transfer-time,.session-list")) clearFieldHint?.();
+}, true);
+document.addEventListener("submit", () => clearFieldHint?.(), true);
+
 // 僅保護尚未送出的欄位，表格內即時儲存的編輯不在此列。
 document.addEventListener("input", e => {
   const target = e.target.closest(".modal form, #dec-member, #add-reserved, #apply-form, #fee-form, #done-form, #onboard-form");
