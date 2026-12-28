@@ -4,6 +4,7 @@ const vm = require("node:vm");
 const path = require("node:path");
 const read = name => fs.readFileSync(path.join(__dirname, "..", "js", name + ".js"), "utf8");
 const { SITE, art } = vm.runInNewContext(read("data") + "\n" + read("main") + "\n({SITE, art})", {
+  window: { addEventListener() {} },
   document: { addEventListener() {} }
 });
 const NAV = [

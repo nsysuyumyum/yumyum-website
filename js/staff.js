@@ -112,7 +112,7 @@ function bindTables(root, { onEdit, onDelete, after } = {}) {
     toast("已儲存");
     after && after(el.dataset.k);
   });
-  root.addEventListener("click", e => {
+  root.addEventListener("click", async e => {
     const b = e.target.closest("[data-del]");
     if (!b) return;
     const tr = b.closest("tr[data-id]"), tb = b.closest("table[data-table]");
@@ -126,7 +126,9 @@ function bindTables(root, { onEdit, onDelete, after } = {}) {
     const res = onDelete ? onDelete(tb.dataset.table, tr.dataset.id) : true;
     if (typeof res === "string") { tr.dataset.confirm = ""; b.textContent = "✕"; b.classList.remove("danger"); toast(res); return; }
     if (res !== false) Store.remove(tb.dataset.table, tr.dataset.id);
-    toast("已刪除");
+    b.disabled = true;
+    if (!await Store.flush()) { b.disabled = false; return; }
+    toast("已移至資源回收筒");
     after && after("delete");
   });
 }
@@ -337,6 +339,11 @@ const bodyText = b => Array.isArray(b) ? b.join("\n") : (b || "");
 const STAFF_HOOKS = {
   news() {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增公告</button>`, "#news-filters");
+    if (!$("#content-bin")) {
+      $("#news-filters").insertAdjacentHTML("beforebegin", '<details class="stage-more" id="content-bin"><summary>資源回收筒</summary><div></div></details>');
+      const bin = $("#content-bin");
+      bin.ontoggle = () => { if (bin.open) loadOperations(bin.querySelector("div"), false); };
+    }
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增公告", fields: NEWS_FIELDS, value: { date: today(), type: "notice" }, saveLabel: "發布",
       onSave: v => { const n = Store.insert("news", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; toast("已發布"); if (!storageOk()) return false; go(`news-detail.html?id=${n.id}`); },
@@ -443,9 +450,17 @@ const STAFF_HOOKS = {
   },
 
   event() {
-    staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增社課</button>`, "main section.container > .section-head");
+    staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增社課</button>
+      <select aria-label="篩選活動學期" data-event-term><option value="*">全部學期</option>
+      ${staffRounds().map(r=>`<option value="${esc(r.id)}">${esc(r.semester)}</option>`).join("")}
+      <option value="">未分類</option></select>`, "main section.container > .section-head");
+    $("[data-event-term]").onchange = e => {
+      const matches = c => e.target.value==="*" || (c.roundId || "")===e.target.value;
+      $("#event-upcoming").innerHTML = upcomingClasses().filter(matches).map(classCard).join("") || '<p class="empty">此學期沒有近期活動</p>';
+      $("#event-past").innerHTML = pastClasses().filter(matches).map(classCard).join("") || '<p class="empty">此學期沒有歷史活動</p>';
+    };
     $("[data-new]").addEventListener("click", () => openEditor({
-      title: "新增社課", fields: CLASS_FIELDS, value: { memberOpen: today(), singleOpen: today(), publicOpen: today(), fee: 300 }, saveLabel: "建立",
+      title: "新增社課", fields: CLASS_FIELDS, value: { roundId: currentRound()?.id || "", memberOpen: today(), singleOpen: today(), publicOpen: today(), fee: 300 }, saveLabel: "建立",
       onSave: v => {
         const id = `c${Date.now().toString(36)}`;
         // 類型、報名方式、插圖不再讓幹部選：新增的一律是社課、先搶先贏、預設插圖
@@ -469,3 +484,73 @@ Object.keys(STAFF_HOOKS).forEach(k => {
     if (k === "members" || isStaff(area)) STAFF_HOOKS[k]();
   };
 });
+
+function staffRounds() {
+  const current = currentRound();
+  return [current, ...(Store.setting("rounds") || []).filter(x=>x.id!==current?.id)].filter(Boolean);
+}
+
+// 預覽版僅模擬設定，絕不發送郵件。
+async function operations(action="list", id=null) {
+  if (Store.live) return Api.operations(action,id);
+  const choices = Store.all("users").filter(u=>u.role==="staff" && u.email);
+  const bin = Store.setting("recycle") || [];
+  if (action==="test" && !choices.some(x=>x.id===id)) return {ok:false};
+  if (action==="test" || action==="live") Store.setSetting("recipient",action==="test" ? id : null);
+  if (action==="restore") {
+    const i = bin.findIndex(x=>x.id===id), entry = bin[i];
+    if (!entry || Store.get(entry.source,entry.row.id)) return {ok:false};
+    if (entry.source==="registrations") {
+      const row = entry.row, c = findClass(row.classId), slot = c?.sessions.find(x=>x.id===row.sessionId);
+      if (!slot || c.archived || (row.status!=="cancelled" && (remaining(slot)<=0 ||
+        activeRegs().some(x=>x.classId===c.id && row.sid && x.sid===row.sid)))) return {ok:false};
+    }
+    Store.all(entry.source).push(entry.row);
+    bin.splice(i,1); Store.save();
+  }
+  return {ok:true,choices,bin,recipient:Store.setting("recipient")};
+}
+
+async function loadOperations(root, mail) {
+  root.innerHTML = '<p role="status">讀取中…</p>';
+  let data;
+  try { data = await operations(); } catch {}
+  if (!data?.ok) { root.textContent = "讀取失敗，請關閉後重新展開。"; return; }
+  const labels = {users:"非社員",profiles:"非社員",classes:"活動",sessions:"場次",applications:"申請",registrations:"報名",news:"公告",blog:"日誌",albums:"相簿",recipes:"食譜"};
+  const receiver = data.choices?.find(x=>x.id===data.recipient);
+  if (mail) root.parentElement.querySelector("summary").textContent =
+    `寄信設定與資源回收筒 · ${data.recipient ? "測試模式" : "正式模式"}`;
+  root.innerHTML = `${mail ? `<div class="sub-panel">
+    <h4>通知信 · ${data.recipient ? "測試模式" : "正式模式"}</h4>
+    <p>${data.recipient ? `測試信僅寄至 ${esc(receiver?.email || "已失效的帳號（停止寄送）")}` : "通知會寄給實際收件人。"}</p>
+    <label>指定幹部信箱<select data-recipient><option value="">請選擇已驗證的幹部信箱</option>
+    ${data.choices.map(x=>`<option value="${esc(x.id)}" ${x.id===data.recipient?"selected":""}>${esc(x.name)} · ${esc(x.email)}</option>`).join("")}</select></label>
+    <p class="form-hint">啟用後，尚未寄出的正式通知及新通知會改寄指定信箱。已指定的測試信不會轉寄給社員。</p>
+    <div class="admin-toolbar"><button type="button" class="btn-sm dark" data-mode="test">${data.recipient?"更新測試信箱":"開啟測試模式"}</button>
+    ${data.recipient?'<button type="button" class="btn-sm" data-mode="live">恢復正式寄信</button>':""}</div></div>` : ""}
+    <div class="sub-panel"><h4>資源回收筒（${data.bin.length}）</h4>
+    <p class="form-hint">只列出啟用後刪除且你有權還原的資料。相同編號、學號或名額衝突時不會覆蓋現有資料。</p>
+    ${data.bin.map(x=>`<div class="admin-toolbar"><span>${esc(labels[x.source] || x.source)} · ${esc(x.label)}<br><small>${esc(taipeiTime(Date.parse(x.at)).slice(0,16).replace("T"," "))}</small></span>
+    <button class="btn-sm" type="button" data-restore="${esc(x.id)}">還原</button></div>`).join("")}</div>`;
+  root.onclick = async e => {
+    const btn = e.target.closest("button");
+    if (!btn || root.hasAttribute("aria-busy")) return;
+    const action = btn.dataset.mode || "restore";
+    const picker = root.querySelector("[data-recipient]");
+    const id = action==="test" ? picker.value : btn.dataset.restore || null;
+    if (action==="test" && !id) return toast("請先選擇幹部信箱");
+    if (action==="restore" && document.querySelector("[data-dirty]")) return toast("請先儲存尚未完成的編輯");
+    const prompt = action==="test" ? `確定將待寄及新通知改寄至 ${picker.selectedOptions[0].textContent}？` :
+      action==="live" ? "確定恢復正式寄信？新通知將寄給實際收件人。" : `確定還原 ${btn.parentElement.querySelector("span").innerText}？`;
+    if (!confirm(prompt)) return;
+    root.setAttribute("aria-busy","true"); btn.disabled = true;
+    try {
+      const res = await operations(action,id);
+      if (!res.ok) return toast(res.code==="sending" ? "有通知寄送中，請稍後再切換" : "操作未完成，請核對名額、學號、關聯資料或權限");
+      if (action==="restore") return reload();
+      await loadOperations(root,mail);
+      toast("寄信模式已更新");
+    } catch { toast("無法確認結果，請重新整理後核對"); }
+    finally { root.removeAttribute("aria-busy"); btn.disabled=false; }
+  };
+}

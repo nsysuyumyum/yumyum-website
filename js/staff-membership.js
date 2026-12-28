@@ -66,7 +66,7 @@ function membershipStaffHTML(r) {
   const setup = `<p>申請 ${roundPeriod(r)}・公布 ${fmtDate(r.publishAt) || "未定"}・學期社費 NT$${r.semesterFee}</p>
     <div class="admin-toolbar"><button class="btn-sm" data-edit-round type="button">✎ 編輯申請設定</button></div>`;
   const applicants = `<div class="admin-toolbar"><span class="form-hint">截止後匯出名單去抽選</span><span class="spacer"></span>${exportButtons("apps")}</div>
-    ${editableTable("applications", appCols(r, decOf), apps, { noDelete: false, empty: "還沒有人申請" })}`;
+    ${editableTable("applications", appCols(r, decOf), apps, { noDelete: !!r.published, empty: "還沒有人申請" })}`;
   const publish = r.published
     ? `<p>✅ 已於 ${time(r.publishedAt)} 公布。申請者可以在這一頁看到自己的結果。</p>`
     : `<div class="sub-panel"><h4>學期社員中選名單</h4><textarea aria-label="學期社員中選名單" id="dec-member" rows="6" placeholder="從試算表貼上，每行一人，只要有學號就可以">${esc(decisions.filter(d => d.decision === "member").map(d => d.sid).join("\n"))}</textarea></div>
@@ -122,6 +122,7 @@ function feeCols() {
 }
 
 function bindMembershipStaff(box, r, rerender) {
+  setupSemesterTools(box,r);
   const apps = () => Store.all("applications").filter(a => a.roundId === (r && r.id));
   const decOf = sid => (Store.all("decisions").find(d => d.roundId === r.id && d.sid.toUpperCase() === String(sid).toUpperCase()) || {}).decision;
   const winnerInput = box.querySelector("#dec-member");
@@ -174,13 +175,18 @@ function bindMembershipStaff(box, r, rerender) {
         onSave: v => { Store.setSetting("apply", { ...r, ...v, questions: v.questions.split("\n").map(x => x.trim()).filter(Boolean) }); if (!storageOk()) return false; rerender(); } });
     }
     if (t.closest("[data-new-round]")) {
+      if (r && !r.finalized && !confirm("本期尚未定案。開新學期後本期將僅供查閱，確定繼續？")) return;
+      if (winnerInput?.dataset.dirty) return toast("請先儲存名單");
       return openEditor({ title: "開新一輪申請", saveLabel: "建立", fields: ROUND_FIELDS,
         value: { semester: "", semesterFee: r ? r.semesterFee : 2000, intro: r ? r.intro : "", questions: (r && r.questions || []).join("\n"), nextOpen: "" },
         onSave: v => {
           Store.setSetting("apply", { ...v, id: `round-${Date.now().toString(36)}`, published: false, questions: v.questions.split("\n").map(x => x.trim()).filter(Boolean) });
           if (!storageOk()) return false;
-          toast("已建立新一輪申請；舊的申請名單仍保留在資料庫");
-          rerender();
+          Store.flush().then(ok => {
+            if (!ok) return;
+            toast("已建立新學期，歷屆名單可由學期管理查閱");
+            rerender();
+          });
         } });
     }
     const saveLists = async (m, sg, publish) => {
@@ -258,4 +264,44 @@ function bindMembershipStaff(box, r, rerender) {
       return rerender();
     }
   });
+}
+
+function setupSemesterTools(box, current) {
+  const rounds = staffRounds();
+  box.insertAdjacentHTML("afterbegin", `<div class="staff-panel semester-tools">
+    <div class="staff-panel-head"><h3>學期管理</h3></div>
+    <label>查閱學期<select data-term>
+      ${rounds.map(r=>`<option value="${esc(r.id)}">${esc(r.semester)} · ${esc(r.openAt.slice(0,10))}${r.id===current?.id?"（本期）":""}</option>`).join("")}
+      <option value="">未分類活動</option></select></label>
+    <div data-history></div>
+    <details class="stage-more" data-ops><summary>寄信設定與資源回收筒</summary><div></div></details></div>`);
+  const tools = box.querySelector(".semester-tools"), select = tools.querySelector("[data-term]");
+  const panel = tools.querySelector("[data-history]"), settings = tools.querySelector("[data-ops]");
+  loadOperations(settings.querySelector("div"),true);
+  settings.ontoggle = () => {
+    const section = settings.querySelector("div");
+    if (settings.open && !section.querySelector("[data-recipient]")) loadOperations(section,true);
+  };
+  let events;
+  const draw = async () => {
+    const id = select.value, history = current && current.id !== id;
+    for (const child of box.children) if (child!==tools) child.hidden = !!history;
+    const apps = id ? Store.all("applications").filter(x=>x.roundId===id) : [];
+    const decisions = new Map(Store.all("decisions").filter(x=>x.roundId===id).map(x=>[upper(x.sid),x.decision]));
+    const result = a => a.result || decisions.get(upper(a.sid));
+    const names = {member:"學期社員",single:"單堂社員",none:"未錄取"};
+    panel.innerHTML = `${history ? '<p class="form-hint">僅供查閱。切回本期即可繼續管理，社員身分不會變動。</p>' : ""}
+      ${id ? `<details class="stage-more"><summary>申請紀錄（${apps.length}）</summary>
+      ${apps.map(a=>`<p>${esc(a.name)} · ${esc(a.sid)} · ${esc(a.result ? names[a.result] || "未定" : result(a)==="member" ? "中選" : result(a)==="single" ? "候補" : "未定")}</p>`).join("")}</details>` : ""}
+      <div data-sessions>讀取活動中…</div>`;
+    const list = panel.querySelector("[data-sessions]");
+    try {
+      events ||= Store.live ? await Api.termEvents() : allClasses();
+      const items = events.filter(x=>(x.roundId || "")===id);
+      list.innerHTML = `<details class="stage-more" ${history?"open":""}><summary>社課與活動（${items.length}）</summary>
+        ${items.map(x=>`<p><a href="event-detail.html?id=${encodeURIComponent(x.id)}">${esc(x.title)}${x.archived?" · 已封存":""} →</a></p>`).join("")}</details>`;
+    } catch { list.textContent="活動讀取失敗，請重新整理"; }
+  };
+  select.onchange = draw;
+  draw();
 }

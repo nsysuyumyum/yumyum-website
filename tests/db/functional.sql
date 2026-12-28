@@ -372,10 +372,10 @@ select pg_temp.as_user(1); set role authenticated;
 delete from public.profiles where sid = 'B000000003';   -- 學期社員
 delete from public.profiles where sid = 'B000000200';   -- 單堂社員
 delete from public.profiles where sid = 'B000000001';   -- 幹部自己
-delete from public.profiles where sid = 'B000000010';   -- 非社員
+delete from public.profiles where sid = 'B000000410';   -- 非社員
 reset role;
 select pg_temp.check((select count(*) from profiles where sid in ('B000000003', 'B000000200', 'B000000001')) = 3, '幹部不能刪學期社員、單堂社員、幹部');
-select pg_temp.check(not exists (select 1 from profiles where sid = 'B000000010'), '幹部可以刪非社員');
+select pg_temp.check(not exists (select 1 from profiles where sid = 'B000000410'), '幹部可以刪無關聯的非社員');
 select pg_temp.as_user(300); set role authenticated;
 delete from public.profiles where sid = 'B000000400';
 reset role;

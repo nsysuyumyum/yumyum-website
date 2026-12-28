@@ -110,10 +110,19 @@ const Store = (function () {
     all(t) { return load()[t]; },
     get(t, id) { return load()[t].find(r => String(r.id) === String(id)); },
     setting(k) { return load().settings[k]; },
-    setSetting(k, v) { load().settings[k] = v; save(); },
+    setSetting(k, v) {
+      const settings = load().settings;
+      if (k === "apply" && settings.apply && settings.apply.id !== v.id)
+        settings.rounds = [settings.apply, ...(settings.rounds || []).filter(x => x.id !== settings.apply.id)];
+      settings[k] = v; save();
+    },
     insert(t, row) { const r = { id: hooks && UUID_TABLES.includes(t) && crypto.randomUUID ? crypto.randomUUID() : uid(t[0]), createdAt: now(), ...row }; load()[t].push(r); save(); return r; },
     update(t, id, patch) { const r = this.get(t, id); if (r) { Object.assign(r, patch); save(); } return r; },
-    remove(t, id) { const d = load(); d[t] = d[t].filter(r => String(r.id) !== String(id)); save(); },
+    remove(t, id) {
+      const d = load(), row = this.get(t,id);
+      if (!hooks && row) (d.settings.recycle ||= []).unshift({id:uid("bin"),source:t,label:row.title || row.name || id,at:now(),row});
+      d[t] = d[t].filter(r => String(r.id) !== String(id)); save();
+    },
     save,
     // 等資料送回資料庫（正式版）；預覽版存在瀏覽器、馬上完成。回傳是否成功
     flush() { return hooks && hooks.flush ? hooks.flush() : Promise.resolve(true); },

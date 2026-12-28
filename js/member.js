@@ -133,6 +133,7 @@ function openDate(c, i) {
   return c.memberOpen || c.publicOpen;
 }
 function phaseOf(c) {
+  if (c.archived) return "done";
   if (lastDate(c) < today()) return "done";
   if (!hasSignup(c)) return "info";
   // 沒有報名截止時間：開放後一直到上課，額滿為止
@@ -141,7 +142,7 @@ function phaseOf(c) {
   return ph;
 }
 const phaseIndex = c => tierIndex(phaseOf(c)); // soon/done → -1
-const openSessions = c => c.sessions.filter(s => s.date >= today());   // 已經上過的場次不能再報
+const openSessions = c => c.archived ? [] : c.sessions.filter(s => s.date >= today());   // 已經上過的場次不能再報
 function hasQueue(s) {
   if (typeof Backend !== "undefined" && Backend.live) return !!Backend.seats[s.id]?.has_waitlist;
   return Store.all("waitlist").some(w => w.sessionId === s.id && w.status === "waiting");
@@ -170,6 +171,7 @@ function upcomingClasses() { return allClasses().filter(c => phaseOf(c) !== "don
 function pastClasses() { return allClasses().filter(c => phaseOf(c) === "done").sort((a, b) => firstDate(b).localeCompare(firstDate(a))); }
 
 function signupBadge(c, phase) {
+  if (c.archived) return {cls:"closed",label:"已封存"};
   if (tierIndex(phase) < 0) return PHASE[phase];
   if (allFull(c)) return PHASE[openSessions(c).some(hasQueue) ? "waiting" : "full"];
   if (!bankReady() && hasPayingTier(c)) {
@@ -343,6 +345,7 @@ function actionBox(c, user) {
     ? `<p class="reg-msg" style="margin:0 0 12px"><b>你之前保留的名額超過 ${HOLD_HOURS} 小時沒有完成，已自動取消，請重新報名。</b></p>${html}` : html;
 }
 function actionBoxInner(c, user) {
+  if (c.archived) return `<p class="form-hint">活動已封存，僅供查閱，不再受理報名或候補。</p>`;
   const ph = phaseOf(c);
   const reg = user && user.registrations.find(r => r.classId === c.id);
   if (!hasSignup(c)) return `<p>${siteCopy("signup","walkIn")}</p>`;
@@ -403,6 +406,7 @@ const REG_MSG = {
   not_found: "找不到這個場次，請重新整理",
   use_lottery: "這次採抽籤，請重新整理頁面",
   last5_required: "請填寫匯款帳號末五碼（5 位數字）",
+  archived: "活動已封存，不再開放報名",
   before_hold: "匯款時間不能早於保留名額的時間",
   transfer_at_required: "請填寫匯款時間（日期、時、分），不能晚於現在",
   not_member: "你不是學期社員",

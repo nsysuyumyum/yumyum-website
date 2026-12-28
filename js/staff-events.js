@@ -54,6 +54,7 @@ function setupSlots(container, existing) {
   };
 }
 const CLASS_FIELDS = [
+  { key: "roundId", label: "所屬學期", type:"select", options:[["","未分類"], ...staffRounds().map(r=>[r.id,r.semester])] },
   { key: "title", label: "名稱", required: true },
   { key: "sessions", label: "時間與地點", type: "sessions", hint: "每組為一個獨立報名場次，時間採台灣時間。" },
   { key: "desc", label: "介紹", type: "textarea", rows: 3 },
@@ -178,9 +179,25 @@ function renderClassStaff() {
   if (!box) return;
   const c = findClass(getParam("id"));
   const rerender = () => PAGES["event-detail"]();
+  const archiveButton = `<button type="button" class="btn-sm" data-archive>${c.archived ? "解除封存" : "封存活動"}</button>`;
+  const bindArchive = () => box.querySelector("[data-archive]").addEventListener("click", async e => {
+    if (!c.archived && activeRegs().some(r => r.classId === c.id && ["held","reviewing"].includes(r.status)))
+      return toast("仍有保留名額或待對帳紀錄，請先處理");
+    if (!confirm(c.archived ? "解除封存後，未過期的場次將依原設定開放報名。確定繼續？" : "封存後保留活動與名單，停止報名、候補和抽籤。確定封存？")) return;
+    e.currentTarget.disabled = true;
+    Store.update("classes", c.id, {archived:!c.archived});
+    if (await Store.flush()) rerender();
+  });
+  if (c.archived) {
+    const rows = Store.all("registrations").filter(r => r.classId === c.id);
+    box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><h3>封存名單（${rows.length} 筆）</h3>${archiveButton}</div>
+      ${rows.map(r=>`<p>${esc(r.name)} · ${esc(r.sid)} · ${esc(optLabel(STATUS_OPTS,r.status))}</p>`).join("")}</div>`;
+    bindArchive(); return;
+  }
   if (!hasSignup(c)) {
-    box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・活動管理</h3><span class="spacer"></span><button class="btn-sm" data-edit type="button">✎ 編輯活動資訊</button>
+    box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・活動管理</h3><span class="spacer"></span>${archiveButton}<button class="btn-sm" data-edit type="button">✎ 編輯活動資訊</button>
       <span class="form-hint">在編輯裡勾選「活動需要報名」，就會出現報名與名單管理</span></div>${sessionTable(c, false)}${paras(c.desc)}</div>`;
+    bindArchive();
     box.querySelector("[data-edit]").addEventListener("click", () => openEditor({ title: "編輯活動", fields: CLASS_FIELDS, value: c, onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); } }));
     return;
   }
@@ -218,7 +235,7 @@ function renderClassStaff() {
 
   box.innerHTML = `<div class="staff-panel">
     <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・${c.type === "class" ? "社課" : "活動"}管理</h3><span class="spacer"></span>
-      <button class="btn-sm" data-edit type="button">✎ 編輯${c.type === "class" ? "社課" : "活動"}資訊</button></div>
+      ${archiveButton}<button class="btn-sm" data-edit type="button">✎ 編輯${c.type === "class" ? "社課" : "活動"}資訊</button></div>
 
     ${paras(c.desc)}
     ${hasPayingTier(c) && !bankReady() ? bankNotice(true) : ""}
@@ -263,6 +280,7 @@ function renderClassStaff() {
     </div>
   </div>`;
 
+  bindArchive();
   const checkSeat = (sessionId, sid, id) => {
     const session = c.sessions.find(x => x.id === sessionId);
     const others = activeRegs().filter(x => x.classId === c.id && x.id !== id);
@@ -287,8 +305,10 @@ function renderClassStaff() {
       const s = c.sessions.find(x => x.id === id); s[k] = v; Store.save(); return false;
     },
     onDelete: (t, id) => {
+      const record = t === "registrations" && Store.get(t,id);
+      if (record?.fee > 0 && ["confirmed","reviewing"].includes(record.status)) return "請保留已付款或待對帳的報名紀錄";
       if (t !== "sessions") return true;
-      if (activeRegs().some(r => r.sessionId === id)) return "這個場次已經有人報名，請先把他們換到其他場次";
+      if (["registrations","waitlist","lottery"].some(t=>Store.all(t).some(r=>r.sessionId===id))) return "這個場次已有報名、候補或抽籤紀錄，請保留場次";
       if (c.sessions.length <= 1) return "至少要留一個場次；要改時間請直接修改這個場次";
       c.sessions = c.sessions.filter(s => s.id !== id); Store.save(); return false;
     },
@@ -299,7 +319,8 @@ function renderClassStaff() {
     onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); },
     onDelete: () => {
       if (all.some(r => r.status !== "cancelled")) { toast("已經有人報名，請先取消所有報名再刪除"); return; }
-      const d = Store.all("classes"); d.splice(d.indexOf(c), 1); Store.save(); go("event.html");
+      if (all.length || ["waitlist","lottery"].some(t => Store.all(t).some(x => x.classId === c.id))) return toast("已有歷史紀錄，請改用封存");
+      Store.remove("classes",c.id); go("event.html");
     },
   }));
   box.querySelectorAll("[data-reconcile]").forEach(button => button.addEventListener("click", async () => {

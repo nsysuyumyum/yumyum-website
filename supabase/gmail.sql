@@ -94,7 +94,7 @@ create trigger mail_results after update of published,finalized on public.applic
 -- The worker may only claim one pending message or acknowledge an in-flight message.
 create or replace function public.club_mail_worker(p_key text,p_action text,p_id uuid default null,p_results boolean default false)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare j club_private.mail_jobs; payload jsonb;
+declare j club_private.mail_jobs; payload jsonb; test_id uuid; destination text;
 begin
   if not exists(select from club_private.mail_key where secret=p_key) then
     raise exception 'unauthorized' using errcode='42501';
@@ -106,6 +106,9 @@ begin
     return jsonb_build_object('ok',found);
   end if;
   if p_action<>'claim' or p_action is null then raise exception 'invalid action'; end if;
+  if to_regclass('club_private.delivery_mode') is not null then
+    perform from club_private.delivery_mode for share;
+  end if;
   update club_private.mail_jobs set state='uncertain',updated_at=now()
     where state='sending' and updated_at<now()-interval '15 minutes';
   for j in select q.* from club_private.mail_jobs q where state='queued'
@@ -138,6 +141,18 @@ begin
       where r.id=j.source_id and s.date >= (now() at time zone 'Asia/Taipei')::date
         and ((j.kind='confirmed' and r.status='confirmed') or
           ( (j.kind='promoted' or (j.kind='held' and r.fee>0 and r.created_at+public.hold_window()<=now()+interval '6 hours')) and r.status='held' and r.created_at+public.hold_window()>now()));
+    end if;
+    test_id := (to_jsonb(j)->>'test_recipient')::uuid;
+    if test_id is not null and payload is not null then
+      select u.email into destination from auth.users u join public.profiles p on p.id=u.id
+        join club_private.staff_access a on a.user_id=p.id
+        where u.id=test_id and u.email_confirmed_at is not null and p.role='staff';
+      if destination is null then payload := null;
+      else
+        payload := payload || jsonb_build_object('to',destination);
+        if payload ? 'title' then payload := payload || jsonb_build_object('title','【測試】'||(payload->>'title')); end if;
+        if payload ? 'semester' then payload := payload || jsonb_build_object('semester','【測試】'||(payload->>'semester')); end if;
+      end if;
     end if;
     if payload->>'to' is not null then
       update club_private.mail_jobs set state='sending',updated_at=now() where id=j.id;

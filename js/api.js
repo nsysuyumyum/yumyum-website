@@ -40,6 +40,7 @@ const Api = (function () {
   const active = () => activeRegs();   // 會先取消逾期 24 小時的保留名額
 
   function eligible(c, p) {
+    if (c.archived) return {ok:false,code:"archived"};
     if (p.role === "staff") return { ok: false, code: "staff_no_signup" };  // 幹部不報名、不佔名額
     if (!p.sid) return { ok: false, code: "profile_incomplete" };
     if (!hasSignup(c)) return { ok: false, code: "no_signup" };
@@ -149,6 +150,7 @@ const Api = (function () {
       if (!p) return { ok: false, code: "login_required" };
       const [c, s] = findSession(sessionId);
       if (!s) return { ok:false, code:"not_found" };
+      if (c.archived) return {ok:false, code:"archived"};
       if (s.date < today()) return { ok:false, code:"session_over" };
       if (c.mode !== "lottery") return { ok: false, code: "not_lottery" };
       const err = eligible(c, p); if (err) return err;
@@ -284,6 +286,7 @@ const Api = (function () {
     async staffRunLottery(classId) {
       await wait(300);
       const c = findClass(classId);
+      if (c.archived) return {ok:false,code:"archived"};
       let won = 0, lost = 0;
       openSessions(c).forEach(s => {
         let cnt = active().filter(r => r.sessionId === s.id).length;
