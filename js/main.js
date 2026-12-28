@@ -192,6 +192,13 @@ function renderRich(value, plain, base="") {
     if (typeof n === "string") return escape(n);
     if (!Array.isArray(n) || depth>48) throw new Error();
     const [tag,attr,children] = n;
+    if (tag==="img") {
+      const [src,alt]=Array.isArray(attr)?attr:[];
+      if(typeof src!=="string" || typeof alt!=="string") return "";
+      const web=/^https:\/\/[^\s<>"']+$/i.test(src);
+      if (!web && !/^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(src)) return "";
+      return plain ? (alt||"圖片")+(web?" ("+src+")":"") : '<img referrerpolicy="no-referrer" src="'+escape(src)+'" alt="'+escape(alt)+'" style="max-width:100%;height:auto">';
+    }
     if (tag==="br") return plain ? "\n" : "<br>";
     if (!["p","div","h2","h3","b","strong","i","em","u","ol","ul","li","a","span","font","s","strike","blockquote"].includes(tag)) throw new Error();
     const body = children.map(child=>node(child,depth+1)).join("");
@@ -202,7 +209,9 @@ function renderRich(value, plain, base="") {
     if (plain) return (tag==="li"?"• ":"")+body+(/^(div|p|h2|h3|li|blockquote)$/.test(tag)?"\n":"");
     const styles=[];
     if (Array.isArray(attr)) {
-      const [face,size,color,align,bold,italic,underline]=attr;
+      const [face,size,color,align,bold,italic,underline,background,leading]=attr;
+      if (typeof background==="string" && /^#[0-9a-f]{6}$/i.test(background)) styles.push("background-color:"+background);
+      if (["1","1.25","1.5","1.75","2","2.5"].includes(leading)) styles.push("line-height:"+leading);
       if (["Arial","Georgia","Verdana","Courier New","LXGW WenKai TC","Noto Sans TC"].includes(face)) styles.push("font-family:'"+face+"'");
       if ([1,2,3,4,5,6,7].includes(size)) styles.push("font-size:"+[0,10,13,16,18,24,32,48][size]+"px");
       if (typeof color==="string" && /^#[0-9a-f]{6}$/i.test(color)) styles.push("color:"+color);
@@ -226,25 +235,88 @@ function serializeEditor(editor) {
     if (el.nodeType!==1) return "";
     const name=el.localName;
     if (name==="br") return ["br"];
+    if (name==="img") return ["img",[el.getAttribute("src"),el.alt]];
     const children=Array.from(el.childNodes,encode);
-    if (name==="a") return ["a",el.getAttribute("href"),children];
     const style=el.style;
     const face=(el.getAttribute("face") || style.fontFamily).replace(/["']/g,"");
     const size=Number(el.getAttribute("size")) || [0,10,13,16,18,24,32,48].indexOf(parseInt(style.fontSize));
     const raw=el.getAttribute("color") || style.color;
-    const color=raw.startsWith("rgb(") ? "#"+raw.match(/\d+/g).map(v=>Number(v).toString(16).padStart(2,"0")).join("") : raw;
-    const attr=[face,size>0?size:0,color,style.textAlign||el.getAttribute("align"),+(style.fontWeight==="bold"||Number(style.fontWeight)>=600),+(style.fontStyle==="italic"),+style.textDecoration.includes("underline")];
+    const hex=raw=>raw.startsWith("rgb(") ? "#"+raw.match(/\d+/g).map(v=>Number(v).toString(16).padStart(2,"0")).join("") : raw;
+    const attr=[face,size>0?size:0,hex(raw),style.textAlign||el.getAttribute("align"),+(style.fontWeight==="bold"||Number(style.fontWeight)>=600),+(style.fontStyle==="italic"),+style.textDecoration.includes("underline"),hex(style.backgroundColor),style.lineHeight];
+    if (name==="a") return ["a",el.getAttribute("href"),attr.some(Boolean)?[["span",attr,children]]:children];
     const tag=/^(p|div|h2|h3|b|strong|i|em|u|ol|ul|li|span|font|s|strike|blockquote)$/.test(name)?name:"span";
     if (tag==="span"&&!attr.some(Boolean)&&children.length===1) return children[0];
     return [tag,attr.some(Boolean)?attr:null,children];
   }
-  if (!editor.textContent.trim()) return "";
+  if (!editor.textContent.trim() && !editor.querySelector("img")) return "";
   const text=editor.innerText;
-  if (!editor.querySelector("b,strong,i,em,u,a,font,ul,ol,h2,h3,blockquote,s,strike,[style],[align]") &&
+  if (!editor.querySelector("img,b,strong,i,em,u,a,font,ul,ol,h2,h3,blockquote,s,strike,[style],[align]") &&
       !/^(?:#{1,2}\s|-\s|•|YY1:)|\*\*|\]\(/m.test(text)) return text;
   return "YY1:"+JSON.stringify(Array.from(editor.childNodes,encode));
 }
 
+// 僅保存這個帳號的編輯內容，不寫入金流欄位或登入資訊。
+function localDraft(host, scope, capture, restore) {
+  host._draft?.detach();
+  if (!currentUserId()) return;
+  const prefix="ym-draft-v1:"+currentUserId()+":";
+  const key=prefix+JSON.stringify(scope);
+  const note=document.createElement("div");
+  note.className="draft-note";
+  note.setAttribute("role","status");
+  host.prepend(note);
+  let prior, restoring=false;
+  try {
+    for(const id of Object.keys(localStorage).filter(k=>k.startsWith(prefix))){
+      try {
+        const stored=JSON.parse(localStorage.getItem(id));
+        if(!stored?.at || Date.now()-stored.at>7*86400000) localStorage.removeItem(id);
+        else if(id===key) prior=stored;
+      } catch {}
+    }
+  } catch { note.textContent="此瀏覽器無法保存草稿"; }
+  const clear=()=>{
+    try {localStorage.removeItem(key);} catch {}
+    prior=null; note.replaceChildren();
+  };
+  const save=()=>{
+    if(restoring) return;
+    try {
+      const content=capture();
+      localStorage.setItem(key,JSON.stringify({at:Date.now(),content}));
+      note.textContent="草稿已存於此瀏覽器 · 保留 7 天";
+      const discard=document.createElement("button");
+      discard.type="button"; discard.textContent="刪除草稿";
+      discard.onclick=clear; note.append(discard);
+    } catch { note.textContent="草稿未儲存，請檢查瀏覽器儲存空間"; }
+  };
+  if(prior) {
+    note.innerHTML='<span></span><button type="button">還原草稿</button><button type="button">捨棄草稿</button>';
+    note.firstChild.textContent="有未送出的草稿 · "+new Date(prior.at).toLocaleString("zh-TW");
+    note.lastChild.onclick=clear;
+    note.querySelector("button").onclick=()=>{
+      restoring=true;
+      try {restore(prior.content);} finally {restoring=false;}
+      if(note.isConnected) save();
+    };
+  }
+  const onInput=e=>{
+    if(e.target.matches("textarea,input:not([type=file])")) save();
+  };
+  host.addEventListener("input",onInput);
+  const detach=()=>{host.removeEventListener("input",onInput);note.remove();delete host._draft;};
+  return host._draft={clear,detach,save};
+}
+function formDraft(form, scope) {
+  const list=[...form.querySelectorAll("textarea[name],input[name=title],input[name=author],input[name=semester]")];
+  if(!list.some(x=>x.tagName==="TEXTAREA")) return;
+  return localDraft(form,scope,()=>Object.fromEntries(list.map(x=>[x.name,x.value])),data=>{
+    for(const el of list) if(typeof data[el.name]==="string") {
+      el.value=data[el.name]; el.redrawRich?.();
+      el.dispatchEvent(new Event("input",{bubbles:true}));
+    }
+  });
+}
 function addRichEditor(field) {
   const label=field.closest("label") || field.labels?.[0] || field.previousElementSibling;
   const caption=label?.firstChild?.textContent?.trim() || field.getAttribute("aria-label") || "內文";
@@ -264,8 +336,11 @@ function addRichEditor(field) {
   editor.dataset.placeholder="在這裡輸入文字…";
   editor.style.minHeight=Math.min(340,Math.max(104,field.rows*26))+"px";
   const initial=document.createElement("div");
-  initial.innerHTML=articleHTML(field.value);
-  if (initial.firstElementChild) editor.append(...initial.firstElementChild.childNodes);
+  field.redrawRich=()=>{
+    initial.innerHTML=articleHTML(field.value);
+    editor.replaceChildren(...(initial.firstElementChild?.childNodes || []));
+  };
+  field.redrawRich();
   (field.closest("label") || field).after(wrap);
   wrap.append(bar,editor);
   field.classList.add("rich-source");
@@ -308,6 +383,24 @@ function addRichEditor(field) {
       sel.removeAllRanges();
       sel.addRange(range);
     }
+    if (cmd==="image") {
+      const selection=window.getSelection();
+      if (!selection.rangeCount) return;
+      const at=selection.getRangeAt(0).cloneRange();
+      const image=await richImageDialog(currentUser()?.role==="staff");
+      if (!image || !editor.isConnected || !editor.contains(at.commonAncestorContainer) || field.disabled) return;
+      editor.focus();
+      selection.removeAllRanges(); selection.addRange(at);
+      cmd="insertHTML"; value=image.outerHTML;
+    }
+    if (cmd==="leading") {
+      const sel=window.getSelection();
+      if(!sel.rangeCount) return;
+      const blocks=()=>[...editor.querySelectorAll("p,div,li,h2,h3,blockquote")].filter(el=>sel.getRangeAt(0).intersectsNode(el));
+      if(!blocks().length) document.execCommand("formatBlock",false,"div");
+      for(const block of blocks()) block.style.lineHeight=value;
+      sync(); return;
+    }
     if (cmd==="link") {
       const selection=window.getSelection();
       if (!selection.rangeCount) return;
@@ -334,7 +427,9 @@ function addRichEditor(field) {
       document.execCommand("formatBlock",false,"div");
       cmd="removeFormat";
     }
+    if(cmd==="hiliteColor") document.execCommand("styleWithCSS",false,true);
     document.execCommand(cmd,false,value);
+    if(cmd==="hiliteColor") document.execCommand("styleWithCSS",false,false);
     if (field.value!==serializeEditor(editor)) sync();
     else remember();
   }
@@ -367,6 +462,7 @@ function addRichEditor(field) {
     for (const [val,text] of options) {
       const opt=new Option(text,val);
       if(cmd==="foreColor") opt.style.color=val;
+      if(cmd==="hiliteColor") opt.style.backgroundColor=val;
       if(cmd==="fontName") opt.style.fontFamily=val;
       select.add(opt);
     }
@@ -386,6 +482,9 @@ function addRichEditor(field) {
   button("italic","斜體","I",true);
   button("underline","底線","U",true);
   menu("foreColor","字色",[["#3b2a24","巧克力棕"],["#89512d","焦糖棕"],["#ad7200","蜂蜜黃"],["#526629","開心果綠"],["#a83d49","莓果紅"],["#325f91","藍色"],["#222222","黑色"]]);
+  menu("hiliteColor","底色",[["#fff0a6","檸檬黃"],["#dfe6b8","開心果綠"],["#ffd6db","莓果粉"],["#cfe5ff","天空藍"],["#efe2cf","奶茶色"],["transparent","無底色"]]);
+  menu("leading","行距",["1","1.25","1.5","1.75","2","2.5"].map(x=>[x,x+" 倍"]));
+  button("image","插入圖片","圖片");
   menu("align","對齊",[["justifyLeft","靠左"],["justifyCenter","置中"],["justifyRight","靠右"],["justifyFull","左右對齊"]]);
   button("insertUnorderedList","項目清單","• ☰",true);
   button("insertOrderedList","編號清單","1 ☰",true);
@@ -394,6 +493,46 @@ function addRichEditor(field) {
   button("clear","清除格式","Tₓ");
 }
 
+function richImageDialog(staff) {
+  return new Promise(resolve=>{
+    const dialog=document.createElement("dialog");
+    dialog.className="rich-link";
+    dialog.setAttribute("aria-label","插入圖片");
+    dialog.innerHTML=`<form><h3>插入圖片</h3><label>圖片網址<input type="url" placeholder="https://"></label>
+      ${staff?'<label>或選擇圖片<input type="file" accept="image/jpeg,image/png,image/webp"></label><p class="form-hint">'+(Store.live?'插入時會立即上傳至公開圖庫，請勿上傳個人資料。':'本機圖片只保存在此瀏覽器。')+'</p>':""}
+      <label>圖片說明<input type="text" maxlength="120" placeholder="簡短描述圖片內容"></label>
+      <p role="status"></p><div class="modal-actions"><button type="button" class="btn-sm">取消</button><button class="btn-sm dark">插入</button></div></form>`;
+    const file=dialog.querySelector("[type=file]"), url=dialog.querySelector("[type=url]"), status=dialog.querySelector("[role=status]");
+    const submit=dialog.querySelector(".dark");
+    let result=null;
+    dialog.querySelector("button").onclick=()=>dialog.close();
+    dialog.querySelector("form").onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled) return;
+      let src=url.value.trim();
+      const f=file?.files[0];
+      if(f && src) {status.textContent="請選擇檔案或網址其中一種。";return;}
+      if(f){
+        if(!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size>12*1024*1024) {status.textContent="請選擇 12 MB 內的 JPG、PNG 或 WebP 圖片。";return;}
+        submit.disabled=true;
+        status.textContent="圖片處理中…";
+        try{
+          const {items}=await Media.fromFiles([f]);
+          if(!dialog.open) return;
+          src=Store.live ? await Backend.uploadInline(items[0].src) : items[0].src;
+        } catch {status.textContent="圖片處理失敗，請改用其他圖片或網址。";return;}
+        finally {submit.disabled=false;}
+      } else if(!/^https:\/\/[^\s<>"']+$/i.test(src)) {status.textContent="請提供 HTTPS 圖片網址。";return;}
+      if(!dialog.open) return;
+      result=document.createElement("img");
+      result.referrerPolicy="no-referrer"; result.src=src;
+      result.alt=dialog.querySelector("[type=text]").value.trim() || "圖片";
+      dialog.close();
+    };
+    dialog.onclose=()=>{dialog.remove();resolve(result);};
+    document.body.append(dialog);dialog.showModal();
+  });
+}
 function richLinkDialog(current) {
   return new Promise(resolve=>{
     const dialog=document.createElement("dialog");

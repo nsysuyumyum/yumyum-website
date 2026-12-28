@@ -43,11 +43,11 @@ function mountContentEditor(root, faqOnly) {
     mail:"選擇一封信件編輯。發布只更新所選模板，不會立即寄信。"
   };
   let mailKey="general", savedMail={};
-  let id, revision, dirty=false, busy=false, reset=false, ticket=0;
+  let id, revision, dirty=false, busy=false;
   root.innerHTML=`<div class="${faqOnly ? "faq-edit-layout" : "cms-layout"}">
     ${faqOnly ? "" : `<nav class="cms-menu" aria-label="內容區塊">${ids.map(k=>`<button type="button" data-section="${k}">${cms.sections[k][0]}</button>`).join("")}</nav>`}
     <div class="cms-main">
-      <div class="cms-head"><div><small id="cms-version"></small><h2 id="cms-title"></h2></div><button class="btn-sm" id="cms-history">版本紀錄</button></div>
+      <div class="cms-head"><div><small id="cms-version"></small><h2 id="cms-title"></h2></div></div>
       <p id="cms-note" class="form-hint"></p>
       <div id="mail-delivery" hidden></div>
       <form id="cms-form"><div id="cms-fields"></div>
@@ -59,7 +59,6 @@ function mountContentEditor(root, faqOnly) {
     <dialog class="cms-dialog" aria-labelledby="cms-dialog-title">
       <div class="cms-head"><h2 id="cms-dialog-title"></h2><button type="button" class="btn-sm" id="cms-close">關閉</button></div>
       <div id="cms-body"></div></dialog>`;
-  if (!faqOnly && cms.allowed("mail")) mountMediaCleanup(root.querySelector(".cms-main"));
   const form=$("#cms-form"), fields=$("#cms-fields"), status=$("#cms-status"), dialog=root.querySelector("dialog"), body=$("#cms-body");
   const message = s => {status.textContent=s; status.focus();};
   const toggle = on => {
@@ -68,7 +67,7 @@ function mountContentEditor(root, faqOnly) {
     fields.querySelectorAll(".rich-tools select").forEach(el=>{el.disabled=on;});
     fields.querySelectorAll(".rich-edit").forEach(el=>{el.contentEditable=String(!on);});
   };
-  function mark() { dirty=true; reset=false; status.textContent="尚未發布"; }
+  function mark() { dirty=true; status.textContent="尚未發布"; }
   form.oninput=mark;
   window.addEventListener("beforeunload",e=>{if (dirty) {e.preventDefault();e.returnValue="";}});
   dialog.oncancel=e=>{if (busy) e.preventDefault();};
@@ -100,8 +99,10 @@ function mountContentEditor(root, faqOnly) {
   function number() {
     fields.querySelectorAll("legend").forEach((el,i)=>el.textContent="問題 "+(i+1));
     mark();
+    fields._draft?.save();
   }
   function fill(data) {
+    fields._draft?.detach();
     fields.replaceChildren();
     const values={...cms.defaults(id),...cms.normalize(id,data)};
     const mail = id==="mail";
@@ -165,76 +166,59 @@ function mountContentEditor(root, faqOnly) {
       };
       fields.append(compose);
     }
+    if(id==="faq" || id==="mail") {
+      localDraft(fields,[id,id==="mail"?mailKey:"items"],()=>id==="faq"
+        ? {items:[...fields.querySelectorAll("fieldset")].map(row=>({q:row.querySelector("[data-question]").value,a:row.querySelector("[data-answer]").value}))}
+        : Object.fromEntries([...fields.querySelectorAll("textarea[name],input[name]")].map(el=>[el.name,el.value])),
+        draft=>{fill(draft);mark();fields._draft?.save();});
+    }
   }
   async function select(next) {
     if(busy || (dirty && !await confirmAction("切換區塊", "放棄並切換", "切換會捨棄未發布的內容，確定切換？", true))) return;
-    id=next; ticket++;
+    id=next;
     const delivery = root.querySelector("#mail-delivery");
     delivery.hidden = id!=="mail";
     if (!delivery.hidden && !delivery.childElementCount) renderMailDelivery(delivery);
     const saved=cms.read()[id];
     if(id==="mail") savedMail=saved?.body||{};
     revision=saved?.revision||0;
-    $("#cms-version").textContent=`${Store.live?"正式網站":"本機預覽・僅此瀏覽器"} / ${revision?"版本 "+revision:"網站預設"}`;
+    $("#cms-version").textContent=Store.live?"正式網站":"本機預覽・僅此瀏覽器";
+    $("#cms-preview").textContent=id==="mail"?"預覽信件 →":"預覽與發布 →";
     $("#cms-title").textContent=cms.sections[id][0];
-    $("#cms-note").textContent=notes[id]||"預覽後確認發布，既有內容可從版本紀錄載入。";
+    $("#cms-note").textContent=notes[id]||"預覽內容後再確認發布。";
     root.querySelectorAll("[data-section]").forEach(el=>el.setAttribute("aria-current",String(el.dataset.section===id)));
     fill(saved?.body||{});
-    dirty=reset=false;
+    dirty=false;
     status.textContent="";
   }
   root.querySelectorAll("[data-section]").forEach(el=>el.onclick=()=>select(el.dataset.section));
-  async function request(data=null) {
+  async function request(data) {
     if (!cms.allowed(id)) throw Error();
-    if (Store.live) return Api.content(id,data===null?null:revision,data);
-    const all=cms.read(), old=all[id], versions=old?.versions||[];
-    if(data===null)return {ok:true,versions};
+    if (Store.live) return Api.content(id,revision,data);
+    const all=cms.read(), old=all[id];
     if((old?.revision||0)!==revision)return {ok:false,code:"conflict"};
     const entry={revision:revision+1,body:data,author:currentUser().name,edited_at:new Date().toISOString()};
-    all[id]={...entry,versions:[entry,...versions].slice(0,30)};
+    all[id]={...old,...entry};
     localStorage.setItem(cms.localKey,JSON.stringify(all));
     return {ok:true,entry};
   }
-  $("#cms-history").onclick=async()=>{
-    const seq=++ticket;
-    show(id==="mail"?"版本紀錄 · "+cms.mailGroups[mailKey][0]:"版本紀錄");
-    body.textContent="讀取中…";
-    try {
-      const result=await request();
-      if(seq!==ticket||!dialog.open)return;
-      if(!result?.ok) throw Error();
-      body.textContent=result.versions.length?"最近 30 次發布。載入後可先修改，確認發布才會建立新版本。":"尚無發布紀錄。";
-      for(const v of result.versions) {
-        const btn=document.createElement("button");
-        btn.className="cms-version";
-        btn.textContent=`載入版本 ${v.revision} · ${v.author} · ${new Date(v.edited_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}`;
-        btn.onclick=async ()=>{
-          if(dirty&&!await confirmAction("載入歷史版本", "取代修改", "以這個版本取代目前未發布的修改？", true))return;
-          fill(v.body);
-          dirty=true; reset=id==="bank" && !Object.keys(v.body).length;
-          dialog.close();message("已載入版本 "+v.revision+"，請預覽後發布。");
-        };
-        body.append(btn);
-      }
-    } catch {if(seq===ticket)body.textContent="無法讀取版本，請確認資料庫已更新並確認權限。";}
-  };
   form.noValidate=true;
   form.onsubmit=e=>{
     e.preventDefault();
-    if(busy||(!reset&&!form.reportValidity()))return;
+    if(busy||!form.reportValidity())return;
     let data={};
     if(id==="faq") {
       data.items=Array.from(fields.querySelectorAll("fieldset"),row=>({q:row.querySelector("input").value.trim(),a:row.querySelector("textarea").value.trim()}));
       if(data.items.some(x=>!x.q||!x.a))return message("問題與回答都需要填寫。");
     } else for(const el of fields.querySelectorAll("input,textarea")){
       data[el.name]=el.value.trim();
-      if(!reset&&el.required&&!data[el.name])return message("請填寫"+el.parentNode.textContent);
+      if(el.required&&!data[el.name])return message("請填寫"+el.parentNode.textContent);
     }
     if(id==="brand"&&(!cms.instagram(data.instagram)||(data.email&&!cms.email(data.email))))return message("請確認 Instagram 個人頁網址及信箱格式。");
-    if(id==="bank"&&!reset&&(!/^[0-9]{3}$/.test(data.bank)||!/^[0-9]{6,20}$/.test(data.account)))return message("請核對銀行代碼及純數字帳號。");
+    if(id==="bank"&&(!/^[0-9]{3}$/.test(data.bank)||!/^[0-9]{6,20}$/.test(data.account)))return message("請核對銀行代碼及純數字帳號。");
+    if(id==="mail") data={...savedMail,...data};
     if(new Blob([JSON.stringify(data)]).size>95000)return message("內容過長，請縮短後重試。");
-    ticket++;
-    show("發布預覽 · "+(id==="mail"?cms.mailGroups[mailKey][0]:cms.sections[id][0]));
+    show(id==="mail"?"信件預覽 · "+cms.mailGroups[mailKey][0]:"發布預覽 · "+cms.sections[id][0]);
     const preview=(label,value,formatted=false)=>{
       const h=document.createElement("h3"),p=document.createElement("p");
       h.textContent=label;
@@ -243,19 +227,9 @@ function mountContentEditor(root, faqOnly) {
       else { p.textContent=value; body.append(p); }
     };
     if(id==="faq")data.items.forEach(x=>preview(x.q,x.a,true));
-    else if(id==="bank"&&reset)preview("暫停收款","將還原網站預設。請先確認沒有尚待匯款的使用者。");
-    else for(const [k,v] of Object.entries(data))preview(cms.sections[id][2][k][0],v||"使用 Instagram",cms.sections[id][2][k][2]==="long");
-    if(id==="mail") {
-      if(mailKey!=="common" && mailKey!=="general") {
-        const copy={...cms.defaults("mail"),...savedMail};
-        const action=["confirmed"].includes(mailKey)?"doneButton":["held","promoted"].includes(mailKey)?"actionButton":"resultButton";
-        preview("寄件人",copy.sender);
-        preview("寄出時的主旨",copy.prefix+data[mailKey]+"｜"+(["held","confirmed","promoted"].includes(mailKey)?"活動名稱":"學期名稱"));
-        preview("操作按鈕",copy[action]);
-        preview("信尾",copy.footer,true);
-      }
-      data={...savedMail,...data};
-    }
+    else if(id==="mail") {
+      showComposedMail(body,mailKey,data,cms);
+    } else for(const [k,v] of Object.entries(data)) preview(cms.sections[id][2][k][0],v||"使用 Instagram",cms.sections[id][2][k][2]==="long");
     const publish=document.createElement("button");
     publish.id="cms-publish"; publish.className="btn"; publish.textContent="確認發布";
     body.append(publish);
@@ -263,19 +237,20 @@ function mountContentEditor(root, faqOnly) {
       if(busy)return;
       toggle(true);
       let result;
-      try { result=await request(reset?{}:data); } catch {} finally {toggle(false);dialog.close();}
-      if(!result?.ok)return message(result?.code==="conflict"?"其他幹部已發布新版本。請先複製修改，再重新整理比對。":"發布失敗，內容仍保留。請確認權限、網路及資料庫設定。");
+      try { result=await request(data); } catch {} finally {toggle(false);dialog.close();}
+      if(!result?.ok)return message(result?.code==="conflict"?"其他幹部已更新內容。請先複製修改，再重新整理比對。":"發布失敗，內容仍保留。請確認權限、網路及資料庫設定。");
       if(Store.live)Store.setting("cms")[id]=result.entry;
+      fields._draft?.clear();
       dirty=false;
       cms.apply();
       select(id);
       if (faqOnly) {
         renderFaqPage();
         $("#faq-edit").click();
-        $("#faq-result").textContent="已發布版本 "+revision;
+        $("#faq-result").textContent="已發布";
         $("#faq-edit").focus();
         $("#faq-tools").scrollIntoView({block:"start"});
-      } else message("已發布版本 "+revision+"。其他頁面重新整理後即可查看。");
+      } else message("已發布。其他頁面重新整理後即可查看。");
     };
   };
   select(ids.includes(location.hash.slice(1))?location.hash.slice(1):ids[0]);
@@ -326,66 +301,47 @@ async function renderMailDelivery(root) {
   };
 }
 
-function mountMediaCleanup(parent) {
-  const box = document.createElement("details");
-  box.className = "media-cleanup";
-  box.innerHTML = `<summary>清理未使用的圖片</summary>
-    <p class="form-hint">只列出超過 7 天、網站及版本紀錄未引用的公開圖片。私人相簿不會列入。外部分享連結無法偵測。</p>
-    <button class="btn-sm" type="button" data-scan>掃描圖片</button>
-    <p role="status"></p><div data-files></div>
-    <button class="btn-sm danger-btn" type="button" data-clean hidden>刪除勾選圖片</button>`;
-  parent.append(box);
-  const scan = box.querySelector("[data-scan]"), files = box.querySelector("[data-files]");
-  const status = box.querySelector("[role=status]"), clean = box.querySelector("[data-clean]");
-  const size = n => n>=1048576 ? (n/1048576).toFixed(2)+" MB" : Math.ceil(n/1024)+" KB";
-  async function candidates() {
-    const {data,error} = await Backend.client.rpc("club_unused_media");
-    if (error) throw error;
-    if (!Array.isArray(data)) throw Error();
-    return data;
-  }
-  function show(rows) {
-    files.replaceChildren();
-    for (const file of rows) {
-      const src = Backend.client.storage.from("media").getPublicUrl(file.path).data.publicUrl;
-      const label = document.createElement("label");
-      label.innerHTML = `<input type="checkbox" value="${esc(file.path)}"><img width="64" height="48" loading="lazy" alt="" src="${Media.imageAttr(src)}"><span>${esc(file.path)}<br>${esc(file.uploaded.slice(0,10))} · ${size(file.bytes)}</span>`;
-      files.append(label);
-    }
-    clean.hidden = !rows.length;
-    clean.disabled = true;
-    clean.textContent = "刪除勾選圖片";
-    status.textContent = rows.length ? `找到 ${rows.length} 張，共 ${size(rows.reduce((n,r)=>n+Number(r.bytes),0))}。請逐一確認。` : "沒有符合條件的圖片。";
-  }
-  files.onchange = () => {
-    const count = files.querySelectorAll(":checked").length;
-    clean.disabled = !count;
-    clean.textContent = count ? `刪除勾選圖片（${count}）` : "刪除勾選圖片";
-  };
-  scan.onclick = async () => {
-    if (!Store.live) { status.textContent="本機預覽不會連線或刪除正式圖片。"; return; }
-    scan.disabled=true; clean.hidden=true; files.replaceChildren(); status.textContent="掃描中…";
-    try { show(await candidates()); }
-    catch (e) { status.textContent=e.code==="PGRST202" ? "圖片清理尚未啟用，請先安裝 media_cleanup.sql。" : "掃描失敗，請確認權限與連線後重試。"; }
-    finally { scan.disabled=false; }
-  };
-  clean.onclick = async () => {
-    const selected = Array.from(files.querySelectorAll(":checked"),el=>el.value);
-    if (!selected.length || !await confirmAction("永久刪除圖片", "永久刪除", `確定永久刪除勾選的 ${selected.length} 張圖片？外部連結也會失效，無法復原。`, true)) return;
-    clean.hidden=true; scan.disabled=true; files.replaceChildren();
-    status.textContent="重新檢查引用中…";
-    try {
-      if (!await Store.flush()) throw Error();
-      const current = new Set((await candidates()).map(r=>r.path));
-      const paths = selected.filter(p=>current.has(p));
-      let removed = 0;
-      if (paths.length) {
-        const {data,error} = await Backend.client.storage.from("media").remove(paths);
-        if (error) throw error;
-        removed = data?.length || 0;
+function showComposedMail(body,key,copy,cms) {
+  const defaults=cms.defaults("mail");
+  const note=document.createElement("p");
+  note.className="form-hint";
+  note.textContent=key==="general"?"通用信件會以純文字帶入 Gmail，寄件者依 Gmail 帳號而定。":"以下以範例資料組合，預覽不會寄信。";
+  body.append(note);
+  const card=document.createElement("article");
+  card.className="mail-sample";
+  card.innerHTML='<header><div class="sample-subject"></div><strong></strong><small>收件人　陳小晴 &lt;member@example.org&gt;</small></header><div class="sample-content"></div>';
+  const shadow=card.lastChild.attachShadow({mode:"open"});
+  function draw(kind) {
+    const general=kind==="general";
+    const job={to:"member@example.org",kind:kind==="offer"?"published":kind==="single"?"finalized":kind,
+      title:"草莓生乳捲社課",date:"2027/03/18",time:"18:30–21:00",place:"學生活動中心・烘焙教室",
+      classId:"sample",semester:"115-2 學期",fee:["offer","published"].includes(kind)?2000:350,
+      deadline:"2027/03/12 18:00",due:"2027/03/12",result:kind==="single"?"single":"member",
+      offer:kind==="offer",feeStatus:"unpaid",copy};
+    const mail=general?{subject:copy.general||defaults.general,name:"Gmail 寄件帳號",body:plainArticle(copy.generalBody||defaults.generalBody)}:renderSampleMail(job);
+    card.querySelector(".sample-subject").textContent=mail.subject;
+    card.querySelector("strong").textContent=mail.name;
+    const message=document.createElement("div");
+    message.style.cssText="font:14px/1.55 Arial,sans-serif;color:#222;overflow-wrap:anywhere";
+    if(general) {message.style.whiteSpace="pre-wrap";message.style.padding="18px";message.textContent=mail.body;}
+    else {
+      message.innerHTML=mail.htmlBody;
+      for(const a of message.querySelectorAll("a")) {
+        a.addEventListener("click",e=>e.preventDefault());
+        a.setAttribute("aria-disabled","true");
+        a.tabIndex=-1;
       }
-      status.textContent = `已刪除 ${removed} 張，略過 ${selected.length-removed} 張。`;
-    } catch { status.textContent="無法確認清理結果，請重新掃描。"; }
-    finally { scan.disabled=false; }
-  };
+    }
+    shadow.replaceChildren(message);
+  }
+  if(key==="common") {
+    const select=document.createElement("select");
+    select.setAttribute("aria-label","預覽通知類型");
+    for(const kind of ["confirmed","promoted","held","published","offer","finalized","single"])
+      select.add(new Option(cms.mailGroups[kind][0],kind));
+    select.onchange=()=>draw(select.value);
+    body.append(select);
+  }
+  body.append(card);
+  draw(key==="common"?"confirmed":key);
 }

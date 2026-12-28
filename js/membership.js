@@ -135,6 +135,7 @@ PAGES.membership = async function () {
 
   const form = $("#apply-form");
   form?.querySelectorAll("textarea").forEach(addRichEditor);
+  const draft=form && formDraft(form,["application",r.id,r.questions]);
   if (form) form.addEventListener("submit", async e => {
     e.preventDefault();
     if (!form.reportValidity()) return;
@@ -145,7 +146,7 @@ PAGES.membership = async function () {
     let res;
     try { res = await callWithRetry(() => Api.submitApplication(r.id, answers)); }
     catch { btn.disabled = false; btn.textContent = "送出申請 →"; $("#apply-msg").textContent = "網路不穩，沒有送出，請再試一次"; return; }
-    if (res.ok || res.code === "already_applied") return PAGES.membership();
+    if (res.ok || res.code === "already_applied") {draft?.clear(); return PAGES.membership();}
     btn.disabled = false; btn.textContent = "送出申請 →";
     $("#apply-msg").innerHTML = `<b>${{ staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
   });

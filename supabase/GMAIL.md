@@ -49,3 +49,9 @@ where id='填入單一工作 UUID' and state in ('failed','uncertain');
 ```sql
 update club_private.mail_key set secret=default returning secret;
 ```
+
+## 信件預覽與同步
+
+網站內容管理的「預覽信件」使用範例資料，無須執行寄信排程。自動通知使用 js/mail-preview.js 內的排版函式，通用信件依 Gmail 撰寫連結顯示純文字。更新 ClubMail.gs 的 renderMail 或 mailArticle 時請同步網站排版函式，並讓 js/main.js 和 ClubMail.gs 的 renderRich 保持一致。
+
+更新現有專案只需在社團帳號的 Apps Script 編輯器儲存 ClubMail.gs 的內容。保留指令碼屬性及既有排程，不需要新增觸發條件或執行 sendClubMail。

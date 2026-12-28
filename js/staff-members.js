@@ -67,6 +67,7 @@ function renderMembers() {
     ${editableTable("users", directory ? [...ucols, { label: "幹部任免", html: u => u.id === currentUser().id ? "社團帳號" :
       `<button type="button" class="btn-sm" data-job="${esc(u.id)}">${u.role === "staff" ? "調整／卸任" : "任命"}</button>${directory[u.id] ? `<div class="form-hint">${esc(optLabel(STAFF_JOBS, directory[u.id]))}</div>` : ""}` }] : ucols, urows, { empty: "找不到符合的人", canDelete: u => u.role === "general" && !Store.isDemoUser(u), deleteHint: u => Store.isDemoUser(u) ? DEMO_USER_HINT : DELETE_USER_HINT })}
     ${Store.live ? "" : `<p class="form-hint" style="text-align:center;margin-top:30px">預覽版資料只存在這個瀏覽器。<button class="view-more" id="reset-db" type="button">重設成範例資料</button></p>`}`;
+  gridTools(root,"users",ucols,urows,"會員名單");
   memberCtx = { ucols, urows };
 
   if (root._bound) return;

@@ -44,6 +44,13 @@ function renderRich(value, plain, base="") {
     if (typeof n === "string") return escape(n);
     if (!Array.isArray(n) || depth>48) throw new Error();
     const [tag,attr,children] = n;
+    if (tag==="img") {
+      const [src,alt]=Array.isArray(attr)?attr:[];
+      if(typeof src!=="string" || typeof alt!=="string") return "";
+      const web=/^https:\/\/[^\s<>"']+$/i.test(src);
+      if (!web && !/^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(src)) return "";
+      return plain ? (alt||"圖片")+(web?" ("+src+")":"") : '<img referrerpolicy="no-referrer" src="'+escape(src)+'" alt="'+escape(alt)+'" style="max-width:100%;height:auto">';
+    }
     if (tag==="br") return plain ? "\n" : "<br>";
     if (!["p","div","h2","h3","b","strong","i","em","u","ol","ul","li","a","span","font","s","strike","blockquote"].includes(tag)) throw new Error();
     const body = children.map(child=>node(child,depth+1)).join("");
@@ -54,7 +61,9 @@ function renderRich(value, plain, base="") {
     if (plain) return (tag==="li"?"• ":"")+body+(/^(div|p|h2|h3|li|blockquote)$/.test(tag)?"\n":"");
     const styles=[];
     if (Array.isArray(attr)) {
-      const [face,size,color,align,bold,italic,underline]=attr;
+      const [face,size,color,align,bold,italic,underline,background,leading]=attr;
+      if (typeof background==="string" && /^#[0-9a-f]{6}$/i.test(background)) styles.push("background-color:"+background);
+      if (["1","1.25","1.5","1.75","2","2.5"].includes(leading)) styles.push("line-height:"+leading);
       if (["Arial","Georgia","Verdana","Courier New","LXGW WenKai TC","Noto Sans TC"].includes(face)) styles.push("font-family:'"+face+"'");
       if ([1,2,3,4,5,6,7].includes(size)) styles.push("font-size:"+[0,10,13,16,18,24,32,48][size]+"px");
       if (typeof color==="string" && /^#[0-9a-f]{6}$/i.test(color)) styles.push("color:"+color);

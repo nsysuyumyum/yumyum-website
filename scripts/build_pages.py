@@ -325,6 +325,7 @@ for name, (title, page, body) in pages.items():
         files = ["staff"] + (["staff-" + extra] if extra else [])
         admin = ' data-admin="' + " ".join(asset("js/" + m + ".js") for m in files) + '"'
     if page in ("content", "faq"):
+        if page == "content": modules.append("mail-preview")
         modules.append("content-editor")
     if page == "membership":
         modules.append("membership")

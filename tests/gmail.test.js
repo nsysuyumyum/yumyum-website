@@ -102,3 +102,15 @@ test("富文字信件保留格式，信件純文字版本保留網址，阻擋�
   assert.doesNotMatch(mailArticle(data,false),/javascript:/);
   assert.match(mailArticle(data,true),/詳細資訊 \(https:\/\/example.org\/info\)/);
 });
+
+test("長文圖片、底色及行距在自動通知與純文字版本中安全呈現",()=>{
+  const {mailArticle}=vm.runInNewContext(script+"\n;({mailArticle})");
+  const rich="YY1:"+JSON.stringify([["div",["",0,"","",0,0,0,"#fff0a6","2"],[
+    ["img",["https://example.org/cake.png","蛋糕"]],["img",["javascript:alert(1)","bad"]]
+  ]]]);
+  const html=mailArticle(rich,false);
+  assert.match(html,/background-color:#fff0a6;line-height:2/);
+  assert.match(html,/<img .*cake.png/);
+  assert.doesNotMatch(html,/javascript:/);
+  assert.match(mailArticle(rich,true),/蛋糕 \(https:\/\/example.org\/cake.png\)/);
+});

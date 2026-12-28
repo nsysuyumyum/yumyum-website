@@ -319,6 +319,12 @@ function renderClassStaff() {
     if (!session || others.filter(x => x.sessionId === sessionId).length >= session.capacity) return "場次已滿，請更換場次";
     if (sid && others.some(x => (x.sid || "").toUpperCase() === sid)) return "這個學號已報名本活動";
   };
+  gridTools(box,"sessions",sessCols,c.sessions,null);
+  gridTools(box,"registrations",cols,rows,"報名名單_"+c.title,{
+    eligible:r=>r.status==="reviewing" && r.fee>0,
+    amount:r=>Number(r.fee), confirm:r=>Api.confirmPayment(r), render:rerender,
+    note:"請逐筆核對銀行入帳。確認後將完成報名並排入成功通知。"
+  });
   bindTables(box, {
     onEdit: (t, id, k, v) => {
       if (t === "registrations" && ["sessionId","status","sid"].includes(k)) {

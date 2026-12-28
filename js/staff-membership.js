@@ -159,6 +159,24 @@ function bindMembershipStaff(box, r, rerender) {
     });
     refreshCandidates();
   }
+  gridTools(box,"applications",appCols(r,decOf),apps(),"申請名單_"+r.semester);
+  gridTools(box,"final",FINAL_COLS,r.finalMembers || [],"最終名單_"+r.semester);
+  if (r.published && !r.finalized) {
+    const {chosen,waiting}=roundLists(r);
+    gridTools(box,"waiting",WAIT_COLS,waiting,"候補名單_"+r.semester);
+    gridTools(box,"users",feeCols(),chosen,"社費_"+r.semester,{
+      eligible:u=>u.feeStatus==="reviewing" && !!u.feeLast5 && !!u.feeTransferAt && r.semesterFee>0,
+      amount:()=>Number(r.semesterFee), render:rerender,
+      note:"請確認每筆都已入帳。只更新社費狀態，不會定案或公布名單。",
+      confirm:async u=>{
+        if(Store.live) return Api.confirmSemesterFee(u,r);
+        const now=currentRound(), item=roundLists(now).chosen.find(x=>x.id===u.id);
+        if(now.id!==r.id || now.finalized || item?.feeStatus!=="reviewing" || item.feeLast5!==u.feeLast5 || item.feeTransferAt!==u.feeTransferAt) return false;
+        Store.update("users",u.id,{feePaid:true,feeStatus:"paid"});
+        return Store.flush();
+      }
+    });
+  }
   bindTables(box, {
     onEdit: (t, id, k, v) => { if (t === "users" && k === "feeStatus") { Store.update("users", id, { feeStatus: v, feePaid: v === "paid" }); return false; } return true; },
     after: () => rerender(),
@@ -424,6 +442,7 @@ function setupSemesterTools(box, current) {
     history.innerHTML = `<p class="form-hint">${esc(round.semester)} · 僅供查閱，資料依當期申請紀錄顯示。</p>
       ${table("pastMembers","會員資料表","當期沒有已記錄的社員身分，請查看申請名單。")}
       ${table("pastApps","申請名單","這個學期沒有申請紀錄。")}`;
+    for(const [key,sheet] of Object.entries(sheets)) gridTools(history,key,sheet.cols,sheet.rows,null);
   };
   return key => sheets[key];
 }

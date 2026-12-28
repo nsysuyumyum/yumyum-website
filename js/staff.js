@@ -107,7 +107,7 @@ function storageOk() { if (Store.save()) return true; toast("儲存失敗：瀏�
 function alertBox(lines) { toast(lines.join("；")); }
 function saved() { toast(Store.save() ? "已儲存" : "儲存失敗：瀏覽器空間不足（預覽版限制，正式版會存在雲端）"); }
 
-function exportRows(cols, rows) { return [cols.map(c => c.label), ...rows.map(r => cols.map(c => (c.text ? c.text(r) : r[c.key]) ?? ""))]; }
+function exportRows(cols, rows) { return [cols.map(c => c.label), ...rows.map(r => cols.map(c => c.multiline ? plainArticle(c.text(r)) : (c.text ? c.text(r) : r[c.key]) ?? ""))]; }
 // Excel 匯出用的函式庫很大（約 200 KB），按下匯出時才下載；下載失敗就改匯出 CSV
 const XLSX_SRC = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
 let xlsxLoading = null;
@@ -255,6 +255,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
       </div>
     </form></div>`;
   wrap.querySelectorAll('textarea:not([name="questions"])').forEach(addRichEditor);
+  const draft=formDraft(wrap.querySelector("form"),["editor",location.pathname,title,value.id || "new"]);
   const close = () => wrap.remove();
   wrap.addEventListener("click", async e => {
     if (e.target === wrap || e.target.closest("[data-close]")) {
@@ -264,7 +265,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     if (d) {
       const affected = value.sessions ? Store.all("registrations").filter(x => x.classId === value.id).length + Store.all("waitlist").filter(x => x.classId === value.id).length + Store.all("lottery").filter(x => x.classId === value.id).length : 0;
       if (!await confirmAction("永久刪除", "確認刪除", `確定刪除「${value.title || title}」${value.sessions ? `（關聯報名、候補及抽籤共 ${affected} 筆）` : ""}？刪除後無法復原。`, true)) return;
-      onDelete(); close();
+      onDelete(); draft?.clear(); close();
     }
   });
   const mediaState = {};
@@ -322,7 +323,10 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         if (count > (out.sessions.find(x => x.id === session.id)?.capacity ?? 0)) return toast(`這個場次已有 ${count} 人，不能移除或將名額調得更低`);
       }
     }
-    if (await onSave(out) !== false) close();
+    if (await onSave(out) !== false) {
+      if(draft && await Store.flush()) draft.clear();
+      close();
+    }
   });
   document.body.appendChild(wrap);
   const first = wrap.querySelector("input:not([type=checkbox]),textarea:not(.rich-source),.rich-edit");
@@ -571,4 +575,107 @@ Object.keys(STAFF_HOOKS).forEach(k => {
 function staffRounds() {
   const current = currentRound();
   return [current, ...(Store.setting("rounds") || []).filter(x=>x.id!==current?.id)].filter(Boolean);
+}
+
+function gridTools(root, table, cols, rows, filename, pay=null) {
+  const grid=root.querySelector(`table[data-table="${table}"]`);
+  if(!grid || grid.dataset.ready) return;
+  grid.dataset.ready="1";
+  const frame=grid.parentElement, bar=document.createElement("div");
+  frame.classList.add("grid-frame");
+  bar.className="grid-tools";
+  const headers=[...grid.tHead.rows[0].cells], names=headers.map(h=>h.textContent);
+  const entries=[...grid.tBodies[0].rows].map((tr,i)=>({tr,row:rows[i]}));
+  const options=names.map((n,i)=>n?`<option value="${i}">${esc(n)}</option>`:"").join("");
+  bar.innerHTML=`<select aria-label="搜尋欄位"><option value="">全部欄位</option>${options}</select>
+    <input type="search" placeholder="搜尋表格" aria-label="搜尋表格"><span class="form-hint" role="status"></span>
+    ${filename?'<button type="button" class="btn-sm" data-picked disabled>匯出已選</button>':""}
+    ${pay?'<button type="button" class="btn-sm caramel" data-batch disabled>批次對帳</button>':""}`;
+  frame.before(bar);
+  const filter=bar.querySelector("select"), query=bar.querySelector("input");
+  const picked=bar.querySelector("[data-picked]"), batch=bar.querySelector("[data-batch]");
+  const all=document.createElement("input");
+  all.type="checkbox";
+  all.setAttribute("aria-label","全選目前顯示的列");
+  const visible=()=>entries.filter(x=>!x.tr.hidden);
+  const selection=()=>visible().filter(x=>x.check?.checked).map(x=>x.row);
+  function refresh(){
+    const total=visible().length, chosen=selection();
+    all.checked=!!total && chosen.length===total;
+    all.indeterminate=chosen.length>0 && !all.checked;
+    all.disabled=!total;
+    if(picked) picked.disabled=!chosen.length;
+    if(batch) {
+      batch.disabled=!chosen.length || chosen.some(r=>!pay.eligible(r));
+      batch.title=batch.disabled?"請只勾選待對帳的款項":"核對已選款項";
+    }
+    bar.querySelector("span").textContent=`${total} 筆`+(chosen.length?` · 已選 ${chosen.length} 筆`:"")+(batch && batch.disabled && chosen.length?"，僅能對帳待核款項":"");
+  }
+  function value(tr,index){
+    const cell=tr.cells[index], el=cell.querySelector("[data-k]");
+    if(el?.tagName==="SELECT") return el.selectedOptions[0]?.text || "";
+    return el ? el.value : cell.textContent.trim();
+  }
+  query.oninput=filter.onchange=()=>{
+    const q=query.value.trim().normalize("NFKC").toLowerCase();
+    for(const x of entries){
+      x.tr.hidden=!!q && !names.some((n,i)=>n && (!filter.value || +filter.value===i) && value(x.tr,i).normalize("NFKC").toLowerCase().includes(q));
+      if(x.tr.hidden && x.check) x.check.checked=false;
+    }
+    refresh();
+  };
+  const collate=new Intl.Collator("zh-TW",{numeric:true,sensitivity:"base"});
+  headers.forEach((th,i)=>{
+    if(!names[i]) return;
+    const btn=document.createElement("button");
+    btn.type="button"; btn.className="grid-sort"; btn.textContent=names[i];
+    btn.title="依"+names[i]+"排序";
+    th.replaceChildren(btn);
+    btn.onclick=()=>{
+      const desc=th.getAttribute("aria-sort")==="ascending";
+      headers.forEach(h=>h.removeAttribute("aria-sort"));
+      th.setAttribute("aria-sort",desc?"descending":"ascending");
+      const keys=new Map(entries.map(x=>[x,value(x.tr,i)]));
+      entries.sort((a,b)=>(desc?-1:1)*collate.compare(keys.get(a),keys.get(b)));
+      for (const {tr} of entries) grid.tBodies[0].append(tr);
+    };
+  });
+  if(filename){
+    headers[0].prepend(all);
+    entries.forEach((x,i)=>{
+      const check=document.createElement("input");
+      check.type="checkbox"; check.className="grid-pick";
+      check.setAttribute("aria-label","選取 "+(x.row.name || x.row.sid || (i+1)));
+      x.check=check;
+      x.tr.cells[0].prepend(check);
+      check.onchange=refresh;
+    });
+    all.onchange=()=>{ for(const x of visible()) x.check.checked=all.checked; refresh(); };
+    picked.onclick=()=>downloadSheet(filename+"_已選",cols.filter(c=>c.key && (!c.html || c.text)),selection());
+  }
+  if(batch) batch.onclick=async()=>{
+    const chosen=selection().map(row=>({...row}));
+    if(!chosen.length || !chosen.every(pay.eligible)) return;
+    const total=chosen.reduce((sum,row)=>sum+pay.amount(row),0);
+    const lines=chosen.map(r=>`${r.name}（${r.sid}） NT$${pay.amount(r)} · 末五碼 ${r.last5 || r.feeLast5 || "未填"} · ${fmtTransfer(r.transferAt || r.feeTransferAt)}`);
+    if(!await confirmAction("批次對帳","確認已收款",`共 ${chosen.length} 筆，合計 NT$${total.toLocaleString("zh-TW")}。\n${lines.join("\n")}\n${pay.note}`)) return;
+    if(!grid.isConnected || batch.disabled) return;
+    const panel=grid.closest(".staff-panel") || root;
+    if(panel.dataset.reconciling) return;
+    panel.dataset.reconciling="1";
+    panel.inert=true;
+    let count=0, unsure=false;
+    try {
+      if(!await Store.flush()) throw Error();
+      for(const row of chosen){
+        if(!grid.isConnected || !await pay.confirm(row)) break;
+        count++;
+        bar.querySelector("span").textContent=`已核對 ${count} / ${chosen.length}`;
+      }
+    } catch { unsure=true; }
+    finally { panel.inert=false; delete panel.dataset.reconciling; }
+    if(grid.isConnected) pay.render();
+    toast(count===chosen.length?`已確認 ${count} 筆收款`:`已確認 ${count} 筆，${unsure?"連線異常":"資料已變更"}，已停止。請重新整理核對剩餘款項。`);
+  };
+  refresh();
 }

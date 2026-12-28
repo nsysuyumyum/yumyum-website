@@ -663,6 +663,20 @@ const Backend = (function () {
       await loadSeats([classOfSession(sessionId)]);
       return res;
     },
+    async confirmSemesterFee(u,round) {
+      if (!canManage("operations") || u.feeStatus!=="reviewing" || !u.feeLast5 || !u.feeTransferAt) return false;
+      const [latest,decision]=await Promise.all([
+        q(client.from("application_rounds").select("id,published,finalized,semester_fee").order("created_at",{ascending:false}).limit(1)),
+        q(client.from("application_decisions").select("decision").eq("round_id",round.id).eq("sid",u.sid))
+      ]);
+      const current=latest[0];
+      if(current?.id!==round.id || !current.published || current.finalized || current.semester_fee!==round.semesterFee || decision[0]?.decision!=="member") return false;
+      const updated=await q(client.from("profiles").update({fee_status:"paid",fee_paid:true})
+        .eq("id",u.id).eq("sid",u.sid).neq("role","staff").eq("fee_status","reviewing")
+        .eq("fee_last5",u.feeLast5).eq("fee_transfer_at",u.feeTransferAt).select("id,fee_status"));
+      await reload(["users"]);
+      return updated.length===1 && updated[0].fee_status==="paid";
+    },
     async confirmPayment(r) {
       if (!canManage("operations") || r.status !== "reviewing" || !(r.fee > 0)) return false;
       if (!await flush()) throw Error("save failed");
@@ -697,7 +711,11 @@ const Backend = (function () {
   };
 
   if (live && document.body) start();
-  return { live, init, canManage, get scope() { return scope; }, auth, api, reload, acceptLocal, seats: seatMap, get client() { return client; }, get refreshed() { return refreshed; }, migrateMedia };
+  async function uploadInline(src) {
+    if(!live || !(canManage("content") || canManage("operations"))) throw Error("forbidden");
+    return upload(src,"inline");
+  }
+  return { live, init, canManage, uploadInline, get scope() { return scope; }, auth, api, reload, acceptLocal, seats: seatMap, get client() { return client; }, get refreshed() { return refreshed; }, migrateMedia };
 })();
 
 // 正式版：Api 的每個函式改走資料庫（預覽版維持原本的模擬）

@@ -47,25 +47,12 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
   t.fill('[name=email]','club@example.org')
   t.click('#cms-preview')
   t.click('#cms-publish')
-  t.get_by_text('已發布版本 5',exact=False).wait_for()
+  t.get_by_text('已發布',exact=False).wait_for()
   assert t.evaluate('JSON.parse(sessionStorage.saved).email')=='club@example.org'
   assert t.get_attribute('[data-contact]','href')=='mailto:club@example.org'
- assert t.locator("[data-scan]").count()==int(scope=="both")
+ assert not t.locator("#cms-history,.media-cleanup,[data-scan],[data-clean]").count()
  if scope=="both":
   t.on("dialog",lambda dialog: dialog.accept())
-  t.click(".media-cleanup summary")
-  t.click("[data-scan]")
-  t.wait_for_selector("[data-files] input")
-  assert t.locator("[data-clean]").is_disabled()
-  for cb in t.locator("[data-files] input").all(): cb.check()
-  t.click("[data-clean]")
-  t.click(".action-dialog [value=cancel]")
-  assert t.evaluate("!window.removed")
-  assert t.locator("[data-files] :checked").count()==2
-  t.click("[data-clean]")
-  t.click(".action-dialog [data-accept]")
-  t.get_by_text("已刪除 1 張，略過 1 張。").wait_for()
-  assert t.evaluate("window.removed")==["a.webp"]
   go(t,'news.html?live=1&code=mock')
   t.wait_for_selector('#news-list .badge.event')
   assert t.inner_text('#news-list .badge.event')=='活動'
