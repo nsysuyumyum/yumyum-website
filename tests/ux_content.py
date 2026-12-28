@@ -35,7 +35,7 @@ go(t,'faq')
 t.click('#faq-edit')
 t.click('#cms-add')
 t.locator('[data-question]').last.fill('如何抵達？')
-t.locator('[data-answer]').last.fill('<b>走路</b>')
+t.locator('#cms-list .rich-edit').last.fill('<b>走路</b>')
 t.locator('[data-up]').last.click()
 assert t.locator('[data-question]').nth(-2).input_value()=='如何抵達？'
 t.locator('[data-delete]').last.click()

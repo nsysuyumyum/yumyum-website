@@ -8,31 +8,60 @@ def page(role, url, date='2026-12-04T12:00:00+08:00'):
 
 t = page('staff','membership','2027-02-24T12:00:00+08:00')
 sid = t.evaluate("""()=>{const u=Store.get('users','u-general');
-Store.insert('applications',{roundId:currentRound().id,userId:u.id,sid:u.sid,name:u.name,answers:[]});
+Store.insert('applications',{roundId:currentRound().id,userId:u.id,sid:u.sid,name:u.name,email:u.email,createdAt:new Date().toISOString(),answers:[]});
 return u.sid}""")
 t.reload()
-t.fill('#dec-member',sid+'\nabc')
-assert '第 2 行' in t.inner_text('#decision-count')
-t.click('[data-save-decisions]')
-assert '第 2 行' in t.inner_text('#publish-msg')
-t.fill('#dec-member',sid+'\n'+sid)
-assert '重複 1' in t.inner_text('#decision-count')
+# Use the same integrity-pinned SheetJS build as the application.
+import os, hashlib, base64, urllib.request
+from pathlib import Path
+url=t.evaluate("XLSX_SRC")
+library=Path(os.environ["UX_XLSX"]).read_bytes() if os.getenv("UX_XLSX") else urllib.request.urlopen(url,timeout=25).read()
+digest="sha384-"+base64.b64encode(hashlib.sha384(library).digest()).decode()
+assert digest in t.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute('content')
+t.route(url,lambda r:r.fulfill(body=library,content_type='application/javascript',headers={"Access-Control-Allow-Origin":"*"}))
+assert not t.locator('textarea#dec-member').count()
+t.click('[data-publish]')
+assert '不能公布' in t.inner_text('#publish-msg')
+with t.expect_download() as download:
+    t.locator('[data-export=apps]').evaluate('e=>e.click()')
+exported=download.value.path().read_bytes()
+assert exported.startswith(b'PK')
+def workbook(mode):
+    return base64.b64decode(t.evaluate("""([data,mode])=>{
+      const wb=XLSX.read(data,{type:"base64"});
+      const sheet=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:""});
+      const record=rows.find(row=>row[2]===Store.get("users","u-general").sid);
+      const sample=[rows[0],record];
+      if(mode==="unknown") record[2]="Z987654321";
+      if(mode==="header") rows[0][2]="姓名";
+      if(mode==="duplicate") sample.push(record);
+      if(mode==="previous") record[0]="2020-01-01";
+      wb.Sheets[wb.SheetNames[0]]=XLSX.utils.aoa_to_sheet(sample);
+      return XLSX.write(wb,{type:"base64",bookType:"xlsx"});
+    }""",[base64.b64encode(exported).decode(),mode]))
+def upload(mode):
+    t.set_input_files('[data-winner-file]',{"name":"selection.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":workbook(mode)})
+    t.wait_for_selector('[data-import-winners]:enabled') if mode not in ('duplicate','valid') else t.wait_for_selector('.action-dialog [data-accept]')
+for mode in ['header','unknown','previous']:
+    upload(mode)
+    assert '原名單未變更' in t.inner_text('[data-import-msg]')
+upload('duplicate')
+assert '合併 1' in t.inner_text('.action-dialog')
+t.click('.action-dialog [data-accept]')
+t.wait_for_selector('#dec-member[data-dirty]')
+assert sid in t.text_content('#dec-member')
+assert not t.evaluate("Store.all('decisions').some(d=>d.roundId===currentRound().id && d.decision==='member')")
 t.click('[data-save-decisions]')
 t.wait_for_selector("#dec-member[data-dirty]",state="detached")
 t.reload()
-assert t.input_value('#dec-member') == sid
-t.fill('#dec-member','')
-t.click('[data-publish]')
-assert '不能公布' in t.inner_text('#publish-msg')
-t.once('dialog',lambda d:d.accept())
-t.reload()
-assert t.input_value('#dec-member') == sid and not t.evaluate('currentRound().published')
+assert sid in t.text_content('#dec-member') and not t.evaluate('currentRound().published')
 t.click('[data-publish]')
 assert not t.evaluate('currentRound().published')
 t.click(".action-dialog [data-accept]")
 t.wait_for_selector('[data-publish]',state='detached')
 assert t.evaluate('currentRound().published')
-print('draft, invalid lines, duplicates, confirmation OK')
+print('Excel export/import, invalid rows, duplicates, draft and confirmation OK')
 
 t=page('staff','membership')
 t.locator('[data-edit-round]').first.evaluate('e=>e.click()')

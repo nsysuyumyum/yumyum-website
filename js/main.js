@@ -280,6 +280,7 @@ function addRichEditor(field) {
     toast(field.validationMessage);
   });
   let saved;
+  bar.addEventListener("mousedown",()=>remember(),true);
   function remember() {
     const sel=window.getSelection();
     if (sel.rangeCount && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) saved=sel.getRangeAt(0).cloneRange();

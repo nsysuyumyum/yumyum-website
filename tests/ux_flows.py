@@ -62,7 +62,7 @@ snap(t,'apply')
 assert t.locator('#apply-submit').count()
 if t.locator('#apply-submit').count():
  t.fill('#a-phone','abc')
- t.fill('#q0','可保留文字')
+ t.fill('#q0 + .rich-box .rich-edit','可保留文字')
  t.check('#apply-form [type=checkbox]')
  t.click('#apply-submit')
  assert '請輸入手機' in t.eval_on_selector('#a-phone','e=>e.validationMessage')
