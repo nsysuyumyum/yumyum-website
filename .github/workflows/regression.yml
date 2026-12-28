@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -15,11 +15,11 @@ jobs:
           - 5432:5432
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Unit tests
@@ -35,7 +35,7 @@ jobs:
       - name: Build and install browser
         run: |
           python scripts/build_pages.py .
-          python -m pip install playwright==1.55.0
+          python -m pip install playwright==1.63.0
           python -m playwright install --with-deps chromium
       - name: Browser tests with local fixtures
         env:
