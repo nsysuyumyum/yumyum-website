@@ -379,9 +379,10 @@ a.event-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(5
 .detail-grid .card-thumb { aspect-ratio: 1; }
 
 .session-list { display: grid; gap: 10px; }
-.session-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; overflow-wrap: anywhere; gap: 14px; align-items: center; background: var(--cream); border-radius: 14px; padding: 12px 16px; }
+.session-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; overflow-wrap: anywhere; gap: 14px; align-items: center; background: var(--cream); border-radius: 14px; padding: 12px 16px; }
 a.session-row:hover { background: var(--cream-2); }
 .session-date { font-weight: 700; }
+.session-date > span { display: flex; align-items: center; gap: 8px; }
 .session-row .event-status { white-space: normal; text-align: center; max-width: 15rem; }
 @media (max-width: 400px) {
   .profile-grid .session-row { grid-template-columns: 1fr; gap: 8px; }
@@ -389,6 +390,7 @@ a.session-row:hover { background: var(--cream-2); }
   .session-row .event-status { justify-self: start; max-width: 100%; }
 }
 .session-meta { font-size: .88rem; color: var(--choco-soft); }
+.session-meta > b { font-size: 1.25rem; line-height: 1.4; }
 .session-seats { font-size: .88rem; white-space: nowrap; }
 .session-seats b { color: var(--caramel-dark); font-size: 1.1rem; }
 
@@ -422,7 +424,7 @@ a.session-row:hover { background: var(--cream-2); }
 @media (max-width: 780px) {
   .detail-grid, .profile-grid { grid-template-columns: 1fr; }
   .detail-grid .card-thumb { max-width: 200px; }
-  .session-row { grid-template-columns: minmax(7.5rem, 1fr) minmax(0, auto); }
+  .session-row { grid-template-columns: minmax(9rem, 1fr) minmax(0, auto); }
   .session-meta { grid-column: 1 / -1; grid-row: 2; }
   .member-card { padding: 22px; }
 }
@@ -685,7 +687,8 @@ main { min-height: 64vh; }
 .schedule-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 20px; padding: 10px 0; }
 .schedule-line + .schedule-line { border-top: 1px solid var(--cream-2); }
 .schedule-line > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.schedule-line svg { flex: none; width: 1.1em; height: 1.1em; transform: translateY(.18em); fill: none; stroke: var(--caramel-dark); stroke-width: 1.8; stroke-linecap: round; }
+.schedule-line svg { transform: translateY(.18em); }
+.schedule-line svg, .session-date svg { flex: none; width: 1.1em; height: 1.1em; fill: none; stroke: var(--caramel-dark); stroke-width: 1.8; stroke-linecap: round; }
 .schedule-line .session-seats { margin-left: auto; }
 .event-info .schedule-list { font-size: .9rem; color: var(--muted); }
 .schedule-list + .detail-grid { margin-top: 20px; }

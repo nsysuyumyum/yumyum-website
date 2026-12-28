@@ -196,12 +196,24 @@ function classCard(c) {
 const sessionParts = s => [fmtDate(s.date), esc(s.time || ""), esc(s.place || "")].filter(Boolean);
 const sessionSummary = s => sessionParts(s).join(" · ");
 
+const sessionIcons = {
+  date: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg>`,
+  time: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l3.5 2"/></svg>`,
+  place: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12Z"/><circle cx="12" cy="10" r="3"/></svg>`,
+};
+
+function profileSchedule(s) {
+  return [["date", fmtDate(s.date)], ["time", s.time], ["place", s.place]]
+    .filter(([, value]) => value)
+    .map(([key, value]) => `<span>${sessionIcons[key]}<span>${esc(value)}</span></span>`).join("");
+}
+
 function sessionTable(c, showRemain, compact = false) {
   if (!c.sessions.length) return '<div class="form-hint">場次未定</div>';
   return `<div class="schedule-list">${c.sessions.map(s => `
     <div class="schedule-line">
-      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg>${fmtDate(s.date)}　${esc(s.time || "時間待定")}</span>
-      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12Z"/><circle cx="12" cy="10" r="3"/></svg>${esc(s.place || "地點待定")}</span>
+      <span>${sessionIcons.date}${fmtDate(s.date)}　${esc(s.time || "時間待定")}</span>
+      <span>${sessionIcons.place}${esc(s.place || "地點待定")}</span>
       ${!compact && hasQueue(s) ? '<div class="session-seats">僅開放候補</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
     </div>`).join("")}</div>`;
 }
@@ -486,7 +498,7 @@ Object.assign(PAGES, {
       if (!c || !s) return "";
       const st = REG_STATUS[r.status];
       return `<a class="session-row" href="event-detail.html?id=${encodeURIComponent(c.id)}">
-        <div class="session-date">${sessionParts(s).join("<br>")}</div>
+        <div class="session-date">${profileSchedule(s)}</div>
         <div class="session-meta"><b>${esc(c.title)}</b>${r.group ? `　第 ${r.group} 組` : ""}</div>
         <span class="event-status ${st.cls}">${st.label}</span></a>`;
     }).join("");

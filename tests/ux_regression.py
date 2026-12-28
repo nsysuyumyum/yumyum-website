@@ -76,6 +76,7 @@ go(profile, "profile")
 for width in [320, 390, 401, 768, 781, 1024, 1366]:
     profile.set_viewport_size(dict(width=width, height=820))
     date = profile.locator(".session-date").first
+    assert date.locator('> span > svg[aria-hidden="true"]').count() == 3
     assert date.inner_text().splitlines() == ["12/1（二）", "17:30–20:30", "CM1037"]
     assert date.evaluate("el => Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight))") == 3
     assert profile.evaluate("document.documentElement.scrollWidth <= innerWidth")
