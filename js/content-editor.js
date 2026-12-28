@@ -65,6 +65,8 @@ function mountContentEditor(root, faqOnly) {
   const toggle = on => {
     busy=on;
     root.querySelectorAll(":is(#cms-form,.cms-dialog,.cms-menu,.cms-head) :is(button,input,textarea)").forEach(el=>{el.disabled=on;});
+    fields.querySelectorAll(".rich-tools select").forEach(el=>{el.disabled=on;});
+    fields.querySelectorAll(".rich-edit").forEach(el=>{el.contentEditable=String(!on);});
   };
   function mark() { dirty=true; reset=false; status.textContent="尚未發布"; }
   form.oninput=mark;
@@ -85,7 +87,7 @@ function mountContentEditor(root, faqOnly) {
       <div class="cms-row"><button type="button" class="btn-sm" data-up>上移</button><button type="button" class="btn-sm" data-down>下移</button><button type="button" class="btn-sm" data-delete>刪除</button></div>`;
     row.querySelector("input").value=item.q;
     row.querySelector("textarea").value=item.a;
-    addFormatGuide(row.querySelector("textarea"));
+    addRichEditor(row.querySelector("textarea"));
     row.querySelector("[data-up]").onclick=()=>{if(row.previousElementSibling){row.previousElementSibling.before(row);number();}};
     row.querySelector("[data-down]").onclick=()=>{if(row.nextElementSibling){row.before(row.nextElementSibling);number();}};
     row.querySelector("[data-delete]").onclick=async ()=>{
@@ -148,7 +150,7 @@ function mountContentEditor(root, faqOnly) {
       field.required=true;
       wrap.append(field);
       fields.append(wrap);
-      if (type==="long") addFormatGuide(field);
+      if (type==="long") addRichEditor(field);
     }
     if(mail && mailKey==="general"){
       const compose=document.createElement("button");

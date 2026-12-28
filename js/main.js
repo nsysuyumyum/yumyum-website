@@ -141,10 +141,11 @@ function aboutText(a) {
     "## 📍 社課地點", ...lines(v.place)].join("\n");
 }
 // 網站長文共用格式。只產生指定的標籤，使用者輸入的 HTML 仍顯示為文字。
-const formatHint = "可自由換行、調整順序。行首「# 」是大標題、「## 」是小標題、「- 」是清單。**文字** 是粗體，[文字](網址) 是連結。";
 function articleHTML(value) {
   const text = (Array.isArray(value) ? value.join("\n") : String(value ?? "")).replace(/\r\n?/g,"\n");
   if (!text) return "";
+  const rich = renderRich(text, false);
+  if (rich !== null) return `<div class="article-body about-text rich-view">${rich}</div>`;
   if (!/^(?:#{1,2}\s|-\s|•)|\*\*|\]\(/m.test(text)) {
     return `<div class="article-body about-text">${paras(text)}</div>`;
   }
@@ -175,21 +176,244 @@ function articleHTML(value) {
   return `<div class="article-body about-text">${html}${inList ? "</ul>" : ""}</div>`;
 }
 function plainArticle(value) {
+  const rich = renderRich(String(value || ""), true);
+  if (rich !== null) return rich;
   return String(value || "").replace(/^#{1,2}\s+/gm,"").replace(/\*\*(.+?)\*\*/g,"$1")
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|[\w-]+\.html(?:[?#][^\s)]*)?)\)/gi,"$1 ($2)");
 }
-function addFormatGuide(field) {
-  const container = field.closest("label") || field;
-  const guide=document.createElement("div");
-  guide.className="format-guide";
-  guide.innerHTML=`<p class="form-hint">${formatHint}</p><details><summary>預覽排版</summary><div class="format-preview"></div></details>`;
-  const details=guide.querySelector("details");
-  const render=()=>{
-    if (details.open) guide.querySelector(".format-preview").innerHTML=articleHTML(field.value) || "輸入文字後即可預覽。";
-  };
-  field.addEventListener("input",render);
-  details.addEventListener("toggle",render);
-  container.after(guide);
+// 儲存文字和格式，不直接使用貼上或資料庫提供的 HTML。
+function richURL(value) {
+  return typeof value==="string" && /^(?:https?:\/\/[^\s<>"']+|[\w-]+\.html(?:[?#][^\s<>"']*)?)$/i.test(value);
+}
+function renderRich(value, plain, base="") {
+  if (!value.startsWith("YY1:[")) return null;
+  const escape = s => plain ? s : s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  function node(n, depth) {
+    if (typeof n === "string") return escape(n);
+    if (!Array.isArray(n) || depth>48) throw new Error();
+    const [tag,attr,children] = n;
+    if (tag==="br") return plain ? "\n" : "<br>";
+    if (!["p","div","h2","h3","b","strong","i","em","u","ol","ul","li","a","span","font","s","strike","blockquote"].includes(tag)) throw new Error();
+    const body = children.map(child=>node(child,depth+1)).join("");
+    if (tag==="a" && richURL(attr)) {
+      const url = /^https?:/i.test(attr) ? attr : base+attr;
+      return plain ? body+" ("+url+")" : '<a href="'+escape(url)+'" rel="noopener noreferrer">'+body+'</a>';
+    }
+    if (plain) return (tag==="li"?"• ":"")+body+(/^(div|p|h2|h3|li|blockquote)$/.test(tag)?"\n":"");
+    const styles=[];
+    if (Array.isArray(attr)) {
+      const [face,size,color,align,bold,italic,underline]=attr;
+      if (["Arial","Georgia","Verdana","Courier New","LXGW WenKai TC","Noto Sans TC"].includes(face)) styles.push("font-family:'"+face+"'");
+      if ([1,2,3,4,5,6,7].includes(size)) styles.push("font-size:"+[0,10,13,16,18,24,32,48][size]+"px");
+      if (typeof color==="string" && /^#[0-9a-f]{6}$/i.test(color)) styles.push("color:"+color);
+      if (["left","right","center","justify"].includes(align)) styles.push("text-align:"+align);
+      if (bold) styles.push("font-weight:700");
+      if (italic) styles.push("font-style:italic");
+      if (underline) styles.push("text-decoration:underline");
+    }
+    const name = tag==="font" || tag==="a" ? "span" : tag;
+    return "<"+name+(styles.length?' style="'+styles.join(";")+'"':"")+">"+body+"</"+name+">";
+  }
+  try {
+    const out=JSON.parse(value.slice(4)).map(n=>node(n,0)).join("");
+    return plain ? out.trimEnd() : out;
+  } catch { return null; }
+}
+
+function serializeEditor(editor) {
+  function encode(el) {
+    if (el.nodeType===3) return el.data;
+    if (el.nodeType!==1) return "";
+    const name=el.localName;
+    if (name==="br") return ["br"];
+    const children=Array.from(el.childNodes,encode);
+    if (name==="a") return ["a",el.getAttribute("href"),children];
+    const style=el.style;
+    const face=(el.getAttribute("face") || style.fontFamily).replace(/["']/g,"");
+    const size=Number(el.getAttribute("size")) || [0,10,13,16,18,24,32,48].indexOf(parseInt(style.fontSize));
+    const raw=el.getAttribute("color") || style.color;
+    const color=raw.startsWith("rgb(") ? "#"+raw.match(/\d+/g).map(v=>Number(v).toString(16).padStart(2,"0")).join("") : raw;
+    const attr=[face,size>0?size:0,color,style.textAlign||el.getAttribute("align"),+(style.fontWeight==="bold"||Number(style.fontWeight)>=600),+(style.fontStyle==="italic"),+style.textDecoration.includes("underline")];
+    const tag=/^(p|div|h2|h3|b|strong|i|em|u|ol|ul|li|span|font|s|strike|blockquote)$/.test(name)?name:"span";
+    if (tag==="span"&&!attr.some(Boolean)&&children.length===1) return children[0];
+    return [tag,attr.some(Boolean)?attr:null,children];
+  }
+  if (!editor.textContent.trim()) return "";
+  const text=editor.innerText;
+  if (!editor.querySelector("b,strong,i,em,u,a,font,ul,ol,h2,h3,blockquote,s,strike,[style],[align]") &&
+      !/^(?:#{1,2}\s|-\s|•|YY1:)|\*\*|\]\(/m.test(text)) return text;
+  return "YY1:"+JSON.stringify(Array.from(editor.childNodes,encode));
+}
+
+function addRichEditor(field) {
+  const label=field.closest("label") || field.labels?.[0] || field.previousElementSibling;
+  const caption=label?.firstChild?.textContent?.trim() || field.getAttribute("aria-label") || "內文";
+  const wrap=document.createElement("div");
+  wrap.className="rich-box";
+  const bar=document.createElement("div");
+  bar.className="rich-tools";
+  bar.setAttribute("role","group");
+  bar.setAttribute("aria-label","文字格式");
+  const editor=document.createElement("div");
+  editor.className="article-body about-text rich-view rich-edit";
+  editor.contentEditable="true";
+  editor.setAttribute("role","textbox");
+  editor.setAttribute("aria-label",caption);
+  editor.setAttribute("aria-multiline","true");
+  editor.setAttribute("aria-required",String(field.required));
+  editor.dataset.placeholder="在這裡輸入文字…";
+  editor.style.minHeight=Math.min(340,Math.max(104,field.rows*26))+"px";
+  const initial=document.createElement("div");
+  initial.innerHTML=articleHTML(field.value);
+  if (initial.firstElementChild) editor.append(...initial.firstElementChild.childNodes);
+  (field.closest("label") || field).after(wrap);
+  wrap.append(bar,editor);
+  field.classList.add("rich-source");
+  if (label?.tagName==="LABEL") label.addEventListener("click",e=>{
+    if (e.target===label) { e.preventDefault(); editor.focus(); }
+  });
+  field.tabIndex=-1;
+  field.setAttribute("aria-hidden","true");
+  field.addEventListener("invalid",e=>{
+    e.preventDefault();
+    editor.focus();
+    toast(field.validationMessage);
+  });
+  let saved;
+  function remember() {
+    const sel=window.getSelection();
+    if (sel.rangeCount && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) saved=sel.getRangeAt(0).cloneRange();
+    for (const btn of bar.querySelectorAll("[aria-pressed]")) btn.setAttribute("aria-pressed",String(document.queryCommandState(btn.dataset.cmd)));
+  }
+  function sync() {
+    field.value=serializeEditor(editor);
+    field.setCustomValidity(field.maxLength>0 && field.value.length>field.maxLength ? "內容含排版過長，請縮短文字或減少格式。" : "");
+    field.dispatchEvent(new Event("input",{bubbles:true}));
+    remember();
+  }
+  for (const type of ["keyup","mouseup","touchend","focusout","focus"]) editor.addEventListener(type,remember);
+  editor.addEventListener("input",sync);
+  editor.addEventListener("paste",e=>{
+    e.preventDefault();
+    document.execCommand("insertText",false,e.clipboardData.getData("text/plain"));
+  });
+  editor.addEventListener("drop",e=>e.preventDefault());
+  async function run(cmd,value) {
+    if (field.disabled) return;
+    const range=saved;
+    editor.focus();
+    if (range && editor.contains(range.commonAncestorContainer)) {
+      const sel=window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    if (cmd==="link") {
+      const selection=window.getSelection();
+      if (!selection.rangeCount) return;
+      const anchor=selection.anchorNode?.parentElement?.closest("a");
+      const linkRange=selection.getRangeAt(0).cloneRange();
+      const url=await richLinkDialog(anchor?.getAttribute("href"));
+      if (!editor.isConnected || !editor.contains(linkRange.commonAncestorContainer)) return;
+      editor.focus();
+      selection.removeAllRanges();
+      selection.addRange(linkRange);
+      if (!url || field.disabled) return;
+      if (selection.isCollapsed && !anchor) {
+        const link=document.createElement("a");
+        link.href=url;
+        link.textContent=url;
+        cmd="insertHTML"; value=link.outerHTML;
+      } else {
+        if (selection.isCollapsed) selection.selectAllChildren(anchor);
+        cmd="createLink"; value=url;
+      }
+    }
+    if (cmd==="clear") {
+      document.execCommand("unlink",false);
+      document.execCommand("formatBlock",false,"div");
+      cmd="removeFormat";
+    }
+    document.execCommand(cmd,false,value);
+    if (field.value!==serializeEditor(editor)) sync();
+    else remember();
+  }
+  function button(cmd,label,icon,toggle=false) {
+    const btn=document.createElement("button");
+    btn.type="button";
+    btn.dataset.cmd=cmd;
+    btn.title=label;
+    btn.setAttribute("aria-label",label);
+    if (toggle) btn.setAttribute("aria-pressed","false");
+    const path={
+      undo:"M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6",
+      redo:"m15 5 6 6-6 6m5-6H10a6 6 0 0 0-6 6",
+      link:"m10 13 4-4m-3-2 2-2a4.25 4.25 0 0 1 6 6l-3 3m-3 3-2 2a4.25 4.25 0 0 1-6-6l3-3",
+      unlink:"m11 7 2-2a4.25 4.25 0 0 1 6 6l-1 1m-5 5-2 2a4.25 4.25 0 0 1-6-6l2-2M3 3l18 18",
+      insertUnorderedList:"M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1",
+      insertOrderedList:"M10 6h11M10 12h11M10 18h11M3 5l2-1v5M3 14q1-2 3-1t-1 4l-2 2h4"
+    }[cmd];
+    if (path) btn.innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
+    else btn.textContent=icon;
+    btn.onmousedown=e=>e.preventDefault();
+    btn.onclick=()=>run(cmd);
+    bar.append(btn);
+  }
+  function menu(cmd,label,options) {
+    const select=document.createElement("select");
+    select.title=label;
+    select.setAttribute("aria-label",label);
+    select.add(new Option(label,""));
+    for (const [val,text] of options) {
+      const opt=new Option(text,val);
+      if(cmd==="foreColor") opt.style.color=val;
+      if(cmd==="fontName") opt.style.fontFamily=val;
+      select.add(opt);
+    }
+    select.onchange=()=>{
+      const value=select.value;
+      select.selectedIndex=0;
+      if (value) cmd==="align"?run(value):run(cmd,value);
+    };
+    bar.append(select);
+  }
+  button("undo","復原","↶");
+  button("redo","重做","↷");
+  menu("fontName","字型",[["Noto Sans TC","黑體"],["LXGW WenKai TC","楷體"],["Arial","Arial"],["Georgia","Georgia"],["Courier New","等寬字"]]);
+  menu("formatBlock","段落",[["div","內文"],["h2","大標題"],["h3","小標題"]]);
+  menu("fontSize","大小",[[2,"小"],[3,"一般"],[4,"大"],[5,"特大"],[6,"超大"]]);
+  button("bold","粗體","B",true);
+  button("italic","斜體","I",true);
+  button("underline","底線","U",true);
+  menu("foreColor","字色",[["#3b2a24","巧克力棕"],["#89512d","焦糖棕"],["#ad7200","蜂蜜黃"],["#526629","開心果綠"],["#a83d49","莓果紅"],["#325f91","藍色"],["#222222","黑色"]]);
+  menu("align","對齊",[["justifyLeft","靠左"],["justifyCenter","置中"],["justifyRight","靠右"],["justifyFull","左右對齊"]]);
+  button("insertUnorderedList","項目清單","• ☰",true);
+  button("insertOrderedList","編號清單","1 ☰",true);
+  button("link","插入連結","🔗");
+  button("unlink","取消連結","取消連結");
+  button("clear","清除格式","Tₓ");
+}
+
+function richLinkDialog(current) {
+  return new Promise(resolve=>{
+    const dialog=document.createElement("dialog");
+    dialog.className="rich-link";
+    dialog.setAttribute("aria-label","插入連結");
+    dialog.innerHTML='<form><label>連結網址<input type="text" inputmode="url" placeholder="https://" required></label><div class="modal-actions"><button type="button" class="btn-sm">取消</button><button class="btn-sm dark">套用</button></div></form>';
+    const input=dialog.querySelector("input");
+    input.value=current || "";
+    input.oninput=()=>input.setCustomValidity("");
+    dialog.querySelector("button").onclick=()=>dialog.close();
+    dialog.querySelector("form").onsubmit=e=>{
+      e.preventDefault();
+      const value=input.value.trim();
+      if (richURL(value)) dialog.close(value);
+      else { input.setCustomValidity("請輸入完整的 http 或 https 網址。"); input.reportValidity(); }
+    };
+    dialog.onclose=()=>{ const url=dialog.returnValue; dialog.remove(); resolve(url); };
+    document.body.append(dialog);
+    dialog.showModal();
+    input.focus();
+  });
 }
 
 const PAGES = {

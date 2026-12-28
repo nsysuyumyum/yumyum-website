@@ -134,7 +134,7 @@ PAGES.membership = async function () {
   }
 
   const form = $("#apply-form");
-  form?.querySelectorAll("textarea").forEach(addFormatGuide);
+  form?.querySelectorAll("textarea").forEach(addRichEditor);
   const phoneError = "請輸入手機號碼，例如 0912-345-678 或 +886 912 345 678，也可留空。";
   if (form) form.phone.addEventListener("input", () => form.phone.setCustomValidity(""));
   if (form) form.addEventListener("submit", async e => {

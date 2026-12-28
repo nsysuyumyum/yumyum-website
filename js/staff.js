@@ -254,7 +254,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         <button class="btn-sm dark" type="submit">${esc(saveLabel)}</button>
       </div>
     </form></div>`;
-  wrap.querySelectorAll('textarea:not([name="questions"])').forEach(addFormatGuide);
+  wrap.querySelectorAll('textarea:not([name="questions"])').forEach(addRichEditor);
   const close = () => wrap.remove();
   wrap.addEventListener("click", async e => {
     if (e.target === wrap || e.target.closest("[data-close]")) {
@@ -325,7 +325,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     if (await onSave(out) !== false) close();
   });
   document.body.appendChild(wrap);
-  const first = wrap.querySelector("input:not([type=checkbox]),textarea");
+  const first = wrap.querySelector("input:not([type=checkbox]),textarea:not(.rich-source),.rich-edit");
   first && first.focus();
   return wrap;
 }

@@ -33,7 +33,48 @@ function worker(action, id, results) {
 }
 
 // 僅將幹部編輯的信件內文和信尾套用網站長文格式。動態資料一律當作純文字。
+// 儲存文字和格式，不直接使用貼上或資料庫提供的 HTML。
+function richURL(value) {
+  return typeof value==="string" && /^(?:https?:\/\/[^\s<>"']+|[\w-]+\.html(?:[?#][^\s<>"']*)?)$/i.test(value);
+}
+function renderRich(value, plain, base="") {
+  if (!value.startsWith("YY1:[")) return null;
+  const escape = s => plain ? s : s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  function node(n, depth) {
+    if (typeof n === "string") return escape(n);
+    if (!Array.isArray(n) || depth>48) throw new Error();
+    const [tag,attr,children] = n;
+    if (tag==="br") return plain ? "\n" : "<br>";
+    if (!["p","div","h2","h3","b","strong","i","em","u","ol","ul","li","a","span","font","s","strike","blockquote"].includes(tag)) throw new Error();
+    const body = children.map(child=>node(child,depth+1)).join("");
+    if (tag==="a" && richURL(attr)) {
+      const url = /^https?:/i.test(attr) ? attr : base+attr;
+      return plain ? body+" ("+url+")" : '<a href="'+escape(url)+'" rel="noopener noreferrer">'+body+'</a>';
+    }
+    if (plain) return (tag==="li"?"• ":"")+body+(/^(div|p|h2|h3|li|blockquote)$/.test(tag)?"\n":"");
+    const styles=[];
+    if (Array.isArray(attr)) {
+      const [face,size,color,align,bold,italic,underline]=attr;
+      if (["Arial","Georgia","Verdana","Courier New","LXGW WenKai TC","Noto Sans TC"].includes(face)) styles.push("font-family:'"+face+"'");
+      if ([1,2,3,4,5,6,7].includes(size)) styles.push("font-size:"+[0,10,13,16,18,24,32,48][size]+"px");
+      if (typeof color==="string" && /^#[0-9a-f]{6}$/i.test(color)) styles.push("color:"+color);
+      if (["left","right","center","justify"].includes(align)) styles.push("text-align:"+align);
+      if (bold) styles.push("font-weight:700");
+      if (italic) styles.push("font-style:italic");
+      if (underline) styles.push("text-decoration:underline");
+    }
+    const name = tag==="font" || tag==="a" ? "span" : tag;
+    return "<"+name+(styles.length?' style="'+styles.join(";")+'"':"")+">"+body+"</"+name+">";
+  }
+  try {
+    const out=JSON.parse(value.slice(4)).map(n=>node(n,0)).join("");
+    return plain ? out.trimEnd() : out;
+  } catch { return null; }
+}
+
 function mailArticle(value, plain) {
+  const formatted = renderRich(String(value),plain,SITE);
+  if (formatted !== null) return formatted;
   const safe = text => plain ? text : text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
   const bold = text => safe(text).replace(/\*\*(.+?)\*\*/g,plain ? "$1" : "<strong>$1</strong>");
   function inline(line) {
