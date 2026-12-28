@@ -3,8 +3,8 @@ from ux_common import b, new, go, detail, errors
 t = new("staff",1152)
 go(t,"event")
 assert not t.evaluate("Store.live")
-t.click("[data-event-term]")
-assert t.locator("[data-event-term]").evaluate("el=>el.matches(':open')")
+t.click(".term-toggle")
+assert t.locator(".term-list [aria-selected=true]").inner_text()=="全部學期"
 t.keyboard.press("Escape")
 go(t,detail)
 t.set_viewport_size(dict(width=390,height=720))

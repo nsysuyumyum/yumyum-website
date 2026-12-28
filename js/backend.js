@@ -49,7 +49,7 @@ const Backend = (function () {
     users: { table: "profiles",
       from: r => ({ id: r.id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "", role: r.role, staffTitle: r.staff_title || "",
         feePaid: !!r.fee_paid, feeStatus: r.fee_status || "unpaid", feeLast5: r.fee_last5 || "", feeTransferAt: wall(r.fee_transfer_at), joined: dot(r.created_at) }),
-      to: u => ({ id: u.id, name: u.name || "", sid: u.sid || null, dept: u.dept || "", email: u.email || "", role: u.role, staff_title: u.staffTitle || null,
+      to: u => ({ id: u.id, name: u.name || "", sid: u.sid || null, dept: u.dept || "", role: u.role,
         fee_paid: !!u.feePaid, fee_status: u.feeStatus || "unpaid", fee_last5: u.feeLast5 || null, fee_transfer_at: u.feeTransferAt || null }) },
     registrations: { table: "registrations",
       from: r => ({ id: r.id, classId: r.class_id, sessionId: r.session_id, userId: r.user_id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "",
@@ -72,8 +72,8 @@ const Backend = (function () {
       from: r => ({ id: `${r.round_id}|${r.sid}`, roundId: r.round_id, sid: r.sid, decision: r.decision, demoted: !!r.demoted, promoted: !!r.promoted, offerRequested: !!r.offer_requested }),
       to: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase(), decision: r.decision, demoted: !!r.demoted }) },
     news: { table: "news",
-      from: r => ({ id: r.id, date: dot(r.date), type: r.type === "class" ? "class" : "notice", title: r.title || "", body: r.body || "", media: r.media || [] }),
-      to: n => ({ id: n.id, date: dash(n.date), type: n.type === "class" ? "class" : "notice", title: n.title || "", body: text(n.body), media: n.media || [] }) },
+      from: r => ({ id: r.id, date: dot(r.date), type: newsCategory(r), title: r.title || "", body: r.body || "", media: r.media || [] }),
+      to: n => ({ id: n.id, date: dash(n.date), type: newsCategory(n), title: n.title || "", body: text(n.body), media: n.media || [] }) },
     blog: { table: "blog",
       from: r => ({ id: r.id, date: dot(r.date), author: r.author || "", title: r.title || "", body: r.body || "", media: r.media || [], art: r.art, tone: r.tone }),
       to: b => ({ id: b.id, date: dash(b.date), author: b.author || "", title: b.title || "", body: text(b.body), media: b.media || [], art: b.art || null, tone: b.tone || null }) },
@@ -621,9 +621,9 @@ const Backend = (function () {
       if (error) throw error;
     },
     async signOut() { await ready(); clearCache(); const { error } = await client.auth.signOut(); if (error) throw error; },
-    async createProfile({ name, sid, dept }) {   // 第一次登入：只送姓名、學號、系級、信箱（其他欄位資料庫會強制用預設值）
+    async createProfile({ name, sid, dept }) {   // 第一次登入：信箱由資料庫從登入帳號取得
       await ready();
-      const { error } = await client.from("profiles").insert({ id: session.user.id, email: session.user.email, name, sid, dept });
+      const { error } = await client.from("profiles").insert({ id: session.user.id, name, sid, dept });
       if (error) return { ok: false, message: errorText(error) };
       return { ok: true };
     },

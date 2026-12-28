@@ -41,14 +41,14 @@ function renderMembers() {
   }
   const rerender = () => { const y = scrollY; renderMembers(); scrollTo(0, y); };
   const users = Store.all("users");
-  const directory = Store.live && Api.getStaffDirectory?.();
+  const directory = Store.live ? Api.getStaffDirectory?.() : null;
   const count = r => users.filter(u => u.role === r).length;
   const ucols = [
     { key: "name", label: "姓名", width: "6em" }, { key: "sid", label: "學號", width: "8em" }, { key: "dept", label: "系級", width: "6em" },
-    { key: "email", label: "Email（Google 帳號）", width: "14em" },
-    { key: "role", label: "身分組", type: "select", options: Store.live ? ROLE_OPTS.filter(([v]) => v !== "staff") : ROLE_OPTS,
-      readOnly: r => Store.live && r.role === "staff", text: r => optLabel(ROLE_OPTS, r.role), locked: u => Store.isDemoUser(u) && DEMO_USER_HINT },
-    { key: "staffTitle", label: "幹部職稱", width: "5em" },
+    { key: "email", label: "Email（Google 帳號）", type: "view" },
+    { key: "role", label: "身分組", type: "select", options: ROLE_OPTS.filter(([v]) => v !== "staff"),
+      readOnly: r => r.role === "staff", text: r => optLabel(ROLE_OPTS, r.role), locked: u => Store.isDemoUser(u) && DEMO_USER_HINT },
+    { key: "staffTitle", label: "幹部職稱", type: "view" },
   ];
   const urows = users.filter(u => (memberState.role === "all" || u.role === memberState.role) &&
     (!memberState.q || [u.name, u.sid, u.dept, u.email].join(" ").toLowerCase().includes(memberState.q.toLowerCase())));
@@ -58,7 +58,7 @@ function renderMembers() {
     <div class="stat-row">${ROLE_OPTS.map(([r, l]) => `<div><b>${count(r)}</b>${l}</div>`).join("")}</div>
     ${inRound ? `<div class="notice-box" style="max-width:none;text-align:left">學期社員名單還沒定案：下面顯示的是「上次定案的身分組」，但幹部以外的人報名時一律算非社員，定案後才更新。</div>` : ""}
     <p class="form-hint" style="margin:10px 0">學期社員申請、匯回抽選結果、公布結果和學期社費對帳，都在 <a href="membership.html" style="text-decoration:underline">成為社員</a> 頁。這裡可以個別修改某個人的身分組或資料。</p>
-    <p class="form-hint" style="margin:0 0 10px">只能刪除「非社員」的帳號。${directory ? "使用名單中的「任命」或「調整／卸任」管理幹部。" : "僅限社團帳號任免幹部。"}</p>
+    <p class="form-hint" style="margin:0 0 10px">Email 由 Google 登入帳號自動帶入，無法手動修改。僅限社團帳號任免幹部及修改幹部職稱。${directory ? "請使用「任命」或「調整／卸任」。" : ""}只能刪除非社員帳號。</p>
     <div class="admin-toolbar">
       <input class="search" aria-label="搜尋姓名、學號、系級" placeholder="搜尋姓名、學號、系級" value="${esc(memberState.q)}" data-f="q">
       <select data-f="role"><option value="all">全部身分</option>${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${memberState.role === v ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -74,6 +74,9 @@ function renderMembers() {
   bindTables(root, {
     // 學號：格式（1 個大寫英文字母＋9 位數字）、不能和別人重複
     onEdit: (t, id, k, v) => {
+      if (k === "email") return "Email 由登入帳號自動帶入";
+      if (k === "staffTitle" || (k === "role" && (v === "staff" || Store.get("users", id)?.role === "staff")))
+        return "請由社團帳號使用幹部任免功能";
       if (k !== "sid") return true;
       const sid = normSid(v);
       if (!SID_RE.test(sid)) return `${SID_MSG}，沒有儲存`;
@@ -93,9 +96,9 @@ function renderMembers() {
   root.addEventListener("change", e => { if (e.target.dataset.f === "role") { memberState.role = e.target.value; rerender(); } });
   root.addEventListener("click", e => {
     const job = e.target.closest("[data-job]");
-    if (job && directory) {
+    if (job && Store.live && Api.getStaffDirectory?.()) {
       const user = Store.all("users").find(u => u.id === job.dataset.job);
-      if (user && user.id !== currentUser().id) editStaffJob(user, directory);
+      if (user && user.id !== currentUser().id) editStaffJob(user, Api.getStaffDirectory());
       return;
     }
     const cp = e.target.closest("[data-copy]"), ex = e.target.closest("[data-export]");

@@ -34,6 +34,12 @@ end $$;
 select pg_temp.check((select count(*)=1 from registrations where class_id='cls'),'手動加人、縮減名額與跨場次重複檢查');
 rollback;
 
+begin;
+update auth.users set email='verified@t',email_confirmed_at=now() where email='u101@t';
+select pg_temp.check(exists(select from profiles where email='verified@t'),'驗證後自動同步登入信箱');
+insert into public.news(type,title) values('event','活動分類測試');
+select pg_temp.check(exists(select from public.news where type='event'),'可儲存活動公告');
+rollback;
 update club_private.staff_access set appointing_account=true where user_id=(select id from public.profiles where email='u1@t');
 select pg_temp.as_user(1);
 set role authenticated;
@@ -43,6 +49,21 @@ select pg_temp.check(public.club_set_staff(id,'general',null,'content','編輯')
 select pg_temp.check(public.club_set_staff(id,'general',null,'both','')->>'code'='stale','舊名單不能覆寫異動') from profiles where email='u100@t';
 select pg_temp.check(public.club_set_staff(id,'staff','content','both','社團')->>'ok'='true','社團帳號可調整職務') from profiles where email='u100@t';
 select pg_temp.as_user(100);
+do $$ begin
+  begin
+    update public.profiles set staff_title='blocked' where id=auth.uid();
+    raise exception '其他幹部不可自行修改職稱';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.profiles set staff_title='blocked' where email='u1@t';
+    raise exception '其他幹部不可修改社團職稱';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.profiles set email='blocked@t' where email='u101@t';
+    raise exception '幹部不可修改社員的 Google 信箱';
+  exception when insufficient_privilege then null; end;
+end $$;
+select pg_temp.check((select staff_title='社團' from profiles where id=auth.uid()),'僅社團帳號可透過任免功能變更職稱');
 select pg_temp.check(public.is_staff() and public.club_staff_directory() is null,'兼任者職稱為社團也沒有任免權');
 select pg_temp.check(public.club_set_staff(id,'general',null,'both','')->>'code'='forbidden','其他幹部不得任命') from profiles where email='u101@t';
 select pg_temp.as_user(1);
@@ -384,7 +405,14 @@ select pg_temp.check(exists (select 1 from profiles where sid = 'B000000400'), '
 insert into auth.users (email) values ('u901@t'), ('u902@t');
 select pg_temp.as_user(901); set role authenticated;
 insert into public.profiles (id, email, name, sid, dept, role, staff_title, fee_paid, fee_status, fee_last5, fee_transfer_at)
-values (auth.uid(), 'u901@t', '夾帶測試', ' b900000901 ', '資管116', 'general', '社長', true, 'paid', '99999', '2026-12-01 10:00');
+values (auth.uid(), 'forged@t', '夾帶測試', ' b900000901 ', '資管116', 'general', '社長', true, 'paid', '99999', '2026-12-01 10:00');
+select pg_temp.check((select email='u901@t' from public.profiles where id=auth.uid()),'建立會員忽略手動傳入的信箱');
+do $$ begin
+  begin
+    update public.profiles set email='forged@t' where id=auth.uid();
+    raise exception '社員不可手動變更登入信箱';
+  exception when insufficient_privilege then null; end;
+end $$;
 reset role;
 select pg_temp.check((select staff_title is null and not fee_paid and fee_status = 'unpaid' and fee_last5 is null and fee_transfer_at is null and role = 'general'
   from profiles where email = 'u901@t'), '建立會員資料時夾帶的職稱、社費欄位被蓋回預設值');

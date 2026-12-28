@@ -2,8 +2,8 @@
    共用：頁首、頁尾、插圖、各頁面內容渲染
    ========================================================= */
 
-const NEWS_TYPE = { notice: "公告", class: "社課" };
-const newsCategory = n => n.type === "class" ? "class" : "notice";
+const NEWS_TYPE = { notice: "公告", class: "社課", event: "活動" };
+const newsCategory = n => Object.hasOwn(NEWS_TYPE, n.type) ? n.type : "notice";
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 const MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 

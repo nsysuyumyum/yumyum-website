@@ -276,6 +276,8 @@ function setupSemesterTools(box, current) {
     ${staffRounds().map(r=>`<option value="${esc(r.id)}">${esc(r.semester)} · ${esc(r.openAt.slice(0,10))}${r.id===current.id?"（本期）":""}</option>`).join("")}
     </select>`);
   const select = head.querySelector("[data-term]");
+  select.value=current.id;
+  styleTermMenu(select);
   const live = document.createElement("div");
   while (head.nextSibling) live.append(head.nextSibling);
   section.append(live);

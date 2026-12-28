@@ -170,7 +170,7 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
   background: var(--cream-2); color: var(--choco);
 }
 .badge.class { background: var(--choco); color: var(--cream); }
-.badge.event { background: var(--caramel-dark); color: var(--white); }
+.badge.event, #news-filters [data-v="event"].active { background: var(--pistachio); color: var(--choco); }
 .badge.member { background: var(--pistachio); color: var(--choco); }
 .badge.notice { background: var(--lemon); color: var(--choco); }
 .news-title { font-weight: 500; }
@@ -1012,3 +1012,32 @@ body:has(.date-panel[open]) { overflow:hidden; }
   position:fixed; inset:auto; margin:0; padding:7px 12px; max-width:min(280px,90vw); border:0; border-radius:10px;
   color:var(--white); background:var(--choco); box-shadow:var(--shadow); font-size:.85rem; line-height:1.5; pointer-events:none;
 }
+
+/* 學期篩選 */
+select.term-filter[hidden] { display:none !important; }
+.term-toggle {
+  display:flex; align-items:center; gap:14px; padding:9px 14px; min-height:44px; max-width:100%;
+  font-weight:600; font-size:.92rem; line-height:1.5; background:var(--white); color:var(--choco);
+  border:1px solid var(--line); border-radius:14px; text-align:left; overflow-wrap:anywhere;
+}
+.term-toggle::after {
+  content:""; width:7px; height:7px; margin:0 3px 4px auto; flex:none; border:solid var(--caramel-dark);
+  border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.term-toggle[aria-expanded=true]::after { transform:rotate(225deg); margin-top:7px; }
+.term-toggle:hover, .term-toggle[aria-expanded=true] { border-color:var(--caramel-dark); }
+.term-list {
+  position:fixed; inset:auto; margin:0; padding:6px; max-width:calc(100vw - 24px);
+  overflow:auto; overscroll-behavior:contain; border:1px solid var(--line);
+  background:var(--white); color:var(--choco); border-radius:17px; box-shadow:0 10px 26px #3b2a2430;
+}
+.term-list button {
+  display:flex; align-items:center; gap:18px; width:100%; padding:10px 14px; min-height:44px;
+  text-align:left; font-size:.94rem; line-height:1.5; font-weight:500; border-radius:11px;
+  color:var(--choco); overflow-wrap:anywhere;
+}
+.term-list button + button { margin-top:3px; }
+.term-list button::after { content:""; margin-left:auto; width:12px; flex:none; }
+.term-list [aria-selected=true] { background:var(--cream-2); font-weight:700; }
+.term-list [aria-selected=true]::after { content:"✓"; }
+.term-list button:hover, .term-list button:focus-visible { background:var(--caramel-dark); color:white; outline-offset:-3px; }

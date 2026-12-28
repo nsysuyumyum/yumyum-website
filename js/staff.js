@@ -7,6 +7,91 @@
    每個名單都能匯出 Excel 或複製貼到 Google 試算表。
    ========================================================= */
 
+// 活動與社員申請共用學期選單，篩選值仍由原本的 select 管理。
+function styleTermMenu(select) {
+  if (!("showPopover" in HTMLElement.prototype)) return;
+  const toggle = document.createElement("button");
+  toggle.type="button";
+  toggle.className="term-toggle";
+  toggle.setAttribute("aria-haspopup","listbox");
+  toggle.setAttribute("aria-expanded","false");
+  const list = document.createElement("div");
+  list.id = select.hasAttribute("data-term") ? "member-terms" : "event-terms";
+  list.popover="auto";
+  list.className="term-list";
+  list.setAttribute("role","listbox");
+  list.setAttribute("aria-label",select.getAttribute("aria-label"));
+  toggle.setAttribute("aria-controls",list.id);
+  const items = Array.from(select.options, option=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.tabIndex=-1;
+    button.setAttribute("role","option");
+    button.textContent=option.textContent;
+    button.onclick=()=>{
+      list.hidePopover();
+      toggle.focus({preventScroll:true});
+      if (select.value===option.value) return;
+      select.value=option.value;
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    list.append(button);
+    return button;
+  });
+  if (!items.length) return;
+  const sync=()=>{
+    toggle.textContent=select.selectedOptions[0]?.textContent || "選擇學期";
+    toggle.setAttribute("aria-label",select.getAttribute("aria-label")+"，"+toggle.textContent);
+    items.forEach((btn,i)=>btn.setAttribute("aria-selected",String(i===select.selectedIndex)));
+  };
+  select.addEventListener("change",sync);
+  select.after(toggle,list);
+  select.hidden=true;
+  sync();
+  function position() {
+    const r=toggle.getBoundingClientRect();
+    list.style.minWidth=Math.min(innerWidth-24,Math.max(188,r.width))+"px";
+    const below=innerHeight-r.bottom-18, above=r.top-18;
+    const up=below<Math.min(list.scrollHeight,300) && above>below;
+    list.style.maxHeight=Math.min(300,Math.max(above,below))+"px";
+    list.style.left=Math.max(12,Math.min(r.left,innerWidth-list.offsetWidth-12))+"px";
+    list.style.top=(up ? r.top-list.offsetHeight-6 : r.bottom+6)+"px";
+  }
+  const reposition=e=>{ if (!list.contains(e.target)) position(); };
+  function open() {
+    if (list.matches(":popover-open")) return;
+    list.showPopover({source:toggle});
+    toggle.setAttribute("aria-expanded","true");
+    position();
+    const selected=items[select.selectedIndex] || items[0];
+    selected.focus({preventScroll:true});
+    list.scrollTop=selected.offsetTop-(list.clientHeight-selected.offsetHeight)/2;
+    window.addEventListener("resize",position);
+    document.addEventListener("scroll",reposition,true);
+  }
+  list.addEventListener("beforetoggle",e=>{
+    if(e.newState!=="closed") return;
+    toggle.setAttribute("aria-expanded","false");
+    window.removeEventListener("resize",position);
+    document.removeEventListener("scroll",reposition,true);
+  });
+  toggle.popoverTargetElement=list;
+  toggle.onclick=e=>{ e.preventDefault(); list.matches(":popover-open") ? list.hidePopover() : open(); };
+  toggle.onkeydown=e=>{
+    if (["ArrowDown","ArrowUp"].includes(e.key)) { e.preventDefault(); open(); }
+  };
+  list.onkeydown=e=>{
+    if (e.key==="Escape" || e.key==="Tab") {
+      list.hidePopover();
+      toggle.focus({preventScroll:true});
+      return;
+    }
+    const i=items.indexOf(e.target);
+    const next={ArrowDown:Math.min(i+1,items.length-1),ArrowUp:Math.max(0,i-1),Home:0,End:items.length-1}[e.key];
+    if (Number.isInteger(next)) { e.preventDefault(); items[next].focus(); }
+  };
+}
+
 const ROLE_OPTS = [["staff", "幹部"], ["member", "學期社員"], ["single", "單堂社員"], ["general", "非社員"]];
 const KIND_OPTS = [["member", "學期社員"], ["single", "單堂社員"], ["guest", "非社員"], ["reserved", "內定"]];
 const STATUS_OPTS = [["held", "保留名額・待完成"], ["reviewing", "已匯款・待對帳"], ["confirmed", "報名成功"], ["cancelled", "已取消"]];
@@ -450,6 +535,7 @@ const STAFF_HOOKS = {
       <select class="term-filter" aria-label="篩選活動學期" data-event-term><option value="*">全部學期</option>
       ${staffRounds().map(r=>`<option value="${esc(r.id)}">${esc(r.semester)}</option>`).join("")}
       <option value="">未分類</option></select>`, "main section.container > .section-head");
+    styleTermMenu($("[data-event-term]"));
     $("[data-event-term]").onchange = e => {
       const matches = c => e.target.value==="*" || (c.roundId || "")===e.target.value;
       $("#event-upcoming").innerHTML = upcomingClasses().filter(matches).map(classCard).join("") || '<p class="empty">此學期沒有近期活動</p>';

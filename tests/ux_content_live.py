@@ -29,10 +29,14 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
    })};
    window.fetch=async url=>{
      const key=String(url).split('/rest/v1/')[1].split('?')[0];
-     const payload={'rpc/staff_scope':scope,profiles:[user],settings:[
+     const payload={'rpc/staff_scope':scope,
+       'rpc/club_staff_directory':location.search.includes("club=yes") ? {"test-user":"both",other:"operations"} : null,
+       'rpc/server_now':new Date().toISOString(),
+       profiles:[user,{id:"other",role:"staff",name:"幹部乙",email:"other@example.org",staff_title:"總務"}],
+       news:[{id:"notice1",date:"2026-12-04",title:"活動公告",type:"event"}],settings:[
        {key:'cms_brand',value:{revision:4,body:{name:'TEST'}}}
      ]};
-     return {ok:true,json:async()=>payload[key]||[]};
+     return {ok:true,json:async()=>Object.hasOwn(payload,key)?payload[key]:[]};
    };
  })()""".replace('SCOPE',scope))
  go(t,'content.html?live=1&code=mock')
@@ -62,6 +66,19 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
   t.click(".action-dialog [data-accept]")
   t.get_by_text("已刪除 1 張，略過 1 張。").wait_for()
   assert t.evaluate("window.removed")==["a.webp"]
+  go(t,'news.html?live=1&code=mock')
+  t.wait_for_selector('#news-list .badge.event')
+  assert t.inner_text('#news-list .badge.event')=='活動'
+  for club in ('no','yes'):
+   go(t,'members.html?live=1&code=mock&club='+club)
+   t.wait_for_selector("#members table")
+   assert "other@example.org" in t.inner_text("#members") and "總務" in t.inner_text("#members")
+   assert not t.locator('#members [data-k=email],#members [data-k=staffTitle]').count()
+   assert t.locator('[data-job]').count()==int(club=="yes")
+   if club=="yes":
+    t.click('[data-job=other]')
+    assert t.input_value('.modal-box [name=title]')=="總務"
+    t.click('.modal-box [data-close]')
   go(t,'profile.html?live=1&code=mock')
   t.wait_for_selector('#logout')
   before=t.evaluate("history.length")
