@@ -14,9 +14,20 @@ for width in (320, 360, 1366):
     capture(t, f"home{width}")
     assert not t.locator("#home-gallery").is_visible()
     card = t.locator("#home-events .event-card").first
-    assert "NT$300" in card.inner_text()
+    assert not card.locator(".event-date, .event-fee").count()
+    assert card.locator(".event-heading .event-status").inner_text() == "報名中"
+    assert t.locator("#home-events .event-card").last.locator(".event-status").inner_text() == "尚未開放"
+    lines = card.locator(".schedule-line")
+    assert lines.count() == 2
+    assert lines.evaluate_all("""rows => rows.every(row =>
+        getComputedStyle(row).borderTopWidth === "0px" &&
+        row.children[0].offsetTop === row.children[1].offsetTop)""")
     print(width, "first event", card.bounding_box())
     assert card.bounding_box()["y"] < 812
+    card.click()
+    t.wait_for_url("**/" + detail)
+    assert "NT$300" in t.inner_text("#article .event-fee")
+    go(t, "index")
     t.click("#hero-primary")
     t.wait_for_url("**/login.html")
     t.wait_for_selector("#google-login")

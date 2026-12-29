@@ -22,10 +22,10 @@ const tiersFor = c => c.membersOnly ? TIERS.slice(0, 2) : TIERS;
 const STAFF_NO_SIGNUP = "幹部不需要報名社課和活動，也不會算進名額。";
 const hasSignup = c => c.type === "class" || !!c.signup;
 const PHASE = {
-  soon: { label: "即將開放報名", cls: "soon" },
-  member: { label: "學期社員報名中", cls: "open" },
-  single: { label: "單堂社員報名中", cls: "open" },
-  general: { label: "開放非社員報名", cls: "public" },
+  soon: { label: "尚未開放", cls: "not-open" },
+  member: { label: "報名中", cls: "enrolling" },
+  single: { label: "報名中", cls: "enrolling" },
+  general: { label: "報名中", cls: "enrolling" },
   waiting: { label: "開放候補", cls: "soon" },
   full: { label: "額滿", cls: "closed" },
   done: { label: "已結束", cls: "closed" },
@@ -153,12 +153,12 @@ function feeFor(c, role) {
   return pays ? Math.max(0, Number(c.fee) || 0) : 0;
 }
 const hasPayingTier = c => tiersFor(c).some(t => feeFor(c,t.role)>0);
-function feeLine(c, compact = false) {
+function feeLine(c) {
   const tiers = tiersFor(c);
   const paid = tiers.filter(t=>feeFor(c,t.role)).map(t=>t.label);
   const free = tiers.filter(t=>!feeFor(c,t.role)).map(t=>t.label);
   if (!paid.length) return "費用：免費";
-  return `費用：${paid.join("、")} NT$${Number(c.fee)}${free.length ? "・"+free.join("、")+"免費" : ""}` + (compact ? "" : "。付費者須於保留名額後匯款，幹部對帳後才完成報名。");
+  return `費用：${paid.join("、")} NT$${Number(c.fee)}${free.length ? "・"+free.join("、")+"免費" : ""}。付費者須於保留名額後匯款，幹部對帳後才完成報名。`;
 }
 function taken(s) {
   // 正式版：列表直接使用名額統計，僅幹部管理單一活動時依本地名單即時計算
@@ -171,11 +171,12 @@ function pastClasses() { return allClasses().filter(c => phaseOf(c) === "done").
 
 function signupBadge(c, phase) {
   if (tierIndex(phase) < 0) return PHASE[phase];
+  // 訪客依非社員時程顯示，幹部查看活動目前的開放階段。
+  const id = currentUserId();
+  const role = (id && effectiveRole(Store.get("users", id))) || "general";
+  if (!openSessions(c).length || tierIndex(role) > tierIndex(phase)) return PHASE.soon;
   if (allFull(c)) return PHASE[openSessions(c).some(hasQueue) ? "waiting" : "full"];
-  if (!bankReady() && hasPayingTier(c)) {
-    const role = currentUser()?.role;
-    if (!role || feeFor(c, role)) return { cls: "closed", label: "付費報名暫停" };
-  }
+  if (!bankReady() && feeFor(c, role)) return { cls: "closed", label: "付費報名暫停" };
   return PHASE[phase];
 }
 const resumeLink = id => "event-detail.html?id=" + encodeURIComponent(id) + "#action-box";
@@ -185,17 +186,15 @@ function emptyEvents() {
     <a class="view-more" href="membership.html">了解入社時間 →</a></div></div>`;
 }
 function classCard(c) {
-  const f = firstDate(c), d = new Date((f === NO_DATE ? today() : f) + "T00:00:00");
-  const p0 = phaseOf(c);
-  const ph = signupBadge(c, p0);   // 開放中但所有場次都滿了就顯示「額滿」
-
+  const phase = phaseOf(c), badge = signupBadge(c, phase);
   return `<a class="event-card" href="event-detail.html?id=${encodeURIComponent(c.id)}">
-    ${f === NO_DATE ? `<div class="event-date"><div class="m">TBA</div><div class="d" style="font-size:1.1rem">未定</div></div>`
-      : `<div class="event-date"><div class="m">${MONTH[d.getMonth()]}</div><div class="d">${d.getDate()}</div><div class="w">週${WEEK[d.getDay()]}</div></div>`}
-    <div class="event-info">${c.type === "class" ? "" : `<span class="badge ${esc(c.type)}">活動</span>`}${c.sessions.length > 1 ? ` <span class="badge">${c.sessions.length} 個場次</span>` : ""}
-      <h3>${esc(c.title)}</h3>${sessionTable(c, false, true)}
-      ${hasSignup(c) && p0 !== "done" ? `<p class="event-fee">${feeLine(c, true)}</p>` : ""}</div>
-    <span class="event-status ${ph.cls}">${ph.label}</span>
+    <div class="event-info">
+      <div class="event-heading">
+        <h3>${esc(c.title)}</h3>
+        <span class="event-status ${badge.cls}">${badge.label}</span>
+      </div>
+      ${sessionTable(c, false, true)}
+    </div>
   </a>`;
 }
 

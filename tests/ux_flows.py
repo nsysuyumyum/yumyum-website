@@ -96,7 +96,11 @@ for day in ['11-29','11-30','12-02','12-03','12-10']:
 
   if role!='member':t.evaluate("r=>localStorage.setItem('ym-demo-role',r)",role)
   go(t,detail)
-  assert bool(t.locator('#reg-submit').count()) == ({'member':'11-30','single':'12-02','general':'12-03'}[role]<=day<'12-10')
+  opened = {'member':'11-30','single':'12-02','general':'12-03'}[role]<=day<'12-10'
+  assert bool(t.locator('#reg-submit').count()) == opened
+  expected = '已結束' if day=='12-10' else '報名中' if opened else '尚未開放'
+  assert t.inner_text('.article-head .event-status') == expected, (day,role)
+  assert t.evaluate("classCard(findClass('gingerbread'))").find('>'+expected+'</span>') >= 0
   print(day,role,t.locator('#reg-submit').count(),body(t).split('報名\n')[-1][:45])
  t.close()
 for role in ['guest','general','staff']:
