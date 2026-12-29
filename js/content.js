@@ -23,7 +23,7 @@ const SiteContent = (() => {
     nav:["導覽與頁面標題","content",{}],
     login:["登入與首次填寫","content",{
       welcome:["歡迎詞","歡迎來到 YUMYUM"],
-      button:["登入按鈕","使用 Google 帳號登入"], first:["首次登入標題","第一次登入：補上基本資料"],
+      button:["登入按鈕","使用 Google 帳號登入"], first:["首次登入標題","第一次登入：完成基本資料"],
     }],
     faq:["常見問題","content",{items:["問題與回答", FAQ, "faq"]}],
     member:["社員制度與申請","operations",{

@@ -221,7 +221,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
     <p class="form-hint" style="margin-top:18px">登入即表示同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></p>
   </div>
   <div class="form-card" id="profile-step" hidden>
-    <h3 style="font-family:var(--font-hand);font-size:1.3rem;margin-bottom:18px">第一次登入：補上基本資料</h3>
+    <h3 style="font-family:var(--font-hand);font-size:1.3rem;margin-bottom:18px">第一次登入：完成基本資料</h3>
     <form id="onboard-form">
       <div class="form-row"><label for="o-email">Google 帳號</label><input id="o-email" readonly></div>
       <div class="form-row two">
