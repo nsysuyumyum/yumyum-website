@@ -21,6 +21,21 @@
     sizes.observe(bar);
     sizes.observe(nav);
   } else addEventListener("resize", setBarH);
+  // 導覽列隨頁面捲動淡出，滑鼠預覽時由樣式恢復完整透明度。
+  let scrollFrame = 0;
+  const updateNavOpacity = () => {
+    scrollFrame = 0;
+    const height = nav.offsetHeight || 1;
+    const progress = Math.min(1, Math.max(0, scrollY / height));
+    nav.style.setProperty("--nav-scroll-opacity", String(1 - progress));
+  };
+  const scheduleNavOpacity = () => {
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateNavOpacity);
+  };
+  addEventListener("scroll", scheduleNavOpacity, { passive: true });
+  addEventListener("resize", scheduleNavOpacity);
+  addEventListener("pageshow", scheduleNavOpacity);
+  updateNavOpacity();
   const narrow = matchMedia("(max-width: 780px)");
   let hideTimer;
   const keepOpen = () => clearTimeout(hideTimer);

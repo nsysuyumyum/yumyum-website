@@ -312,7 +312,7 @@ shell = json.loads(subprocess.check_output(
 ))
 
 for name, (title, page, body) in pages.items():
-    modules = ["navigation", "data", "store", "media", "main", "member", "api", "backend", "pickers"]
+    modules = ["navigation", "scrollbars", "data", "store", "media", "main", "member", "api", "backend", "pickers"]
     if page == "event-detail":
         modules.append("registration")
     if page in ("event-detail", "grouping"):

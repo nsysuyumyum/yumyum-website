@@ -77,9 +77,18 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .main-nav.reveal, #site-header:has(.main-nav.reveal) > .drip { animation: reveal-nav .16s ease-out; }
+  .main-nav.reveal, #site-header:has(.main-nav.reveal) > .drip { animation: reveal-nav .6s ease-out; }
+  .main-nav.open { animation: reveal-nav .6s ease-out; }
 }
 @keyframes reveal-nav { from { transform: translateY(-8px); } to { transform: translateY(0); } }
+@media (min-width: 781px) and (prefers-reduced-motion: no-preference) {
+  .main-nav a { opacity: var(--nav-scroll-opacity, 1); transition: color .2s, opacity .4s ease; }
+  .main-nav:is(.peek, :has(a:focus-visible)) a { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .main-nav.reveal a { animation: nav-text-fade .6s ease-out; }
+}
+@keyframes nav-text-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 780px) { .main-nav { border-top: 1px solid rgba(247, 239, 227, .15); } }
 .main-nav ul { display: flex; list-style: none; justify-content: center; gap: 4px; }
 .main-nav a {
@@ -941,13 +950,72 @@ select.term-filter:hover, #mail-delivery select:hover { border-color:var(--caram
 :is(.form-row,.admin-toolbar,.sub-panel) select:disabled { cursor:not-allowed; opacity:.7; }
 :is(input,select,textarea):focus-visible { outline:2px solid var(--caramel-dark); outline-offset:2px; }
 
+/* 頁面浮動捲軸不佔版面，也不繪製底槽。 */
+@media (forced-colors:none) {
+  :root.has-page-scrollbars { scrollbar-width:none; }
+  :root.has-page-scrollbars::-webkit-scrollbar { display:none; }
+  .page-scrollbar {
+    position:fixed; z-index:90; display:flex; align-items:center;
+    background:transparent; color:var(--caramel-dark); user-select:none;
+  }
+  .page-scrollbar[hidden] { display:none; }
+  .page-scrollbar.vertical { right:1px; top:1px; bottom:1px; width:10px; flex-direction:column; }
+  .page-scrollbar.horizontal { bottom:1px; left:1px; right:1px; height:10px; }
+  .page-scrollbar.vertical.other-axis { bottom:12px; }
+  .page-scrollbar.horizontal.other-axis { right:12px; }
+  .page-scroll-track { position:relative; flex:1; align-self:stretch; background:transparent; }
+  .page-scroll-thumb {
+    position:absolute; background:var(--caramel-dark); border-radius:8px;
+    touch-action:none; cursor:default;
+  }
+  .vertical .page-scroll-thumb { left:2px; width:6px; }
+  .horizontal .page-scroll-thumb { top:2px; height:6px; }
+  .page-scroll-thumb:hover { background:var(--choco); }
+  .page-scroll-thumb:focus-visible { outline:2px solid var(--choco); outline-offset:1px; }
+  .page-scrollbar .scroll-arrow {
+    width:10px; height:10px; flex:none; display:grid; place-items:center;
+    background:transparent; border:0; padding:0; color:inherit;
+  }
+  .scroll-arrow::before { content:""; width:7px; height:5px; background:currentColor; }
+  .vertical .previous::before { clip-path:polygon(50% 0,100% 100%,0 100%); }
+  .vertical .next::before { clip-path:polygon(0 0,100% 0,50% 100%); }
+  .horizontal .scroll-arrow::before { width:5px; height:7px; }
+  .horizontal .previous::before { clip-path:polygon(0 50%,100% 0,100% 100%); }
+  .horizontal .next::before { clip-path:polygon(0 0,100% 50%,0 100%); }
+}
+
 /* 原生捲動與表單控制項保留鍵盤行為 */
 @media (forced-colors:none) {
-  :root, * { scrollbar-color:var(--caramel-dark) var(--cream-2); }
-  ::-webkit-scrollbar { width:12px; height:12px; }
-  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:var(--cream-2); }
-  ::-webkit-scrollbar-thumb { background:var(--caramel-dark); border:3px solid var(--cream-2); border-radius:12px; }
+  :root, * { scrollbar-color:var(--caramel-dark) transparent; }
+  @supports selector(::-webkit-scrollbar) {
+    :root, * { scrollbar-color:auto; }
+  }
+  ::-webkit-scrollbar { width:12px; height:12px; background:transparent; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--caramel-dark); background-clip:padding-box; border:3px solid transparent; border-radius:12px; }
   ::-webkit-scrollbar-thumb:hover { background:var(--choco); }
+  ::-webkit-scrollbar-thumb:hover { background-clip:padding-box; }
+  ::-webkit-scrollbar-button { display:none; }
+  ::-webkit-scrollbar-button:start:decrement, ::-webkit-scrollbar-button:end:increment {
+    display:block; background-color:transparent; background-position:center;
+    background-repeat:no-repeat; background-size:7px 5px;
+  }
+  ::-webkit-scrollbar-button:vertical:start:decrement, ::-webkit-scrollbar-button:vertical:end:increment { height:10px; }
+  ::-webkit-scrollbar-button:horizontal:start:decrement, ::-webkit-scrollbar-button:horizontal:end:increment {
+    width:10px; background-size:5px 7px;
+  }
+  ::-webkit-scrollbar-button:vertical:start:decrement {
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 5'%3E%3Cpath fill='%2389512d' d='M3.5 0 7 5H0Z'/%3E%3C/svg%3E");
+  }
+  ::-webkit-scrollbar-button:vertical:end:increment {
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 5'%3E%3Cpath fill='%2389512d' d='M0 0H7L3.5 5Z'/%3E%3C/svg%3E");
+  }
+  ::-webkit-scrollbar-button:horizontal:start:decrement {
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath fill='%2389512d' d='M0 3.5 5 0V7Z'/%3E%3C/svg%3E");
+  }
+  ::-webkit-scrollbar-button:horizontal:end:increment {
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath fill='%2389512d' d='M0 0 5 3.5 0 7Z'/%3E%3C/svg%3E");
+  }
   input:is([type=checkbox],[type=radio]) {
     appearance:none; width:19px; height:19px; flex:none; padding:0; display:inline-grid; place-content:center;
     border:1.5px solid var(--caramel-dark); border-radius:6px; background:var(--white); vertical-align:middle; cursor:pointer;
@@ -1175,8 +1243,8 @@ body[data-page="event"] .staff-bar :is(.term-toggle, select.term-filter) {
   }
 }
 
-/* 首頁區塊以寬幅曲線銜接，曲線區域保留獨立留白。 */
-body[data-page="home"] {
+/* 首頁區塊與共用頁尾以寬幅曲線銜接。 */
+:root {
   --home-wave-height: clamp(24px, 5vw, 72px);
   --home-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 80' preserveAspectRatio='none'%3E%3Cpath d='M0 0H1440V46C1210 46 1120 9 850 20S380 72 0 43Z'/%3E%3C/svg%3E");
 }
@@ -1187,7 +1255,7 @@ body[data-page="home"] main > .section {
 }
 body[data-page="home"] main > .section.alt { background: var(--white); }
 body[data-page="home"] main > .section::before,
-body[data-page="home"] .site-footer::before {
+.site-footer::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
@@ -1197,17 +1265,18 @@ body[data-page="home"] .site-footer::before {
   mask: var(--home-wave-mask) center / 100% 100% no-repeat;
   pointer-events: none;
 }
-body[data-page="home"] main > .section:not(.alt)::before,
-body[data-page="home"] .site-footer::before { background: var(--white); transform: scaleX(-1); }
-body[data-page="home"] .site-footer {
+body[data-page="home"] main > .section:not(.alt)::before { background: var(--white); transform: scaleX(-1); }
+.site-footer::before { background: var(--cream); transform: scaleX(-1); }
+body[data-page="home"] .site-footer::before { background: var(--white); }
+.site-footer {
   position: relative;
   padding-top: var(--home-wave-height);
 }
-body[data-page="home"] .site-footer > .drip { display: none; }
+.site-footer > .drip { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   body[data-page="home"] main > .section::before,
-  body[data-page="home"] .site-footer::before {
+  .site-footer::before {
     -webkit-mask-size: 125% 100%;
     mask-size: 125% 100%;
     animation: home-wave-drift 10s ease-in-out infinite alternate;
