@@ -42,8 +42,7 @@ function loginTarget(value) {
 function accountLinks() {
   const u = typeof currentUser === "function" ? currentUser() : null;
   if (!u) return `<a href="${loginLink()}" class="btn-pill solid">登入</a>`;
-  const role = { staff: "幹部", member: "學期社員", single: "單堂社員", general: "非社員" }[u.role] || "";
-  return `<a href="profile.html" class="btn-pill solid user-pill">我的帳戶<span>${role}</span></a>`;
+  return `<a href="profile.html" class="btn-pill solid user-pill">Profile</a>`;
 }
 
 function updateAccount() {
@@ -762,7 +761,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (Backend.auth.user) {
       const account = document.querySelector("#site-header .account-links > a");
       account.href = "profile.html";
-      account.textContent = "我的帳戶";
+      account.textContent = "Profile";
     }
     try { await Backend.init(); }
     catch (e) {

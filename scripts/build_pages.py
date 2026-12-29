@@ -118,7 +118,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
 <section class="hero container">
   <div class="slide s-cream hero-card">
     <div>
-      <span class="slide-tag">YUMYUM</span>
+      <h3>NSYSU BAKING CLUB</h3>
       <h2>中山大學<br>甜點研究社</h2>
       <div class="hero-actions">
         <a href="login.html" class="btn" id="hero-primary">Login</a>
@@ -213,8 +213,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
 <section class="container">
   <div class="form-card" style="text-align:center" id="login-step">
     <div style="color:var(--caramel);width:80px;margin:0 auto 10px" data-art="cupcake"></div>
-    <h3 style="font-family:var(--font-hand);font-size:1.4rem;margin-bottom:6px">歡迎來到 YUMYUM</h3>
-    <p class="form-hint" style="margin-bottom:22px">用 Google 帳號登入，不用另外記密碼。<br>第一次登入就會自動建立帳號。</p>
+    <h3 style="font-family:var(--font-hand);font-size:1.4rem;margin-bottom:22px">歡迎來到 YUMYUM</h3>
     <button class="google-btn" id="google-login" type="button">
       <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
       使用 Google 帳號登入
@@ -222,27 +221,22 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
     <p class="form-hint" style="margin-top:18px">登入即表示同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></p>
   </div>
   <div class="form-card" id="profile-step" hidden>
-    <h3 style="font-family:var(--font-hand);font-size:1.3rem;margin-bottom:4px">第一次登入：補上基本資料</h3>
-    <p class="form-hint" style="margin-bottom:18px">只需要填一次，之後報名社課就會自動帶入。</p>
+    <h3 style="font-family:var(--font-hand);font-size:1.3rem;margin-bottom:18px">第一次登入：補上基本資料</h3>
     <form id="onboard-form">
       <div class="form-row"><label for="o-email">Google 帳號</label><input id="o-email" readonly></div>
       <div class="form-row two">
         <div><label for="o-name">姓名<span class="req">*</span></label><input id="o-name" required></div>
         <div><label for="o-sid">學號<span class="req">*</span></label><input id="o-sid" required maxlength="10" pattern="[A-Z][0-9]{9}" autocomplete="off" placeholder="例：B124020000" title="1 個大寫英文字母＋9 位數字"></div>
       </div>
-      <p class="form-hint" style="margin:-6px 0 14px">學號格式：1 個大寫英文字母＋9 位數字（小寫會自動轉大寫）。<b>學號送出後只有幹部能修改</b>，請確認無誤。</p>
       <div class="form-row"><label for="o-dept">系級<span class="req">*</span></label><input id="o-dept" required placeholder="例：資管116"></div>
       <button class="btn" type="submit" style="width:100%;justify-content:center">完成 →</button>
-      <p class="form-hint" style="margin-top:10px">完成後是「非社員」。學期社員請在學期初的申請期間另外申請，沒抽中也會成為單堂社員。</p>
     </form>
   </div>
-  <p class="form-hint preview-note" style="text-align:center;margin-top:16px">※ 預覽版：按下按鈕會模擬第一次用 Google 登入，也可以用頁尾切換身分</p>
 </section>""")
 
 pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問題", "FAQ") + """
 <section class="container">
   <div id="faq-tools"></div>
-  <p class="form-hint" style="margin-bottom:16px">身分權益與學期社員申請，請見 <a href="membership.html" style="color:var(--caramel-dark);font-weight:700">成為社員</a>。</p>
   <div id="faq-list"></div>
   <article class="article" id="privacy" style="margin-top:24px">
     <div class="article-head"><h1>隱私權政策</h1></div>
@@ -281,7 +275,6 @@ pages["grouping"] = (f"社課分組工具｜{SITE}", "grouping", page_hero("GROU
     <div class="form-row">
       <label for="g-input">報名名單</label>
       <textarea id="g-input" rows="9" placeholder="場次	學號	姓名	想同組的人"></textarea>
-      <span class="form-hint">從試算表貼上場次、學號、姓名、想同組的人。多人用頓號隔開，第一列標題會自動略過。</span>
     </div>
     <div class="form-row two">
       <div><label for="g-size">每組人數上限</label><input id="g-size" type="number" min="2" max="20" value="4"></div>

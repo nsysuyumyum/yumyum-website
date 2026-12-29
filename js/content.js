@@ -22,10 +22,8 @@ const SiteContent = (() => {
     }],
     nav:["導覽與頁面標題","content",{}],
     login:["登入與首次填寫","content",{
-      welcome:["歡迎詞","歡迎來到 YUMYUM"], guide:["登入說明","用 Google 帳號登入，不用另外記密碼。\n第一次登入就會自動建立帳號。","long"],
+      welcome:["歡迎詞","歡迎來到 YUMYUM"],
       button:["登入按鈕","使用 Google 帳號登入"], first:["首次登入標題","第一次登入：補上基本資料"],
-      info:["首次登入說明","只需要填一次，之後報名社課就會自動帶入。","long"],
-      note:["填寫後提醒","完成後是「非社員」。學期社員請在學期初的申請期間另外申請。","long"]
     }],
     faq:["常見問題","content",{items:["問題與回答", FAQ, "faq"]}],
     member:["社員制度與申請","operations",{
@@ -42,7 +40,6 @@ const SiteContent = (() => {
       chosen:["中選提醒","繳清社費、幹部公布最終名單後才生效。在那之前身分暫時是非社員。","long"],
       singleResult:["單堂社員結果說明","你可以比非社員更早報名社課，費用依各活動公告為準。","long"],
       member:["學期社員報名提醒","學期社員可優先報名，每堂課都要自行選場次，未報名不保留名額。","long"],
-      faqIntro:["常見問題頁引言","身分權益與學期社員申請，請見"],
     }],
     signup:["報名須知與繳費提醒","operations",{
       walkIn:["免報名活動","不需要報名，歡迎直接來現場！"],
@@ -50,7 +47,6 @@ const SiteContent = (() => {
       guest:["未登入提醒","報名需要先登入。"],
       inQueue:["候補中提醒","若獲遞補，系統會寄信通知你完成報名。"],
       grouped:["幹部分組說明","依「想同組的人」分組，每個場次分開排，已取消的不列入。","long"],
-      tool:["分組工具說明","從試算表貼上場次、學號、姓名、想同組的人。多人用頓號隔開，第一列標題會自動略過。","long"],
       reserve:["保留步驟","選好場次送出就先保留名額"], lottery:["抽籤說明","期間內登記即可，幹部依身分順序抽籤。","long"],
       friends:["共同參與人","對方也報名同一場次時，幹部會依分組人數安排同組。","long"],
       queue:["候補說明","名額釋出後，由幹部從候補名單中選擇遞補人選。","long"],
@@ -165,19 +161,10 @@ const SiteContent = (() => {
       }
     }
     if (key==="event") document.querySelectorAll(".section-title .zh").forEach((el,i)=>el.textContent=text("home",i?"archive":"upcoming"));
-    if(key==="faq") {
-      const link=$('main a[href="membership.html"]');
-      link.textContent=text("nav","membership");
-      link.parentNode.replaceChildren(text("member","faqIntro")+" ",link,"。");
-    }
-    if(key==="grouping")put("#g-input + .form-hint",text("signup","tool"));
     if (key==="login") {
       put("#login-step h3",text("login","welcome"));
-      put("#login-step p:first-of-type",text("login","guide"));
       put("#google-login",text("login","button"));
       put("#profile-step h3",text("login","first"));
-      put("#profile-step > p",text("login","info"));
-      put("#onboard-form p:last-child",text("login","note"));
     }
     put('.site-footer a[href="faq.html"]',text("nav","faq"));
   }
