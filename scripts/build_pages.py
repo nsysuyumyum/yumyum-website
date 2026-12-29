@@ -198,20 +198,20 @@ pages["about"] = (f"ABOUT 關於我們｜{SITE}", "about", page_hero("ABOUT", "�
 pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVENT", "活動報名", "event.html", "活動報名"))
 
 pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員", "MEMBERSHIP") + """
-<section class="container" style="max-width:980px">
+<section class="container">
   <div id="membership-status"></div>
   <div class="article" style="max-width:none;margin-top:24px" id="membership-system"></div>
   <div id="membership-staff"></div>
 </section>""")
 
 pages["profile"] = (f"PROFILE｜{SITE}", "profile", page_hero("PROFILE", "我的資料", "PROFILE") + """
-<section class="container" style="max-width:980px">
+<section class="container">
   <div id="profile"></div>
 </section>""")
 
 pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入", "LOGIN") + """
 <section class="container">
-  <div class="form-card" style="max-width:460px;text-align:center" id="login-step">
+  <div class="form-card" style="text-align:center" id="login-step">
     <div style="color:var(--caramel);width:80px;margin:0 auto 10px" data-art="cupcake"></div>
     <h3 style="font-family:var(--font-hand);font-size:1.4rem;margin-bottom:6px">歡迎來到 YUMYUM</h3>
     <p class="form-hint" style="margin-bottom:22px">用 Google 帳號登入，不用另外記密碼。<br>第一次登入就會自動建立帳號。</p>
@@ -221,7 +221,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
     </button>
     <p class="form-hint" style="margin-top:18px">登入即表示同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></p>
   </div>
-  <div class="form-card" style="max-width:460px" id="profile-step" hidden>
+  <div class="form-card" id="profile-step" hidden>
     <h3 style="font-family:var(--font-hand);font-size:1.3rem;margin-bottom:4px">第一次登入：補上基本資料</h3>
     <p class="form-hint" style="margin-bottom:18px">只需要填一次，之後報名社課就會自動帶入。</p>
     <form id="onboard-form">
@@ -240,7 +240,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
 </section>""")
 
 pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問題", "FAQ") + """
-<section class="container" style="max-width:900px">
+<section class="container">
   <div id="faq-tools"></div>
   <p class="form-hint" style="margin-bottom:16px">身分權益與學期社員申請，請見 <a href="membership.html" style="color:var(--caramel-dark);font-weight:700">成為社員</a>。</p>
   <div id="faq-list"></div>
@@ -276,7 +276,7 @@ pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問
 </section>""")
 
 pages["grouping"] = (f"社課分組工具｜{SITE}", "grouping", page_hero("GROUPING", "社課分組工具（幹部用）", "GROUPING") + """
-<section class="container" style="max-width:900px">
+<section class="container">
   <div class="form-card" style="max-width:none">
     <div class="form-row">
       <label for="g-input">報名名單</label>
