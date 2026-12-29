@@ -153,12 +153,12 @@ function feeFor(c, role) {
   return pays ? Math.max(0, Number(c.fee) || 0) : 0;
 }
 const hasPayingTier = c => tiersFor(c).some(t => feeFor(c,t.role)>0);
-function feeLine(c) {
+function feeLine(c, compact = false) {
   const tiers = tiersFor(c);
   const paid = tiers.filter(t=>feeFor(c,t.role)).map(t=>t.label);
   const free = tiers.filter(t=>!feeFor(c,t.role)).map(t=>t.label);
   if (!paid.length) return "費用：免費";
-  return `費用：${paid.join("、")} NT$${Number(c.fee)}${free.length ? "・"+free.join("、")+"免費" : ""}。付費者須於保留名額後匯款，幹部對帳後才完成報名。`;
+  return `費用：${paid.join("、")} NT$${Number(c.fee)}${free.length ? "・"+free.join("、")+"免費" : ""}` + (compact ? "" : "。付費者須於保留名額後匯款，幹部對帳後才完成報名。");
 }
 function taken(s) {
   // 正式版：列表直接使用名額統計，僅幹部管理單一活動時依本地名單即時計算
@@ -178,6 +178,12 @@ function signupBadge(c, phase) {
   }
   return PHASE[phase];
 }
+const resumeLink = id => "event-detail.html?id=" + encodeURIComponent(id) + "#action-box";
+function emptyEvents() {
+  return `<div class="empty">${siteCopy("home","noEvents")}<div class="empty-links">
+    <a class="view-more" href="news.html">查看最新公告 →</a>
+    <a class="view-more" href="membership.html">了解入社時間 →</a></div></div>`;
+}
 function classCard(c) {
   const f = firstDate(c), d = new Date((f === NO_DATE ? today() : f) + "T00:00:00");
   const p0 = phaseOf(c);
@@ -187,7 +193,8 @@ function classCard(c) {
     ${f === NO_DATE ? `<div class="event-date"><div class="m">TBA</div><div class="d" style="font-size:1.1rem">未定</div></div>`
       : `<div class="event-date"><div class="m">${MONTH[d.getMonth()]}</div><div class="d">${d.getDate()}</div><div class="w">週${WEEK[d.getDay()]}</div></div>`}
     <div class="event-info">${c.type === "class" ? "" : `<span class="badge ${esc(c.type)}">活動</span>`}${c.sessions.length > 1 ? ` <span class="badge">${c.sessions.length} 個場次</span>` : ""}
-      <h3>${esc(c.title)}</h3>${sessionTable(c, false, true)}</div>
+      <h3>${esc(c.title)}</h3>${sessionTable(c, false, true)}
+      ${hasSignup(c) && p0 !== "done" ? `<p class="event-fee">${feeLine(c, true)}</p>` : ""}</div>
     <span class="event-status ${ph.cls}">${ph.label}</span>
   </a>`;
 }
@@ -252,7 +259,7 @@ function transferTimeField(id, min = "") {
       <span class="hm-group"><input name="transferHour" class="transfer-hm" inputmode="numeric" maxlength="2" autocomplete="off" required pattern="([01][0-9]|2[0-3])" placeholder="時" title="00–23，2 位數字" aria-label="匯款時（24 小時制，00–23）"><span>:</span>
       <input name="transferMinute" class="transfer-hm" inputmode="numeric" maxlength="2" autocomplete="off" required pattern="[0-5][0-9]" placeholder="分" title="00–59，2 位數字" aria-label="匯款分（00–59）"></span>
     </div>
-    <span class="form-hint">請選匯款日期（點日期框會停在今天）；時、分各打 2 位數字（24小時制，例:21:05）</span></div>`;
+    <span class="form-hint">請填實際匯款時間（台灣時間，24 小時制）${min ? `，限 ${min} 起至現在。` : "。"}</span></div>`;
 }
 // 讀出 "YYYY-MM-DD HH:MM"；沒填完或格式不對回傳空字串
 document.addEventListener("focusin", e => {
@@ -313,8 +320,7 @@ function regResultHTML(c, reg, user) {
         ${fee ? `<div class="form-row"><label for="last5">匯款帳號末五碼<span class="req">*</span></label>
           <input id="last5" name="last5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required placeholder="5 位數字，例如 12345" title="5 位阿拉伯數字" autocomplete="off">
           <span class="form-hint">只能填 5 位阿拉伯數字；請在匯款完成後再送出，幹部會用末五碼對帳</span></div>
-        ${transferTimeField("reg-transfer", holdMinute(reg))}
-        <p class="form-hint">請填寫保留名額後的匯款時間（台灣時間 ${holdMinute(reg)} 起至現在）。</p>` : ""}
+        ${transferTimeField("reg-transfer", holdMinute(reg))}` : ""}
         <div class="form-row"><label for="friends">共同參與人</label>
           <input id="friends" name="friends" value="${esc(reg.friends || "")}" placeholder="想同組的人：姓名或學號，多人用頓號隔開；沒有可以空白">
           <span class="form-hint">${siteCopy("signup","friends")}</span></div>
@@ -326,7 +332,8 @@ function regResultHTML(c, reg, user) {
   if (reg.status === "reviewing") {
     return `${head}<p style="margin-top:10px"><b>尚未完成報名。</b>已保留 ${when} 的名額，${siteCopy("signup","review")}</p>
       <div class="recipe-note" style="margin-top:12px">匯款帳號末五碼：<b>${esc(reg.last5)}</b>${reg.transferAt ? `　匯款時間：<b>${fmtTransfer(reg.transferAt)}</b>` : ""}　金額：NT$${fee}${reg.friends ? `<br>共同參與人：${esc(reg.friends)}` : ""}</div>
-      <p class="form-hint" style="margin-top:10px">${siteCopy("signup","change")}<a style="text-decoration:underline" href="${esc(SITE.email ? "mailto:" + SITE.email : SITE.instagram)}" target="_blank" rel="noopener">聯絡幹部</a>。</p>`;
+      <p class="form-hint" style="margin-top:10px">${siteCopy("signup","change")}<a style="text-decoration:underline" href="${esc(SITE.email ? "mailto:" + SITE.email : SITE.instagram)}" target="_blank" rel="noopener">聯絡幹部</a>。</p>
+      <a class="btn next-step" href="profile.html#my-classes">查看我的報名 →</a>`;
   }
   return `${head}<p style="margin-top:10px">你報名的場次：${when}${reg.group ? `，分在第 <b>${esc(reg.group)}</b> 組` : ""}</p>
     ${reg.friends ? `<p class="form-hint" style="margin-top:6px">共同參與人：${esc(reg.friends)}</p>` : ""}
@@ -486,7 +493,14 @@ function clearCompanions() {
 /* ---------- 頁面 ---------- */
 Object.assign(PAGES, {
   event() {
-    $("#event-upcoming").innerHTML = upcomingClasses().map(classCard).join("") || `<p class="empty">${siteCopy("home","noEvents")}</p>`;
+    const upcoming = upcomingClasses();
+    const general = getParam("audience") === "general" && !isStaff("operations");
+    const visible = general ? upcoming.filter(c => phaseOf(c) === "general" &&
+      openSessions(c).length && (!feeFor(c, "general") || bankReady())) : upcoming;
+    const filter = general ? `<div class="empty-links">已篩選開放非社員的活動
+      <a class="view-more" href="event.html">查看全部活動 →</a></div>` : "";
+    $("#event-upcoming").innerHTML = filter + (visible.map(classCard).join("") ||
+      (general && upcoming.length ? '<p class="empty">目前沒有開放非社員報名的活動</p>' : emptyEvents()));
     $("#event-past").innerHTML = pastClasses().map(classCard).join("");
   },
 
@@ -499,7 +513,7 @@ Object.assign(PAGES, {
     }
     const isMember = hasRole(user, "member");
     const isStaff = hasRole(user, "staff");
-    const regs = user.registrations.map(r => {
+    const regs = user.registrations.sort((a,b) => Number(b.status === "held") - Number(a.status === "held")).map(r => {
       const c = findClass(r.classId);
       const s = c && c.sessions.find(x => x.id === r.sessionId);
       if (!c || !s) return "";
@@ -507,7 +521,9 @@ Object.assign(PAGES, {
       return `<a class="session-row" href="event-detail.html?id=${encodeURIComponent(c.id)}">
         <div class="session-date">${profileSchedule(s)}</div>
         <div class="session-meta"><b>${esc(c.title)}</b>${r.group ? `　第 ${r.group} 組` : ""}</div>
-        <span class="event-status ${st.cls}">${st.label}</span></a>`;
+        <span class="event-status ${st.cls}">${st.label}</span></a>
+        ${r.status === "held" ? `<div class="resume-row"><strong>${holdUntil(r)} 前${(r.fee ?? feeFor(c,user.role)) > 0 ? "送出匯款資料" : "完成報名"}</strong>
+          <a class="btn" href="${resumeLink(c.id)}">繼續填寫 →</a></div>` : ""}`;
     }).join("");
     el.innerHTML = `
       <div class="member-card">
@@ -525,11 +541,16 @@ Object.assign(PAGES, {
           ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members.html">會員名單 →</a></p>' : ""}
         </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">
-          <h3 class="sub-h" style="margin-top:0">我的社課</h3>
+          <h3 class="sub-h" id="my-classes" tabindex="-1" style="margin-top:0">我的社課</h3>
           ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">${siteCopy("member","noRecords")}<a href="event.html" style="color:var(--caramel-dark)">${siteCopy("member","goEvents")}</a></p>`}
         </div>`}
       </div>
       <p class="form-hint" style="text-align:center;margin-top:20px"><button class="view-more" id="logout" type="button">登出</button></p>`;
+    if (el.querySelector(".resume-row")) {
+      el.querySelector(".profile-grid").after(el.querySelector(".member-card"));
+      el.querySelector(".member-card").classList.add("after-classes");
+    }
+    if (location.hash === "#my-classes") $("#my-classes")?.focus();
     $("#logout").addEventListener("click", async () => {
       clearCompanions();
       if (Backend.live) {

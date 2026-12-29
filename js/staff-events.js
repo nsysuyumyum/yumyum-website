@@ -237,6 +237,7 @@ function renderClassStaff() {
     { key: "taken", label: "已佔名額", type: "view", text: r => taken(r) }, { key: "left", label: "剩餘", type: "view", text: r => remaining(r) },
   ];
   const all = Store.all("registrations").filter(r => r.classId === c.id);
+  const pendingCount = all.filter(r => r.status === "reviewing").length;
   const rows = all.filter(r => (rosterState.session === "all" || r.sessionId === rosterState.session) && (!rosterState.pendingOnly || r.status === "reviewing"))
     .sort((a, b) => a.sessionId.localeCompare(b.sessionId) || String(a.group).localeCompare(String(b.group), undefined, { numeric: true }) || a.name.localeCompare(b.name));
   const cols = [
@@ -263,6 +264,7 @@ function renderClassStaff() {
 
   box.innerHTML = `<div class="staff-panel">
     <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・${c.type === "class" ? "社課" : "活動"}管理</h3><span class="spacer"></span>
+      <button class="btn-sm caramel" data-pending-jump type="button">待對帳 ${pendingCount} 筆 ↓</button>
       <button class="btn-sm" data-edit type="button">✎ 編輯${c.type === "class" ? "社課" : "活動"}資訊</button></div>
 
     ${articleHTML(c.desc)}
@@ -281,6 +283,13 @@ function renderClassStaff() {
     </div>
     <div class="stat-row"><div><b>${live.length}<small>/${cap}</small></b>已佔名額／總名額</div><div><b>${live.filter(r => r.status === "confirmed").length}</b>報名成功</div>${KIND_OPTS.map(([k, l]) => `<div><b>${n(k)}</b>${l}</div>`).join("")}<div><b>${held.length}</b>待完成</div><div><b>${pending.length}</b>待對帳</div></div>
     <p class="form-hint" style="margin:6px 0 10px">對帳：請核對銀行入帳金額、匯款時間及末五碼，再按「確認收款」。確認後才會完成報名並排入寄信佇列。「保留名額・待完成」超過 ${HOLD_HOURS} 小時會自動取消並釋出名額，不用手動處理。</p>
+    ${rosterState.pendingOnly ? `<div id="pending-list" tabindex="-1">${pending.map(r => `
+      <div class="payment-summary">
+        <strong>${esc(r.name)} · NT$${Number(r.fee)}</strong>
+        <div>${esc(optLabel(sessOpts,r.sessionId))}</div>
+        <div>末五碼 <b>${esc(r.last5)}</b> · ${fmtTransfer(r.transferAt)}</div>
+        ${r.fee > 0 ? `<button class="btn-sm caramel" type="button" data-payment-id="${esc(r.id)}">確認收款</button>` : ""}
+      </div>`).join("") || "目前沒有待對帳款項"}</div>` : ""}
     ${editableTable("registrations", cols, rows, { empty: rosterState.pendingOnly ? "沒有待對帳 🎉" : "還沒有人報名", rowClass: r => r.status === "cancelled" ? "muted" : r.status === "reviewing" ? "review" : r.status === "held" ? "held" : "" })}
 
     ${waitlistPanel(c)}
@@ -357,10 +366,18 @@ function renderClassStaff() {
       Store.remove("classes",c.id); go("event.html");
     },
   }));
-  box.querySelectorAll("[data-reconcile]").forEach(button => button.addEventListener("click", async () => {
-    const r = Store.get("registrations", button.closest("tr").dataset.id);
+  box.querySelector("[data-pending-jump]").onclick = async () => {
+    rosterState.session = "all";
+    rosterState.pendingOnly = true;
+    await rerender();
+    const list = $("#pending-list");
+    list?.focus({preventScroll:true});
+    list?.scrollIntoView({block:"start"});
+  };
+  box.querySelectorAll("[data-reconcile],[data-payment-id]").forEach(button => button.addEventListener("click", async () => {
+    const r = Store.get("registrations", button.dataset.paymentId || button.closest("tr").dataset.id);
     if (!r || r.status !== "reviewing" || !(r.fee > 0)) return;
-    if (!await confirmAction("核對匯款", "確認收款", `確認已收到 ${r.name} 的 NT${r.fee}？\n末五碼 ${r.last5}　匯款時間 ${fmtTransfer(r.transferAt)}\n確認後將完成報名並寄送成功通知。`)) return;
+    if (!await confirmAction("核對匯款", "確認收款", `確認已收到 ${r.name} 的 NT$${r.fee}？\n${optLabel(sessOpts,r.sessionId)}\n末五碼 ${r.last5}　匯款時間 ${fmtTransfer(r.transferAt)}\n確認後將完成報名並寄送成功通知。`)) return;
     button.disabled = true;
     try {
       const ok = await Api.confirmPayment(r);

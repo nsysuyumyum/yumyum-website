@@ -81,6 +81,7 @@ snap(t,'onboard')
 assert '非社員' in body(t)
 for name in ['news','gallery','recipe','event']:
  go(t,name)
+ if name in ['gallery','recipe']:t.locator('.collection-note summary').click()
  t.locator('a[href*="'+name+'-detail.html?"]').first.click()
  t.wait_for_timeout(500)
  assert name+'-detail.html?id=' in t.url

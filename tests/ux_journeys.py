@@ -1,0 +1,112 @@
+"""Local-only UX checks for discovery, resuming a hold and reconciliation."""
+from ux_common import b, new, go, detail, out, errors, datetime
+
+
+def capture(t, name):
+    t.wait_for_timeout(650)
+    assert t.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
+    t.screenshot(path=out / (name + ".png"), animations="disabled")
+
+
+for width in (320, 360, 1366):
+    t = new("guest", width)
+    go(t, "index")
+    capture(t, f"home{width}")
+    assert not t.locator("#home-gallery").is_visible()
+    card = t.locator("#home-events .event-card").first
+    assert "NT$300" in card.inner_text()
+    print(width, "first event", card.bounding_box())
+    assert card.bounding_box()["y"] < 812
+    t.click("#hero-primary")
+    t.wait_for_url("**/event.html")
+    go(t, "membership")
+    capture(t, f"before{width}")
+    assert t.locator("#membership-status .next-step").bounding_box()["y"] < 760
+    t.click("#membership-status .next-step")
+    t.wait_for_selector("#event-upcoming .event-card")
+    assert "聖誕薑餅屋" in t.inner_text("#event-upcoming")
+    assert "交換禮物" not in t.inner_text("#event-upcoming")
+    t.click("#event-upcoming .view-more")
+    t.wait_for_url("**/event.html")
+    assert "交換禮物" in t.inner_text("#event-upcoming")
+    t.close()
+
+t = new("guest", 390, "2026-12-29T12:00:00+08:00")
+go(t, "index")
+assert t.get_attribute("#hero-primary", "href") == "news.html"
+assert t.locator(".empty-links a").count() == 2
+for page in ("gallery", "recipe"):
+    go(t, page)
+    capture(t, "empty-" + page)
+    assert t.locator(".collection-note .empty-links a").count() == 2
+    t.locator(".collection-note summary").click()
+    assert t.locator(".collection-note .card").first.is_visible()
+go(t, "index")
+t.evaluate("""() => {
+    Store.insert("albums", {date:"2026.12.22",title:"測試相簿",link:"https://example.org/album",photos:[]});
+    PAGES.home();
+}""")
+assert t.locator("#home-gallery .card").count() == 1
+assert "測試相簿" in t.inner_text("#home-gallery")
+t.close()
+
+t = new("general", 360)
+go(t, detail)
+t.locator(".session-pick").first.click()
+t.click("#reg-submit")
+t.wait_for_selector("#done-submit")
+go(t, "profile")
+capture(t, "my-hold")
+assert "12/5" in t.inner_text(".resume-row")
+t.click(".resume-row a")
+t.wait_for_selector("#done-submit")
+capture(t, "resume")
+assert t.evaluate("document.activeElement.id") == "action-box"
+print("resume last5", t.locator("#last5").bounding_box())
+assert 0 < t.locator("#last5").bounding_box()["y"] < 750
+t.reload()
+assert t.evaluate("currentUser().registrations.filter(r=>r.status==='held').length") == 1
+go(t, "profile")
+t.clock.set_fixed_time(datetime.fromisoformat("2026-12-05T12:01:00+08:00"))
+t.click(".resume-row a")
+t.wait_for_selector("#reg-submit")
+assert not t.locator("#done-submit").count() and "已自動取消" in t.inner_text("#action-box")
+t.close()
+
+t = new("general", 360, "2027-02-17T12:00:00+08:00")
+go(t, "membership")
+capture(t, "open")
+t.click(".apply-status .next-step")
+assert t.evaluate("document.activeElement.id") == "apply-form"
+t.close()
+
+t = new("staff", 360)
+go(t, detail)
+t.wait_for_selector("[data-pending-jump]")
+t.evaluate("""() => {
+  const c = findClass('gingerbread');
+  for (const i of [0,1]) Store.insert('registrations', {
+    classId:c.id, sessionId:c.sessions[i].id, status:'reviewing', kind:'general',
+    fee:300, transferAt:'2026-12-04T11:0'+i, last5:'1234'+i,
+    name:'測試'+i, sid:'B12345678'+i, dept:'測試系'
+  });
+}""")
+t.reload()
+t.click("[data-pending-jump]")
+t.wait_for_selector("#pending-list")
+capture(t, "reconcile")
+rows = t.locator(".payment-summary")
+assert rows.count() == 2
+target = rows.filter(has_text="12341")
+target.locator("button").click()
+assert "11:01" in t.inner_text("#action-note")
+t.click('.action-dialog [value="cancel"]')
+assert rows.count() == 2
+target.locator("button").click()
+t.click(".action-dialog [data-accept]")
+target.wait_for(state="detached")
+assert rows.count() == 1 and "12340" in rows.first.inner_text()
+assert t.evaluate("Store.all('registrations').some(r=>r.last5==='12341' && r.status==='confirmed')")
+assert not errors, errors
+b.close()
+print("Journey checks passed")

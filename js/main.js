@@ -41,9 +41,9 @@ function loginTarget(value) {
 }
 function accountLinks() {
   const u = typeof currentUser === "function" ? currentUser() : null;
-  if (!u) return `<a href="${loginLink()}" class="btn-pill solid">LOGIN</a>`;
+  if (!u) return `<a href="${loginLink()}" class="btn-pill solid">登入</a>`;
   const role = { staff: "幹部", member: "學期社員", single: "單堂社員", general: "非社員" }[u.role] || "";
-  return `<a href="profile.html" class="btn-pill solid user-pill">PROFILE<span>${role}</span></a>`;
+  return `<a href="profile.html" class="btn-pill solid user-pill">我的帳戶<span>${role}</span></a>`;
 }
 
 function updateAccount() {
@@ -75,6 +75,18 @@ function albumVisible(a) {
     r.classId === a.classId && r.userId === user.id && r.status === "confirmed"));
 }
 
+const albumReady = a => (a.photoCount ?? a.photos?.length ?? 0) > 0 || /^https:\/\//i.test(a.link || "");
+function collection(items, ready, card, label, empty) {
+  const published = items.filter(ready), pending = items.filter(item => !ready(item));
+  const intro = published.length ? "" : `<div class="empty collection-note">
+    <div aria-hidden="true" class="collection-art">${art(label === "照片" ? "cupcake" : "whisk")}</div>
+    <p>${pending.length ? siteCopy("home", label === "照片" ? "photos" : "recipe") : siteCopy("home",empty)}</p>
+    <div class="empty-links"><a class="view-more" href="event.html">瀏覽社課與活動 →</a>
+      <a class="view-more" href="news.html">查看最新公告 →</a></div></div>`;
+  return intro + published.map(card).join("") + (pending.length ? `<details class="collection-note">
+    <summary>${label}整理中（${pending.length}）</summary>
+    <div class="grid grid-4">${pending.map(card).join("")}</div></details>` : "");
+}
 function albumCard(a) {
   return `<a class="card" href="gallery-detail.html?id=${esc(a.id)}">
     <div class="card-cover">${coverHTML(a)}${(n => n ? `<span class="photo-count">${n} 張</span>` : a.link ? "雲端相簿" : `<span class="photo-count">${siteCopy("home","photoTag")}</span>`)(a.photoCount ?? (a.photos || []).length)}</div>
@@ -559,12 +571,17 @@ function richLinkDialog(current) {
 const PAGES = {
   home() {
     $("#home-news").innerHTML = db("news").slice().sort(byDateDesc).slice(0, 4).map(newsItem).join("");
-    $("#home-gallery").innerHTML = db("albums").filter(albumVisible).sort(byDateDesc).slice(0, 4).map(albumCard).join("");
-    $("#home-events").innerHTML = upcomingClasses().slice(0, 2).map(classCard).join("") || `<p class="empty">${siteCopy("home","noEvents")}</p>`;
-    const link = $("#hero-login");
-    const signedIn = !!currentUser();
-    link.href = signedIn ? "profile.html" : "login.html";
-    link.textContent = SiteContent.text("home", signedIn ? "profile" : "signIn");
+    const albums = db("albums").filter(albumVisible).filter(albumReady).sort(byDateDesc).slice(0, 4);
+    $("#home-gallery").innerHTML = albums.map(albumCard).join("");
+    $("#home-gallery").closest("section").hidden = !albums.length;
+    const upcoming = upcomingClasses();
+    $("#home-events").innerHTML = upcoming.slice(0, 2).map(classCard).join("") || emptyEvents();
+    const user = currentUser();
+    const held = user?.registrations.filter(r => r.status === "held" && findClass(r.classId))
+      .sort((a,b) => holdExpiry(a) - holdExpiry(b))[0];
+    const link = $("#hero-primary");
+    link.href = held ? resumeLink(held.classId) : upcoming.length ? "event.html" : "news.html";
+    link.textContent = held ? "繼續報名 →" : upcoming.length ? "查看近期活動 →" : "查看最新公告 →";
   },
   news() {
     const list = $("#news-list");
@@ -581,7 +598,7 @@ const PAGES = {
   },
   gallery() {
     const grid = $("#gallery-grid");
-    grid.innerHTML = db("albums").filter(albumVisible).sort(byDateDesc).map(albumCard).join("") || `<p class="empty">${siteCopy("home","noAlbums")}</p>`;
+    grid.innerHTML = collection(db("albums").filter(albumVisible).sort(byDateDesc), albumReady, albumCard, "照片", "noAlbums");
   },
   "gallery-detail"() {
     const a = Store.get("albums", getParam("id"));
@@ -597,7 +614,7 @@ const PAGES = {
       if (f && !e.target.closest("button,input")) openLightbox(a.photos, +f.dataset.i);
     });
   },
-  recipe() { $("#recipe-grid").innerHTML = db("recipes").map(recipeCard).join("") || `<p class="empty">${siteCopy("home","noRecipes")}</p>`; },
+  recipe() { $("#recipe-grid").innerHTML = collection(db("recipes"), r => r.media?.length, recipeCard, "食譜", "noRecipes"); },
   "recipe-detail"() {
     const r = Store.get("recipes", getParam("id"));
     if (!r) { $("#article").textContent = SiteContent.text("home","noRecipeDetail"); return; }
@@ -747,7 +764,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (Backend.auth.user) {
       const account = document.querySelector("#site-header .account-links > a");
       account.href = "profile.html";
-      account.textContent = "PROFILE";
+      account.textContent = "我的帳戶";
     }
     try { await Backend.init(); }
     catch (e) {

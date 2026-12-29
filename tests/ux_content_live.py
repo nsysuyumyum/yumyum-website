@@ -29,7 +29,12 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
    })};
    window.fetch=async url=>{
      const key=String(url).split('/rest/v1/')[1].split('?')[0];
-     const payload={'rpc/staff_scope':scope,
+     if(key==="registrations") window.registrationQuery=String(url).split("?")[1];
+     const payload={
+       classes:[{id:'mock-event',type:'class',title:'測試活動',member_open:'2026-12-01T12:00:00+08:00'}],
+       sessions:[{id:'mock-slot',class_id:'mock-event',date:'2026-12-08',capacity:10}],
+       registrations:[{id:'hold',class_id:'mock-event',session_id:'mock-slot',user_id:'test-user',status:'held',created_at:new Date().toISOString()}],
+       'rpc/staff_scope':scope,
        'rpc/club_staff_directory':location.search.includes("club=yes") ? {"test-user":"both",other:"operations"} : null,
        'rpc/server_now':new Date().toISOString(),
        profiles:[user,{id:"other",role:"staff",name:"幹部乙",email:"other@example.org",staff_title:"總務"}],
@@ -39,6 +44,12 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
      return {ok:true,json:async()=>Object.hasOwn(payload,key)?payload[key]:[]};
    };
  })()""".replace('SCOPE',scope))
+ if scope=='unassigned':
+  go(t,'index.html?live=1&code=mock')
+  t.wait_for_function('window.registrationQuery && document.querySelector("#hero-primary").hash === "#action-box"')
+  query=t.evaluate("window.registrationQuery")
+  assert "user_id=eq.test-user" in query and "status=eq.held" in query and "select=*" not in query
+  assert t.get_attribute("#hero-primary","href")=="event-detail.html?id=mock-event#action-box"
  go(t,'content.html?live=1&code=mock')
  t.wait_for_function('Store.live && document.querySelector("#cms").textContent.length>0')
  assert t.locator('[data-section]').count()==count,(scope,body(t))

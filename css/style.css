@@ -1208,12 +1208,12 @@ th[aria-sort=descending] .grid-sort::after { content:" ↓"; opacity:1; }
 }
 
 /* 首頁 Hero 的膠囊按鈕與虛線標籤 */
-#hero-login {
+#hero-primary {
   corner-shape: round;
   border-radius: 999px;
   box-shadow: 0 0 0 2px var(--cream), 0 0 0 3.5px var(--choco);
 }
-#hero-login:focus-visible {
+#hero-primary:focus-visible {
   outline: 2px solid var(--caramel-dark);
   outline-offset: 4px;
 }
@@ -1285,4 +1285,38 @@ body[data-page="home"] .site-footer::before { background: var(--white); }
 @keyframes home-wave-drift {
   from { -webkit-mask-position: 0% 50%; mask-position: 0% 50%; }
   to { -webkit-mask-position: 100% 50%; mask-position: 100% 50%; }
+}
+
+/* 沿用首頁波浪、按鈕與卡片配色 */
+.hero-actions { align-items: center; column-gap: 20px; }
+.hero-actions .view-more, .empty-links .view-more { letter-spacing: .04em; }
+@media (min-width: 781px) {
+  .hero { padding-bottom: 12px; }
+  .hero-card { min-height: 0; padding-block: 24px; }
+  .hero-card .art-wrap { height: 260px; }
+  body[data-page="home"] main > .hero + .section { padding-top: calc(22px + var(--home-wave-height)); }
+}
+body[data-page="home"]:has(#home-gallery:empty) .site-footer::before { background: var(--cream); }
+.event-info .event-fee { margin: 6px 0 0; font-size: .88rem; font-weight: 600; color: var(--caramel-dark); }
+.empty-links, .resume-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+.empty-links { margin-top: 12px; justify-content: center; }
+.resume-row { justify-content: space-between; padding: 0 16px 12px; font-size: .92rem; }
+.resume-row .btn { padding: 10px 18px; }
+.member-card.after-classes { margin-top: 24px; }
+.next-step, .apply-status > p.next-step, .payment-summary .btn-sm { margin-top: 12px; }
+.apply-status .countdown { flex-wrap: wrap; }
+.collection-art { width: 88px; color: var(--choco); margin: 0 auto 8px; }
+.collection-note { grid-column: 1 / -1; }
+.collection-note summary { cursor: pointer; font-weight: 700; padding: 16px; background: var(--white); border-radius: 14px; }
+.collection-note .grid { margin-top: 16px; }
+.payment-summary { background: var(--cream); border-radius: 14px; padding: 16px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.payment-summary .btn-sm { min-height: 44px; }
+@media (max-width: 420px) {
+  .hero-actions { column-gap: 14px; }
+  .event-info .schedule-line { padding-block: 5px; row-gap: 1px; }
+  .event-info .event-fee { margin-top: 2px; font-size: .81rem; line-height: 1.5; }
+  .event-card:has(.event-fee) { row-gap: 5px; }
+
+  .hero-actions .view-more { font-size: .85rem; }
+  .resume-row .btn { width: 100%; justify-content: center; }
 }

@@ -10,8 +10,7 @@ const SiteContent = (() => {
     }],
     home: ["首頁與內容列表", "content", {
       title:["首頁大標題","中山大學\n甜點研究社","long"], events:["首頁社課區","近期活動報名"],
-      signIn:["登入按鈕","用 Google 登入 →"], profile:["登入後按鈕","我的 Profile →"],
-      more:["查看更多","VIEW MORE →"], upcoming:["近期列表","即將舉行"], archive:["過去列表","過去的社課與活動"],
+      upcoming:["近期列表","即將舉行"], archive:["過去列表","過去的社課與活動"],
       noEvents:["沒有近期社課","目前沒有即將舉行的社課"], noNews:["沒有公告","目前沒有公告"],
       noAlbums:["沒有相簿","還沒有相簿"], noRecipes:["沒有食譜","還沒有食譜"],
       photos:["相簿準備中","照片整理中，敬請期待！"], recipe:["食譜準備中","食譜 PDF 整理中，敬請期待！"],
@@ -161,7 +160,6 @@ const SiteContent = (() => {
       put(".hero-card h2",text("home","title"));
       for (const [id, page] of [["events","event"], ["news","news"], ["gallery","gallery"]]) {
         const section = $("#home-" + id).closest("section");
-        section.querySelector(".view-more").textContent = text("home","more");
         section.querySelector(".section-title .en").textContent = text("nav",page+"En");
         section.querySelector(".section-title .zh").textContent = page === "event" ? text("home","events") : text("nav",page);
       }

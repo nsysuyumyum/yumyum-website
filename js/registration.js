@@ -311,4 +311,8 @@ PAGES["event-detail"] = function () {
   bindRegistration(c);
   startCountdowns(c);
   startSeatPolling(c);
+  if (location.hash === "#action-box") {
+    focusRegistration();
+    history.replaceState(history.state, "", location.pathname + location.search);
+  }
 };

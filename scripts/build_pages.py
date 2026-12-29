@@ -122,7 +122,8 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
       <h2>中山大學<br>甜點研究社</h2>
       <p class="hero-intro">從攪拌到出爐，和我們一起學做甜點。</p>
       <div class="hero-actions">
-        <a href="login.html" class="btn" id="hero-login">用 Google 登入 →</a>
+        <a href="event.html" class="btn" id="hero-primary">查看近期活動 →</a>
+        <a href="membership.html" class="view-more">了解社員制度</a>
       </div>
     </div>
     <div aria-hidden="true" class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
@@ -133,7 +134,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期活動報名</span></h2>
-      <a class="view-more" href="event.html">VIEW MORE →</a>
+      <a class="view-more" href="event.html">全部活動 →</a>
     </div>
     <div class="event-list" id="home-events"></div>
   </div>
@@ -143,7 +144,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">NEWS</span><span class="zh">最新公告</span></h2>
-      <a class="view-more" href="news.html">VIEW MORE →</a>
+      <a class="view-more" href="news.html">全部公告 →</a>
     </div>
     <ul class="news-list" id="home-news"></ul>
   </div>
@@ -153,7 +154,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">GALLERY</span><span class="zh">活動相簿</span></h2>
-      <a class="view-more" href="gallery.html">VIEW MORE →</a>
+      <a class="view-more" href="gallery.html">全部相簿 →</a>
     </div>
     <div class="grid grid-4" id="home-gallery"></div>
   </div>
@@ -200,8 +201,8 @@ pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVE
 
 pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員", "MEMBERSHIP") + """
 <section class="container" style="max-width:980px">
-  <div class="article" style="max-width:none;margin-bottom:34px" id="membership-system"></div>
   <div id="membership-status"></div>
+  <div class="article" style="max-width:none;margin-top:24px" id="membership-system"></div>
   <div id="membership-staff"></div>
 </section>""")
 
