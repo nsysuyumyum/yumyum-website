@@ -41,7 +41,7 @@ function loginTarget(value) {
 }
 function accountLinks() {
   const u = typeof currentUser === "function" ? currentUser() : null;
-  if (!u) return `<a href="${loginLink()}" class="btn-pill solid">登入</a>`;
+  if (!u) return `<a href="${loginLink()}" class="btn-pill solid">Login</a>`;
   return `<a href="profile.html" class="btn-pill solid user-pill">Profile</a>`;
 }
 
