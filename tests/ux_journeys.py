@@ -31,6 +31,8 @@ for width in (320, 360, 1366):
     t.click("#hero-primary")
     t.wait_for_url("**/login.html")
     t.wait_for_selector("#google-login")
+    assert t.locator("#google-login > svg").is_visible()
+    assert t.inner_text("#google-login > span").strip()
     go(t, "membership")
     capture(t, f"before{width}")
     system = t.locator("#membership-system").bounding_box()

@@ -163,7 +163,7 @@ const SiteContent = (() => {
     if (key==="event") document.querySelectorAll(".section-title .zh").forEach((el,i)=>el.textContent=text("home",i?"archive":"upcoming"));
     if (key==="login") {
       put("#login-step h3",text("login","welcome"));
-      put("#google-login",text("login","button"));
+      put("#google-login > span",text("login","button"));
       put("#profile-step h3",text("login","first"));
     }
     put('.site-footer a[href="faq.html"]',text("nav","faq"));
