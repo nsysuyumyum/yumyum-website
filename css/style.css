@@ -736,14 +736,14 @@ main { min-height: 64vh; }
 .schedule-line .session-seats { margin-left: auto; }
 .event-heading { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:6px; }
 .event-heading h3 { line-height:1.38; font-size:calc(1.875rem - 2pt); overflow-wrap:anywhere; }
-.event-heading .event-status { padding:4px 9px; font-size:calc(.75rem - 2pt); }
+.event-heading .event-status { padding:4px 10px; font-size:.8125rem; }
 .event-info .schedule-line { display:grid; grid-template-columns: minmax(230px, 28%) 1fr; gap:6px 16px; padding:6px 0; }
 .event-info .schedule-line + .schedule-line { border:0; }
 .event-info .schedule-line > span { color:var(--choco-soft); font-size:calc(.875rem - 2pt); gap:7px; }
 @media(max-width:600px){
  .event-card { padding:18px; }
  .event-heading h3 { font-size:calc(1.5rem - 2pt); }
- .event-heading .event-status { font-size:calc(.71875rem - 2pt); padding:4px 7px; }
+ .event-heading .event-status { font-size:.75rem; padding:4px 9px; }
  .event-info .schedule-line { grid-template-columns:max-content minmax(0,1fr); padding:5px 0; gap:14px; }
  .event-info .schedule-line > span { font-size:calc(.84rem - 2pt); gap:5px; }
 }
