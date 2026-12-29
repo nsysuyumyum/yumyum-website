@@ -19,3 +19,5 @@ tests/tmp_*.py
 __pycache__/
 *.pyc
 debug.log
+
+/hint-preview/
