@@ -46,10 +46,9 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
  })()""".replace('SCOPE',scope))
  if scope=='unassigned':
   go(t,'index.html?live=1&code=mock')
-  t.wait_for_function('window.registrationQuery && document.querySelector("#hero-primary").hash === "#action-box"')
-  query=t.evaluate("window.registrationQuery")
-  assert "user_id=eq.test-user" in query and "status=eq.held" in query and "select=*" not in query
-  assert t.get_attribute("#hero-primary","href")=="event-detail.html?id=mock-event#action-box"
+  t.wait_for_function('document.querySelector("#hero-primary").textContent === "My Profile"')
+  assert not t.evaluate("window.registrationQuery")
+  assert t.get_attribute("#hero-primary","href")=="profile.html"
  go(t,'content.html?live=1&code=mock')
  t.wait_for_function('Store.live && document.querySelector("#cms").textContent.length>0')
  assert t.locator('[data-section]').count()==count,(scope,body(t))

@@ -62,11 +62,8 @@ t.fill("#friends", "同伴甲")
 t.evaluate("refreshSeats(findClass(getParam('id')))")
 assert t.input_value("#friends") == "同伴甲"
 go(t, "index")
-assert t.locator("#hero-primary").get_attribute("href") == detail+"#action-box"
+assert t.inner_text("#hero-primary") == "My Profile"
 t.click("#hero-primary")
-t.wait_for_selector("#done-submit")
-assert t.evaluate("document.activeElement.id") == "action-box"
-t.click(".account-links a")
 t.wait_for_url("**/profile.html")
 t.locator(f'.session-row[href="{detail}"]').click()
 t.once("dialog", lambda dialog: dialog.accept())

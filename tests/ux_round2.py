@@ -18,9 +18,10 @@ for role in ['guest','general','single','member','staff']:
    if url=="index":
     hero = t.locator('#hero-primary')
     assert hero.count() == 1
-    assert hero.get_attribute('href') == 'event.html'
-    assert hero.inner_text() == '查看近期活動 →'
-    assert t.locator('.hero-actions a[href="membership.html"]').is_visible()
+    assert hero.get_attribute('href') == ('login.html' if role=='guest' else 'profile.html')
+    assert hero.inner_text() == ('Login' if role=='guest' else 'My Profile')
+    assert t.locator('.hero-actions a').count() == 1
+    assert not t.locator('.hero-intro').count()
     assert t.locator('#home-events').bounding_box()['y'] < t.locator('#home-news').bounding_box()['y']
    if url.startswith("event-detail") and role=="staff":
     assert t.evaluate("Array.from(document.querySelectorAll('.admin-toolbar select')).every(s=>s.offsetWidth<=s.parentElement.clientWidth)")

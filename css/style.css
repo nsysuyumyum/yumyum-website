@@ -811,7 +811,6 @@ input:is([type=date],[type=time],[type=datetime-local]) { cursor:pointer }
   .action-box .btn { text-align: center; padding-inline: 12px; }
 }
 
-.hero-intro { color: var(--muted); }
 .hero-actions .btn { justify-content: center; }
 #signup-shortcut { display: none; }
 @media (max-width: 780px) {
@@ -819,7 +818,6 @@ input:is([type=date],[type=time],[type=datetime-local]) { cursor:pointer }
   .hero-card { padding: 24px 4px; min-height: 0; grid-template-columns: minmax(0,1fr); }
   .hero-card h2 { max-width: 65%; overflow-wrap: anywhere; }
   .hero-card .art-wrap { display: grid; position: absolute; top: 20px; right: 0; width: 32%; height: 135px; pointer-events: none; }
-  .hero-intro { font-size: .9rem; }
   .hero-actions { gap: 8px; margin-top: 14px; }
   .hero-actions .btn { padding: 10px 14px; font-size: .9rem; min-height: 46px; }
   [data-page="home"] .section { padding: 32px 0; }
@@ -1288,8 +1286,7 @@ body[data-page="home"] .site-footer::before { background: var(--white); }
 }
 
 /* 沿用首頁波浪、按鈕與卡片配色 */
-.hero-actions { align-items: center; column-gap: 20px; }
-.hero-actions .view-more, .empty-links .view-more { letter-spacing: .04em; }
+.empty-links .view-more { letter-spacing: .04em; }
 @media (min-width: 781px) {
   .hero { padding-bottom: 12px; }
   .hero-card { min-height: 0; padding-block: 24px; }
@@ -1312,11 +1309,9 @@ body[data-page="home"]:has(#home-gallery:empty) .site-footer::before { backgroun
 .payment-summary { background: var(--cream); border-radius: 14px; padding: 16px; margin-bottom: 12px; overflow-wrap: anywhere; }
 .payment-summary .btn-sm { min-height: 44px; }
 @media (max-width: 420px) {
-  .hero-actions { column-gap: 14px; }
   .event-info .schedule-line { padding-block: 5px; row-gap: 1px; }
   .event-info .event-fee { margin-top: 2px; font-size: .81rem; line-height: 1.5; }
   .event-card:has(.event-fee) { row-gap: 5px; }
 
-  .hero-actions .view-more { font-size: .85rem; }
   .resume-row .btn { width: 100%; justify-content: center; }
 }

@@ -577,11 +577,9 @@ const PAGES = {
     const upcoming = upcomingClasses();
     $("#home-events").innerHTML = upcoming.slice(0, 2).map(classCard).join("") || emptyEvents();
     const user = currentUser();
-    const held = user?.registrations.filter(r => r.status === "held" && findClass(r.classId))
-      .sort((a,b) => holdExpiry(a) - holdExpiry(b))[0];
     const link = $("#hero-primary");
-    link.href = held ? resumeLink(held.classId) : upcoming.length ? "event.html" : "news.html";
-    link.textContent = held ? "繼續報名 →" : upcoming.length ? "查看近期活動 →" : "查看最新公告 →";
+    link.href = user ? "profile.html" : "login.html";
+    link.textContent = user ? "My Profile" : "Login";
   },
   news() {
     const list = $("#news-list");

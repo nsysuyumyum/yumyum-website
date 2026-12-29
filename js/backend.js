@@ -172,7 +172,6 @@ const Backend = (function () {
   const CONTENT = ["classes", "news", "blog", "recipes", "albums"];
   const PRIVATE = ["users", "registrations", "waitlist", "lottery", "applications", "decisions"];
   const PRIVATE_PLAN = {
-    home: ["users", "registrations"],
     profile: ["users", "registrations"],
     "event-detail": ["users", "registrations", "waitlist", "lottery"],
     membership: ["users", "applications", "decisions"],
@@ -198,9 +197,6 @@ const Backend = (function () {
       return { rows: await rest(table + "?" + sel(fields)), mode:"full" };
     }
     if (session && !rosterPages.has(document.body.dataset.page) && (t === "users" || t === "registrations")) {
-      if (t === "registrations" && document.body.dataset.page === "home") {
-        return { rows: await rest(table + "?select=id,user_id,class_id,session_id,status,created_at&status=eq.held&user_id=eq." + encodeURIComponent(session.user.id)), mode };
-      }
       const key = t === "users" ? "id" : "user_id";
       return { rows: await rest(table + "?select=*&" + key + "=eq." + encodeURIComponent(session.user.id)), mode };
     }

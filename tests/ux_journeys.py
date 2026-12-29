@@ -18,7 +18,8 @@ for width in (320, 360, 1366):
     print(width, "first event", card.bounding_box())
     assert card.bounding_box()["y"] < 812
     t.click("#hero-primary")
-    t.wait_for_url("**/event.html")
+    t.wait_for_url("**/login.html")
+    t.wait_for_selector("#google-login")
     go(t, "membership")
     capture(t, f"before{width}")
     assert t.locator("#membership-status .next-step").bounding_box()["y"] < 760
@@ -33,7 +34,7 @@ for width in (320, 360, 1366):
 
 t = new("guest", 390, "2026-12-29T12:00:00+08:00")
 go(t, "index")
-assert t.get_attribute("#hero-primary", "href") == "news.html"
+assert t.get_attribute("#hero-primary", "href") == "login.html"
 assert t.locator(".empty-links a").count() == 2
 for page in ("gallery", "recipe"):
     go(t, page)

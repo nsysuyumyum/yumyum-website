@@ -120,10 +120,8 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
     <div>
       <span class="slide-tag">YUMYUM</span>
       <h2>中山大學<br>甜點研究社</h2>
-      <p class="hero-intro">從攪拌到出爐，和我們一起學做甜點。</p>
       <div class="hero-actions">
-        <a href="event.html" class="btn" id="hero-primary">查看近期活動 →</a>
-        <a href="membership.html" class="view-more">了解社員制度</a>
+        <a href="login.html" class="btn" id="hero-primary">Login</a>
       </div>
     </div>
     <div aria-hidden="true" class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
