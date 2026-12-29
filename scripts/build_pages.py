@@ -199,8 +199,8 @@ pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVE
 
 pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員", "MEMBERSHIP") + """
 <section class="container">
+  <div class="article" style="max-width:none;margin-bottom:24px" id="membership-system"></div>
   <div id="membership-status"></div>
-  <div class="article" style="max-width:none;margin-top:24px" id="membership-system"></div>
   <div id="membership-staff"></div>
 </section>""")
 

@@ -33,7 +33,8 @@ for width in (320, 360, 1366):
     t.wait_for_selector("#google-login")
     go(t, "membership")
     capture(t, f"before{width}")
-    assert t.locator("#membership-status .next-step").bounding_box()["y"] < 760
+    system = t.locator("#membership-system").bounding_box()
+    assert t.locator("#membership-status").bounding_box()["y"] >= system["y"] + system["height"]
     t.click("#membership-status .next-step")
     t.wait_for_selector("#event-upcoming .event-card")
     assert "聖誕薑餅屋" in t.inner_text("#event-upcoming")

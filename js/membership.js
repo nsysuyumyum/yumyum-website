@@ -32,7 +32,7 @@ function membershipStatusHTML(r, user, app) {
       <p>申請期間：<b>${roundPeriod(r)}</b>　結果公布：<b>${fmtDate(r.publishAt) || "截止後公布"}</b>　學期社費：<b>NT$${r.semesterFee}</b></p>
       ${!user ? `<a class="btn next-step" href="${loginLink()}">用 Google 登入後申請 →</a>`
         : !app && user.savedRole !== "staff" ? '<a class="btn next-step" href="#apply-form">前往申請 ↓</a>' : ""}`;
-    const intro = `<p class="next-step"><a class="view-more" href="#system">比較社員權益 ↓</a></p>
+    const intro = `<p class="next-step"><a class="view-more" href="#system">比較社員權益 ↑</a></p>
       ${r.intro ? `<div style="margin-top:12px">${articleHTML(r.intro)}</div>` : ""}
       <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p>`;
     if (!user) return `<div class="apply-status">${head}${intro}</div>`;

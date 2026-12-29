@@ -19,7 +19,7 @@
   --font-hand: "LXGW WenKai TC", "Noto Sans TC", sans-serif;
   --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --font-en: "Fredoka", "Noto Sans TC", sans-serif;
-  --max: 1120px;
+  --max: 840px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -35,7 +35,6 @@ img { max-width: 100%; display: block; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; cursor: pointer; border: 0; background: none; }
 .container { width: min(var(--max), 100% - 40px); margin-inline: auto; }
-main { --max: 840px; }
 
 /* ---------- Header ---------- */
 /* 頁首分兩半：上半（Logo、登入）固定在最上面；下半選單往下滑時捲上去
@@ -322,7 +321,7 @@ body[data-page="home"] .site-footer { margin-top: 0; }  /* 首頁最後一塊是
 .social a { width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid var(--cream); display: grid; place-items: center; transition: .2s; }
 .social a:hover { background: var(--cream); color: var(--choco); }
 .social svg { width: 18px; height: 18px; }
-.copyright { border-top: 1px solid rgba(247, 239, 227, .15); padding: 18px 0; font-size: .8rem; opacity: .7; text-align: center; }
+.copyright { border-top: 1px solid rgba(247, 239, 227, .15); padding: 18px max(20px, (100% - var(--max)) / 2); font-size: .8rem; opacity: .7; text-align: center; }
 
 /* ---------- Decorative ---------- */
 .doodle { position: absolute; pointer-events: none; opacity: .9; }
@@ -625,9 +624,10 @@ a.session-row:hover { background: var(--cream-2); }
 .badge.role-single { background: var(--pistachio); color: var(--choco); }
 
 /* 權益對照 */
+#membership-system { background: transparent; border-radius: 0; box-shadow: none; }
 .benefits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 12px 0; }
 .benefits.one { grid-template-columns: 1fr; margin: 0; }
-.benefit-card { background: var(--cream); border-radius: 12px; padding: 16px 20px; box-shadow: none; border-top: 4px solid var(--cream-2); }
+.benefit-card { background: var(--white); border-radius: 12px; padding: 16px 20px; box-shadow: none; border-top: 4px solid var(--cream-2); }
 /* 社員制度卡片與尚未開放標籤 */
 .role-member { --tier-color: var(--caramel); }
 .role-single { --tier-color: var(--pistachio); }
