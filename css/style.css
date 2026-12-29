@@ -969,11 +969,12 @@ select.term-filter:hover, #mail-delivery select:hover { border-color:var(--caram
 
 /* 頁面浮動捲軸不佔版面，也不繪製底槽。 */
 @media (forced-colors:none) {
+  :root { --scroll-color: rgb(44 32 27 / 70%); }
   :root.has-page-scrollbars { scrollbar-width:none; }
   :root.has-page-scrollbars::-webkit-scrollbar { display:none; }
   .page-scrollbar {
     position:fixed; z-index:90; display:flex; align-items:center;
-    background:transparent; color:var(--caramel-dark); user-select:none;
+    background:transparent; color:var(--scroll-color); user-select:none;
   }
   .page-scrollbar[hidden] { display:none; }
   .page-scrollbar.vertical { right:1px; top:1px; bottom:1px; width:10px; flex-direction:column; }
@@ -982,16 +983,15 @@ select.term-filter:hover, #mail-delivery select:hover { border-color:var(--caram
   .page-scrollbar.horizontal.other-axis { right:12px; }
   .page-scroll-track { position:relative; flex:1; align-self:stretch; background:transparent; }
   .page-scroll-thumb {
-    position:absolute; background:var(--caramel-dark); border-radius:8px;
+    position:absolute; background:var(--scroll-color); border-radius:8px;
     touch-action:none; cursor:default;
   }
   .vertical .page-scroll-thumb { left:2px; width:6px; }
   .horizontal .page-scroll-thumb { top:2px; height:6px; }
-  .page-scroll-thumb:hover { background:var(--choco); }
   .page-scroll-thumb:focus-visible { outline:2px solid var(--choco); outline-offset:1px; }
   .page-scrollbar .scroll-arrow {
     width:10px; height:10px; flex:none; display:grid; place-items:center;
-    background:transparent; border:0; padding:0; color:var(--choco);
+    background:transparent; border:0; padding:0; color:inherit;
   }
   .scroll-arrow::before { content:""; width:7px; height:5px; background:currentColor; }
   .vertical .previous::before { clip-path:polygon(50% 0,100% 100%,0 100%); }
@@ -1003,15 +1003,13 @@ select.term-filter:hover, #mail-delivery select:hover { border-color:var(--caram
 
 /* 原生捲動與表單控制項保留鍵盤行為 */
 @media (forced-colors:none) {
-  :root, * { scrollbar-color:var(--caramel-dark) transparent; }
+  :root, * { scrollbar-color:var(--scroll-color) transparent; }
   @supports selector(::-webkit-scrollbar) {
     :root, * { scrollbar-color:auto; }
   }
   ::-webkit-scrollbar { width:12px; height:12px; background:transparent; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
-  ::-webkit-scrollbar-thumb { background:var(--caramel-dark); background-clip:padding-box; border:3px solid transparent; border-radius:12px; }
-  ::-webkit-scrollbar-thumb:hover { background:var(--choco); }
-  ::-webkit-scrollbar-thumb:hover { background-clip:padding-box; }
+  ::-webkit-scrollbar-thumb { background:var(--scroll-color); background-clip:padding-box; border:3px solid transparent; border-radius:12px; }
   ::-webkit-scrollbar-button { display:none; }
   ::-webkit-scrollbar-button:start:decrement, ::-webkit-scrollbar-button:end:increment {
     display:block; background-color:transparent; background-position:center;
@@ -1022,16 +1020,16 @@ select.term-filter:hover, #mail-delivery select:hover { border-color:var(--caram
     width:10px; background-size:5px 7px;
   }
   ::-webkit-scrollbar-button:vertical:start:decrement {
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 5'%3E%3Cpath fill='%233b2a24' d='M3.5 0 7 5H0Z'/%3E%3C/svg%3E");
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 5'%3E%3Cpath fill='%232c201b' fill-opacity='.7' d='M3.5 0 7 5H0Z'/%3E%3C/svg%3E");
   }
   ::-webkit-scrollbar-button:vertical:end:increment {
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 5'%3E%3Cpath fill='%233b2a24' d='M0 0H7L3.5 5Z'/%3E%3C/svg%3E");
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 5'%3E%3Cpath fill='%232c201b' fill-opacity='.7' d='M0 0H7L3.5 5Z'/%3E%3C/svg%3E");
   }
   ::-webkit-scrollbar-button:horizontal:start:decrement {
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath fill='%233b2a24' d='M0 3.5 5 0V7Z'/%3E%3C/svg%3E");
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath fill='%232c201b' fill-opacity='.7' d='M0 3.5 5 0V7Z'/%3E%3C/svg%3E");
   }
   ::-webkit-scrollbar-button:horizontal:end:increment {
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath fill='%233b2a24' d='M0 0 5 3.5 0 7Z'/%3E%3C/svg%3E");
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath fill='%232c201b' fill-opacity='.7' d='M0 0 5 3.5 0 7Z'/%3E%3C/svg%3E");
   }
   input:is([type=checkbox],[type=radio]) {
     appearance:none; width:19px; height:19px; flex:none; padding:0; display:inline-grid; place-content:center;

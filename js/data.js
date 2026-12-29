@@ -11,7 +11,7 @@ const SITE = {
   enName: "NSYSU Baking Club",
   instagram: "https://www.instagram.com/nsysu_yumyum/",
   email: "nsysuyumyum@gmail.com",
-  logo: "", // 放入 Logo 後填 "assets/logo.png"
+  logo: "assets/logo.jpg",
 };
 
 /* 公告分類：class 社課 / event 活動 / member 社員 / notice 一般 */
