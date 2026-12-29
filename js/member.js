@@ -376,7 +376,7 @@ function actionBoxInner(c, user) {
   }
   if (my > now) {
     const at = openDate(c, my);
-    return `<p>你是 <b>${ROLE[role].label}</b>，報名時間是 <b>${fmtDate(at)}</b> 起。</p>
+    return `<p>你是 <b>${ROLE[role].label}</b>，報名時間是 <b>${fmtDate(at?.length === 10 ? at + "T00:00" : at)}</b> 起。</p>
       ${countdownHTML(at)}
       <p class="form-hint" style="margin-top:8px">開放順序：${tiersFor(c).map(t => t.label).join(" → ")}，名額是前面報名後剩下的位子${c.mode === "lottery" ? "（這次採登記後抽籤，不用搶）" : "，先報先贏"}。時間到按鈕會自動出現，不用重新整理。</p>`;
   }

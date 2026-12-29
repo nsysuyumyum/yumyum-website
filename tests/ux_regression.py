@@ -16,6 +16,16 @@ assert button.get_attribute("aria-pressed") == "true"
 button.click()
 assert button.get_attribute("aria-pressed") == "false"
 go(t, detail)
+# Date-only opening times mean midnight in Taiwan. Keep other times unchanged.
+for target, expected in [("2026-12-31", "00:00"), ("2026-12-31T18:35", "18:35")]:
+    t.evaluate("""at => {
+      const c = findClass(getParam("id"));
+      c.publicOpen = at;
+      PAGES["event-detail"]();
+    }""", target)
+    assert f"報名時間是 12/31（四） {expected} 起。" in t.inner_text("#action-box")
+    assert t.get_attribute("#action-box .countdown", "data-target") == target
+t.reload()
 t.locator("#signup-shortcut").click()
 t.locator("#signup-shortcut").wait_for(state="hidden")
 assert t.evaluate("document.activeElement.id") == "action-box"
