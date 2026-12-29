@@ -89,3 +89,28 @@ test("網站信件模板保留動態狀態、金額與期限，輸入只呈現�
   assert.match(single.body,/歡迎加入/);
   assert.match(single.body,/免繳學期社費/);
 });
+
+test("富文字信件保留格式，信件純文字版本保留網址，阻擋不安全連結",()=>{
+  const {mailArticle}=vm.runInNewContext(script+"\n;({mailArticle})");
+  const data="YY1:"+JSON.stringify([
+    ["h2",null,["活動通知"]],
+    ["b",null,["<甜點>"]],
+    ["a","https://example.org/info",["詳細資訊"]],
+    ["a","javascript:alert(1)",["其他"]]
+  ]);
+  assert.match(mailArticle(data,false),/<h2>活動通知<\/h2><b>&lt;甜點&gt;<\/b>/);
+  assert.doesNotMatch(mailArticle(data,false),/javascript:/);
+  assert.match(mailArticle(data,true),/詳細資訊 \(https:\/\/example.org\/info\)/);
+});
+
+test("長文圖片、底色及行距在自動通知與純文字版本中安全呈現",()=>{
+  const {mailArticle}=vm.runInNewContext(script+"\n;({mailArticle})");
+  const rich="YY1:"+JSON.stringify([["div",["",0,"","",0,0,0,"#fff0a6","2"],[
+    ["img",["https://example.org/cake.png","蛋糕"]],["img",["javascript:alert(1)","bad"]]
+  ]]]);
+  const html=mailArticle(rich,false);
+  assert.match(html,/background-color:#fff0a6;line-height:2/);
+  assert.match(html,/<img .*cake.png/);
+  assert.doesNotMatch(html,/javascript:/);
+  assert.match(mailArticle(rich,true),/蛋糕 \(https:\/\/example.org\/cake.png\)/);
+});

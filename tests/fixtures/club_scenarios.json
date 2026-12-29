@@ -1,0 +1,249 @@
+{
+  "clock": "2026-12-04T12:00:00+08:00",
+  "profile": [
+    {
+      "id": "strawberry",
+      "title": "草莓生乳捲",
+      "date": "2026-12-08",
+      "time": "17:30–20:30",
+      "place": "CM1037",
+      "status": "confirmed",
+      "group": "3"
+    },
+    {
+      "id": "lemon",
+      "title": "檸檬塔與義式蛋白霜",
+      "date": "2026-12-09",
+      "time": "09:00–12:00",
+      "place": "烘焙教室 A",
+      "status": "held",
+      "fee": 350
+    },
+    {
+      "id": "matcha",
+      "title": "抹茶千層蛋糕",
+      "date": "2026-12-10",
+      "time": "14:00–17:00",
+      "place": "管理學院 2 樓",
+      "status": "reviewing",
+      "fee": 450,
+      "last5": "00007",
+      "transferAt": "2026-12-04 10:00"
+    },
+    {
+      "id": "winter",
+      "title": "冬季雙人實作｜從巧克力調溫、杏仁脆片到法式榛果慕斯蛋糕的完整製作課程",
+      "date": "2026-12-11",
+      "time": "18:00–21:30",
+      "place": "管理學院一樓烘焙教室（從西側入口進入後右轉）",
+      "status": "confirmed"
+    },
+    {
+      "id": "mix",
+      "title": "Brownie & Crème brûlée <A>",
+      "date": "2026-12-12",
+      "time": "10:05–12:45",
+      "place": "B1 / Lab 02",
+      "status": "confirmed"
+    },
+    {
+      "id": "dateonly",
+      "title": "聖誕糖霜餅乾",
+      "date": "2026-12-13",
+      "time": "",
+      "place": "",
+      "status": "confirmed"
+    },
+    {
+      "id": "notime",
+      "title": "奶油司康",
+      "date": "2026-12-14",
+      "time": "",
+      "place": "CM1020",
+      "status": "confirmed"
+    },
+    {
+      "id": "noplace",
+      "title": "可麗露",
+      "date": "2026-12-15",
+      "time": "19:00–21:00",
+      "place": "",
+      "status": "confirmed"
+    },
+    {
+      "id": "past",
+      "title": "焦糖布丁",
+      "date": "2026-12-01",
+      "time": "13:00–15:00",
+      "place": "實習教室",
+      "status": "confirmed"
+    },
+    {
+      "id": "cancelled",
+      "title": "已取消的鬆餅課",
+      "date": "2026-12-17",
+      "time": "14:00–16:00",
+      "place": "CM1001",
+      "status": "cancelled"
+    },
+    {
+      "id": "expired",
+      "title": "逾期保留的蘋果派",
+      "date": "2026-12-18",
+      "time": "14:00–16:00",
+      "place": "CM1002",
+      "status": "held",
+      "createdAt": "2026-12-03T11:59:59+08:00"
+    },
+    {
+      "id": "boundary",
+      "title": "即將到期的起司蛋糕",
+      "date": "2026-12-19",
+      "time": "20:00–22:00",
+      "place": "CM1088",
+      "status": "held",
+      "createdAt": "2026-12-03T12:00:01+08:00",
+      "fee": 200
+    }
+  ],
+  "events": [
+    {
+      "name": "一般付費",
+      "role": "general",
+      "changes": {},
+      "expect": "pay"
+    },
+    {
+      "name": "學期社員免繳費",
+      "role": "member",
+      "changes": {},
+      "expect": "free"
+    },
+    {
+      "name": "單堂社員付費",
+      "role": "single",
+      "changes": {},
+      "expect": "pay"
+    },
+    {
+      "name": "非社員免費場",
+      "role": "general",
+      "changes": {
+        "fee": 0
+      },
+      "expect": "free"
+    },
+    {
+      "name": "學期社員另收費",
+      "role": "member",
+      "changes": {
+        "memberPays": true
+      },
+      "expect": "pay"
+    },
+    {
+      "name": "未開放",
+      "role": "general",
+      "changes": {
+        "publicOpen": "2026-12-05T12:00"
+      },
+      "expect": "countdown"
+    },
+    {
+      "name": "抽籤登記",
+      "role": "single",
+      "changes": {
+        "mode": "lottery"
+      },
+      "expect": "lottery"
+    },
+    {
+      "name": "全滿改候補",
+      "role": "general",
+      "changes": {},
+      "expect": "full"
+    },
+    {
+      "name": "首場額滿、次場可選",
+      "role": "general",
+      "changes": {},
+      "expect": "mixed"
+    },
+    {
+      "name": "免報名講座",
+      "role": "guest",
+      "changes": {
+        "type": "event",
+        "signup": false
+      },
+      "expect": "walkin"
+    },
+    {
+      "name": "日期未定",
+      "role": "member",
+      "changes": {
+        "sessions": []
+      },
+      "expect": "pending"
+    },
+    {
+      "name": "活動結束",
+      "role": "general",
+      "changes": {},
+      "expect": "past"
+    },
+    {
+      "name": "訪客需登入",
+      "role": "guest",
+      "changes": {},
+      "expect": "login"
+    },
+    {
+      "name": "缺少收款設定",
+      "role": "general",
+      "changes": {},
+      "expect": "bank"
+    },
+    {
+      "name": "候補者優先",
+      "role": "member",
+      "changes": {},
+      "expect": "queue"
+    },
+    {
+      "name": "重複送出同一報名",
+      "role": "single",
+      "changes": {},
+      "expect": "retry"
+    }
+  ],
+  "invalidPayments": [
+    ["12345", "2026-12-04 11:59", "before_hold"],
+    ["12345", "2026-12-04 12:01", "transfer_at_required"],
+    [
+      "1234",
+      "2026-12-04 11:00",
+      "last5_required"
+    ],
+    [
+      "12a45",
+      "2026-12-04 11:00",
+      "last5_required"
+    ],
+    [
+      "00007",
+      "2026-02-30 11:00",
+      "transfer_at_required"
+    ],
+    [
+      "00007",
+      "2026-12-05 11:00",
+      "transfer_at_required"
+    ],
+    [
+      "00007",
+      "2026-12-04 24:60",
+      "transfer_at_required"
+    ]
+  ]
+}

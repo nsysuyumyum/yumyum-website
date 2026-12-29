@@ -49,3 +49,7 @@ from club_private.audit_log order by logged_at desc limit 100;
 ## 更新外部腳本
 
 更換 Supabase SDK 或 XLSX 版本時，同步更新載入網址、JS 的 SHA-384 完整性值及 scripts/build_pages.py 的 CSP 和預載設定。執行 `python scripts/build_pages.py .` 與 `node tests/privacy.test.js` 後，再驗證登入、PDF 上傳和試算表匯出。
+
+## 社員欄位與活動公告
+
+既有站台可執行 member_fields_and_news.sql。社員管理的信箱及職稱皆為唯讀。Google 登入信箱在建立會員時從 auth.users 取得，已驗證的信箱異動會同步到 profiles。只有具任免權的社團帳號可透過「任命」或「調整／卸任」設定其他幹部的職稱。本次更新不會改寫舊公告或報名紀錄。

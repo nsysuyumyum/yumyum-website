@@ -24,8 +24,16 @@ Email 通知模板可逐封編輯。通用信件可按「前往 Gmail 撰寫」�
 
 ## 驗收
 
-- 安裝 Python Playwright 與 Edge 後，在專案根目錄分別執行 python -B tests/ux_content.py、python -B tests/ux_content_live.py、python -B tests/ux_round2.py、python -B tests/ux_flows.py 及 python -B tests/ux_edges.py。測試不連線到正式站，結果寫到 ux-results/content。
+- 安裝 Python Playwright 與 Edge 後，在專案根目錄分別執行 python -B tests/ux_regression.py、python -B tests/ux_content.py、python -B tests/ux_content_live.py、python -B tests/ux_round2.py、python -B tests/ux_flows.py 及 python -B tests/ux_edges.py。測試不連線到正式站，結果寫到 ux-results/content。
 - 在隔離資料庫載入 seed.sql 後可執行 tests/db/content.sql 和 tests/db/repeated_signup.sql。測試後回滾。實際多人並行仍須在獨立測試站驗證。
+
+本機可將環境變數 `UX_CHANNEL` 設為空字串以使用 Playwright Chromium，並以 `UX_OUT` 指定測試輸出目錄。
+
+## 前端模組
+
+- `js/main.js` 負責初始化與依權限載入管理工具。建置時由 `scripts/build_pages.py` 寫入各頁的模組路徑與版本。
+- `js/member.js` 提供共用會員、台灣時間和報名規則。`js/registration.js` 僅在活動詳情頁載入，負責報名、候補、倒數與名額更新。
+- `js/staff.js` 提供共用管理介面。社課、社員管理及入社審核分別使用 `staff-events.js`、`staff-members.js` 和 `staff-membership.js`。正式權限仍由資料庫控管。
 
 ## 重新產生頁面
 
@@ -73,7 +81,7 @@ Email 通知模板可逐封編輯。通用信件可按「前往 Gmail 撰寫」�
 - **分組**：報名時填「想同組的人」，同場次就排同組（`js/grouping.js`，幹部工具 `grouping.html`）；分好組後在社課管理按「🖨 簽到表」先顯示 A4 簽到表，再按「下載 PDF」（每個場次一頁，標題是日期、時間、課名，每組一格名字一格簽名）
 - **身分組（擇一）**：幹部、學期社員、單堂社員（申請學期社員未抽中）、非社員；社課依序開放報名：學期社員 → 單堂社員 → 非社員；幹部不報名、不佔名額；未登入不能報名
 - **登入**：只用 Google 帳號登入（不設密碼），第一次登入補填姓名、學號、系級。正式版用 Supabase Auth 的 Google 登入
-- 預覽版畫面左下角可以切換「未登入／非社員／學期社員／幹部」看不同身分的畫面；接上 Supabase 後會換成真正的登入
+- 預覽版畫面頁尾可以切換「未登入／非社員／學期社員／幹部」看不同身分的畫面；接上 Supabase 後會換成真正的登入
 
 ## 幹部編輯功能
 驗證後，幹部可以在授權頁面使用下列工具。
@@ -108,9 +116,8 @@ Email 通知模板可逐封編輯。通用信件可按「前往 Gmail 撰寫」�
 編輯社課只有一個「費用」欄：單堂社員、非社員付這個金額；學期社員預設免費，勾「學期社員也要收費」就付同樣金額。付費的人匯款確認後報名成功。
 只需匯入中選學號，其餘有效申請人自動列入候補，定案時仍未遞補者成為單堂社員。
 
-## 身分權益與社員限定活動
-- 權益對照從網站內容管理設定，顯示在學期社員申請頁與各人的 Profile。
-- 活動可以勾「需要報名」；再勾「社員限定」就只開放 學期社員 → 單堂社員，非社員看得到但不能報名
+## 身分權益
+- 權益對照顯示在學期社員申請頁與各人的 Profile。
 - 學期社員：社課優先報名，須逐堂報名，額滿僅能候補；預設免費，個別社課勾「學期社員也要收費」才收費
 - 單堂社員、非社員：報名成功（取得名額）後才匯款
 

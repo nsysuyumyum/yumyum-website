@@ -8,7 +8,7 @@ const context = { hasQueue: () => false, fmtDate: d => d, remaining: s => s.capa
 vm.runInNewContext([
   main.match(/^const esc = .*$/m)[0],
   main.match(/^const paras = .*$/m)[0],
-  member.slice(member.indexOf("const sessionSummary"), member.indexOf("function regForm")),
+  member.slice(member.indexOf("const sessionParts"), member.indexOf("function regForm")),
   "this.renderText = paras;"
 ].join("\n"), context);
 
@@ -39,12 +39,12 @@ test("列表與詳情逐場顯示時間和地點，詳情保留各場名額", ()
 test("學期社員只能直接報名無候補且仍有空位的場次", () => {
   const ctx = {
     Backend: {live:true, seats:{A:{has_waitlist:true},B:{has_waitlist:false},C:{has_waitlist:false}}},
-    remaining:s=>s.id==="B"?0:2, TODAY:"2027-01-01", HOLD_HOURS:24,
+    remaining:s=>s.id==="B"?0:2, today:()=>"2027-01-01", HOLD_HOURS:24,
     siteCopy:(_,k)=>k, feeFor:()=>0, esc:String, sessionSummary:s=>s.id
   };
   vm.runInNewContext([
     member.slice(member.indexOf("const openSessions"), member.indexOf("const allFull")),
-    member.slice(member.indexOf("function regForm"), member.indexOf("function countdownHTML")),
+    member.slice(member.indexOf("function signupSteps"), member.indexOf("function countdownHTML")),
     member.slice(member.indexOf("function waitlistBox"), member.indexOf("const REG_MSG"))
   ].join("\n"),ctx);
   const c={type:"class",mode:"first",sessions:["A","B","C"].map(id=>({id,date:"2027-01-03"}))};

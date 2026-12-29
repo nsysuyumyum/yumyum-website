@@ -49,7 +49,7 @@ const Backend = (function () {
     users: { table: "profiles",
       from: r => ({ id: r.id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "", role: r.role, staffTitle: r.staff_title || "",
         feePaid: !!r.fee_paid, feeStatus: r.fee_status || "unpaid", feeLast5: r.fee_last5 || "", feeTransferAt: wall(r.fee_transfer_at), joined: dot(r.created_at) }),
-      to: u => ({ id: u.id, name: u.name || "", sid: u.sid || null, dept: u.dept || "", email: u.email || "", role: u.role, staff_title: u.staffTitle || null,
+      to: u => ({ id: u.id, name: u.name || "", sid: u.sid || null, dept: u.dept || "", role: u.role,
         fee_paid: !!u.feePaid, fee_status: u.feeStatus || "unpaid", fee_last5: u.feeLast5 || null, fee_transfer_at: u.feeTransferAt || null }) },
     registrations: { table: "registrations",
       from: r => ({ id: r.id, classId: r.class_id, sessionId: r.session_id, userId: r.user_id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "",
@@ -65,15 +65,15 @@ const Backend = (function () {
       from: r => ({ id: r.id, classId: r.class_id, sessionId: r.session_id, userId: r.user_id, result: r.result, requestId: r.request_id, createdAt: r.created_at }),
       to: r => ({ id: r.id, class_id: r.classId, session_id: r.sessionId, user_id: r.userId, result: r.result }) },
     applications: { table: "applications",
-      from: r => ({ id: r.id, roundId: r.round_id, userId: r.user_id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "", phone: r.phone || "",
+      from: r => ({ id: r.id, roundId: r.round_id, userId: r.user_id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "",
         answers: r.answers || {}, result: r.result, createdAt: r.created_at }),
-      to: r => ({ id: r.id, round_id: r.roundId, user_id: r.userId || null, name: r.name, sid: r.sid, dept: r.dept, email: r.email, phone: r.phone, answers: r.answers || {}, result: r.result || null }) },
+      to: r => ({ id: r.id, round_id: r.roundId, user_id: r.userId || null, name: r.name, sid: r.sid, dept: r.dept, email: r.email, answers: r.answers || {}, result: r.result || null }) },
     decisions: { table: "application_decisions", key: r => `${r.roundId}|${String(r.sid).toUpperCase()}`, match: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase() }),
       from: r => ({ id: `${r.round_id}|${r.sid}`, roundId: r.round_id, sid: r.sid, decision: r.decision, demoted: !!r.demoted, promoted: !!r.promoted, offerRequested: !!r.offer_requested }),
       to: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase(), decision: r.decision, demoted: !!r.demoted }) },
     news: { table: "news",
-      from: r => ({ id: r.id, date: dot(r.date), type: r.type === "class" ? "class" : "notice", title: r.title || "", body: r.body || "", media: r.media || [] }),
-      to: n => ({ id: n.id, date: dash(n.date), type: n.type === "class" ? "class" : "notice", title: n.title || "", body: text(n.body), media: n.media || [] }) },
+      from: r => ({ id: r.id, date: dot(r.date), type: newsCategory(r), title: r.title || "", body: r.body || "", media: r.media || [] }),
+      to: n => ({ id: n.id, date: dash(n.date), type: newsCategory(n), title: n.title || "", body: text(n.body), media: n.media || [] }) },
     blog: { table: "blog",
       from: r => ({ id: r.id, date: dot(r.date), author: r.author || "", title: r.title || "", body: r.body || "", media: r.media || [], art: r.art, tone: r.tone }),
       to: b => ({ id: b.id, date: dash(b.date), author: b.author || "", title: b.title || "", body: text(b.body), media: b.media || [], art: b.art || null, tone: b.tone || null }) },
@@ -85,10 +85,10 @@ const Backend = (function () {
         ...(r.photo_count != null ? { photoCount: r.photo_count } : {}) }),   // 列表頁只拿封面，張數另外算
       to: a => ({ id: a.id, title: a.title || "", date: dash(a.date), members_only: a.membersOnly === true, class_id: a.classId || null, photos: a.photos || [], art: a.art || null, tone: a.tone || null, link: a.link || null }) },
     classes: { table: "classes",
-      from: r => ({ id: r.id, type: r.type, title: r.title, desc: r.description || "", signup: r.signup, membersOnly: r.members_only, mode: r.mode,
+      from: r => ({ id: r.id, roundId: r.round_id || "", type: r.type, title: r.title, desc: r.description || "", signup: r.signup, membersOnly: r.members_only, mode: r.mode,
         memberOpen: tw(r.member_open), singleOpen: tw(r.single_open), publicOpen: tw(r.public_open), fee: r.fee, memberPays: r.member_pays, singlePays: r.single_pays !== false, generalPays: r.general_pays !== false,
         media: r.media || [], art: r.art, tone: r.tone, sessions: [] }),
-      to: c => ({ id: c.id, type: c.type || "class", title: c.title || "", description: c.desc || "", signup: c.signup !== false, members_only: !!c.membersOnly, mode: c.mode || "first",
+      to: c => ({ id: c.id, round_id: c.roundId || null, type: c.type || "class", title: c.title || "", description: c.desc || "", signup: c.signup !== false, members_only: !!c.membersOnly, mode: c.mode || "first",
         member_open: tz(c.memberOpen), single_open: tz(c.singleOpen), public_open: tz(c.publicOpen), fee: +c.fee || 0, member_pays: !!c.memberPays, single_pays: c.singlePays !== false, general_pays: c.generalPays !== false,
         media: c.media || [], art: c.art || null, tone: c.tone || null }) },
     sessions: { table: "sessions",
@@ -182,16 +182,20 @@ const Backend = (function () {
   const LIST_COLS = {   // 列表頁要的欄位（照片欄位另外只拿第一張）
     news: "id,date,type,title,body", blog: "id,date,author,title,body,art,tone", recipes: "id,title,art,tone",
     albums: "id,title,date,art,tone,link,members_only,class_id,photo_count",
-    classes: "id,type,title,description,signup,members_only,mode,member_open,single_open,public_open,fee,member_pays,single_pays,general_pays,art,tone",
+    classes: "id,round_id,type,title,description,signup,members_only,mode,member_open,single_open,public_open,fee,member_pays,single_pays,general_pays,art,tone",
   };
   const partial = new WeakSet();   // 列表頁讀到的資料只有封面：存檔時不能把照片欄位送回去（會蓋掉其他照片）
   const loaded = new Set();        // 這一頁讀過的表（重新讀取時只讀這些）
   let plan = {};
   const pageId = () => new URLSearchParams(location.search).get("id") || "";
-  const isUpcoming = c => !c.sessions.length || c.sessions.some(s => s.date >= TODAY);
+  const isUpcoming = c => !c.sessions.length || c.sessions.some(s => s.date >= today());
 
   async function selectRows(t, mode) {
     const table = MAP[t].table, col = HEAVY[t];
+    if (t === "applications") {
+      const fields = "id,round_id,user_id,name,sid,dept,email,answers,result,created_at";
+      return { rows: await rest(table + "?" + sel(fields)), mode:"full" };
+    }
     if (session && !rosterPages.has(document.body.dataset.page) && (t === "users" || t === "registrations")) {
       const key = t === "users" ? "id" : "user_id";
       return { rows: await rest(table + "?select=*&" + key + "=eq." + encodeURIComponent(session.user.id)), mode };
@@ -239,11 +243,11 @@ const Backend = (function () {
     if (page === "faq") keys.push("cms_faq");
     if (page === "content" && session) keys.push("cms_mail");
     const [rounds, sets] = await Promise.all([
-      (session || page === "membership") ? rest("application_rounds?select=*&order=created_at.desc&limit=1") : [],
+      (session || page === "membership") ? rest("application_rounds?select=*&order=created_at.desc" + (session && ["membership","event","event-detail"].includes(page) ? "" : "&limit=1")) : [],
       rest("settings?select=key,value&key=in.(" + keys.join(",") + ")"),
     ]);
     const about = sets.find(s => s.key === "about");
-    return { cms: Object.fromEntries(sets.filter(s => s.key.startsWith("cms_")).map(s => [s.key.slice(4), s.value])), apply: rounds[0] ? ROUND.from(rounds[0]) : null, about: about ? about.value : null };
+    return { rounds: rounds.map(ROUND.from), cms: Object.fromEntries(sets.filter(s => s.key.startsWith("cms_")).map(s => [s.key.slice(4), s.value])), apply: rounds[0] ? ROUND.from(rounds[0]) : null, about: about ? about.value : null };
   }
   async function fetchSeats(classIds) {   // 指定社課的剩餘名額（報名後更新用）
     const seats = {};
@@ -307,6 +311,7 @@ const Backend = (function () {
   }
   function applySettings(s) {
     db.settings.cms = s.cms || {};
+    db.settings.rounds = s.rounds || [];
     db.settings.apply = s.apply;
     db.settings.about = s.about != null ? s.about : (typeof ABOUT !== "undefined" ? JSON.parse(JSON.stringify(ABOUT)) : null);
     snap.apply = s.apply ? JSON.stringify(ROUND.to(s.apply)) : null;
@@ -362,7 +367,16 @@ const Backend = (function () {
       if (partial.has(row) || (storageBroken && !restricted)) continue;
       for (const it of row[col] || []) if (it && isDataUrl(it.src)) {
         if (restricted) { it.src = await upload(it.src, t, true); continue; }
-        try { it.src = await upload(it.src, t); }
+        try {
+          const original = it.src;
+          it.src = await upload(original, t);
+          if (t==="albums" || it===row[col][0]) {
+            try {
+              const thumb = await Media.thumbnail({...it,src:original});
+              if (thumb) it.thumb = await upload(thumb,t);
+            } catch { /* 縮圖失敗時仍可使用完整圖片。 */ }
+          }
+        }
         catch (e) {
           storageBroken = true; reportError(e);
           (typeof toast === "function" ? toast : alert)("照片沒辦法上傳到檔案空間，這次先存進資料庫（請確認 Supabase 已執行最新的 schema.sql）");
@@ -509,6 +523,9 @@ const Backend = (function () {
   }
   const errorText = e => {
     const m = (e && (e.message || e.details)) || String(e);
+    if (/history_in_use/.test(m)) return "已有關聯紀錄，無法刪除";
+    if (/session_capacity_exceeded/.test(m)) return "場次已滿或名額不足，請重新確認人數";
+    if (/duplicate_registration_sid/.test(m)) return "這個學號已報名本活動";
     if (/profiles_sid_format/.test(m)) return "學號格式不對（1 個大寫英文字母＋9 位數字）";
     if (/duplicate key.*sid|profiles_sid_key/.test(m)) return "這個學號已經有人註冊了";
     if (/row-level security|permission denied/i.test(m)) return "沒有權限";
@@ -607,10 +624,10 @@ const Backend = (function () {
       const { error } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: new URL("login.html", location.href).href } });
       if (error) throw error;
     },
-    async signOut() { await ready(); clearCache(); await client.auth.signOut(); },
-    async createProfile({ name, sid, dept }) {   // 第一次登入：只送姓名、學號、系級、信箱（其他欄位資料庫會強制用預設值）
+    async signOut() { await ready(); clearCache(); const { error } = await client.auth.signOut(); if (error) throw error; },
+    async createProfile({ name, sid, dept }) {   // 第一次登入：信箱由資料庫從登入帳號取得
       await ready();
-      const { error } = await client.from("profiles").insert({ id: session.user.id, email: session.user.email, name, sid, dept });
+      const { error } = await client.from("profiles").insert({ id: session.user.id, name, sid, dept });
       if (error) return { ok: false, message: errorText(error) };
       return { ok: true };
     },
@@ -627,6 +644,7 @@ const Backend = (function () {
   }
   const classOfSession = id => (db.classes.find(c => c.sessions.some(s => s.id === id)) || {}).id;
   const api = {
+    operations: (action = "list", id = null) => rpc("club_operations", {p_action: action, p_id: id}),
     getStaffDirectory: () => staffDirectory,
     content: (section, revision, body) => rpc("club_content", { p_section: section, p_expected: revision, p_body: body }),
     setStaff: (user, action, title) => rpc("club_set_staff", {
@@ -634,16 +652,30 @@ const Backend = (function () {
       p_action: action, p_title: title,
     }),
     async serverNow() { await ready(); return new Date(await q(client.rpc("server_now"))); },
-    async seatCounts(classId) {
+    async seatCounts(classId, current = () => true) {
       await ready();
       const rows = await q(client.rpc("seat_counts", { p_class: classId }));
-      rows.forEach(r => { seatMap[r.session_id] = r; });
+      if (current()) rows.forEach(r => { seatMap[r.session_id] = r; });
       return rows;
     },
     async register(sessionId, requestId) {
       const res = await rpc("register_session", { p_session: sessionId, p_request: requestId || null }, ["registrations", "waitlist"]);
       await loadSeats([classOfSession(sessionId)]);
       return res;
+    },
+    async confirmSemesterFee(u,round) {
+      if (!canManage("operations") || u.feeStatus!=="reviewing" || !u.feeLast5 || !u.feeTransferAt) return false;
+      const [latest,decision]=await Promise.all([
+        q(client.from("application_rounds").select("id,published,finalized,semester_fee").order("created_at",{ascending:false}).limit(1)),
+        q(client.from("application_decisions").select("decision").eq("round_id",round.id).eq("sid",u.sid))
+      ]);
+      const current=latest[0];
+      if(current?.id!==round.id || !current.published || current.finalized || current.semester_fee!==round.semesterFee || decision[0]?.decision!=="member") return false;
+      const updated=await q(client.from("profiles").update({fee_status:"paid",fee_paid:true})
+        .eq("id",u.id).eq("sid",u.sid).neq("role","staff").eq("fee_status","reviewing")
+        .eq("fee_last5",u.feeLast5).eq("fee_transfer_at",u.feeTransferAt).select("id,fee_status"));
+      await reload(["users"]);
+      return updated.length===1 && updated[0].fee_status==="paid";
     },
     async confirmPayment(r) {
       if (!canManage("operations") || r.status !== "reviewing" || !(r.fee > 0)) return false;
@@ -658,12 +690,15 @@ const Backend = (function () {
     complete: (regId, friends, last5, transferAt) => rpc("complete_registration", { p_reg: regId, p_friends: friends || "", p_last5: last5 || "", p_transfer_at: transferAt || "" }, ["registrations"]),
     joinWaitlist: sessionId => rpc("join_waitlist", { p_session: sessionId }, ["waitlist"]),
     lotteryEnter: (sessionId, requestId) => rpc("lottery_enter", { p_session: sessionId, p_request: requestId || null }, ["lottery"]),
-    submitApplication: (roundId, phone, answers) => rpc("submit_application", { p_round: roundId, p_phone: phone || "", p_answers: answers || {} }, isStaffNow() ? ["applications"] : []),
+    submitApplication: (roundId, answers) => rpc("submit_application", { p_round: roundId, p_answers: answers || {} }, isStaffNow() ? ["applications"] : []),
     async myApplication(roundId) {
       // 開頁時已經一起讀好的就直接用（只用一次；送出申請後重畫會重新查）
       if (prefetchedApp && prefetchedApp.round === roundId) { const v = prefetchedApp.value; prefetchedApp = null; return v; }
       await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { reportError(e); return null; } },
     submitSemesterFee: (last5, transferAt) => rpc("submit_semester_fee", { p_last5: last5, p_transfer_at: transferAt || "" }, ["users"]),
+    saveDecisions: (roundId, members, previous, publish) => rpc("save_club_decisions", {
+      p_round: roundId, p_members: members, p_previous: previous, p_publish: publish
+    }, publish ? ["users", "settings", "decisions", "applications"] : ["decisions"]),
     staffPublish: roundId => rpc("staff_publish_results", { p_round: roundId }, ["users", "settings", "decisions", "applications"]),
     staffSetDecision: (roundId, sid, decision) => rpc("staff_set_decision", { p_round: roundId, p_sid: sid, p_decision: decision }, ["users", "decisions"]),
     staffFinalize: roundId => rpc("staff_finalize_round", { p_round: roundId }, ["users", "settings", "applications", "decisions"]),
@@ -676,7 +711,11 @@ const Backend = (function () {
   };
 
   if (live && document.body) start();
-  return { live, init, canManage, get scope() { return scope; }, auth, api, reload, acceptLocal, seats: seatMap, get client() { return client; }, get refreshed() { return refreshed; }, migrateMedia };
+  async function uploadInline(src) {
+    if(!live || !(canManage("content") || canManage("operations"))) throw Error("forbidden");
+    return upload(src,"inline");
+  }
+  return { live, init, canManage, uploadInline, get scope() { return scope; }, auth, api, reload, acceptLocal, seats: seatMap, get client() { return client; }, get refreshed() { return refreshed; }, migrateMedia };
 })();
 
 // 正式版：Api 的每個函式改走資料庫（預覽版維持原本的模擬）

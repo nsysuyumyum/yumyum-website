@@ -4,6 +4,42 @@ create or replace function pg_temp.as_user(n int) returns void language sql as $
 create or replace function pg_temp.check(ok boolean, label text) returns text language plpgsql as $$
 begin if ok is not true then raise exception '❌ %', label; end if; return '✅ ' || label; end $$;
 
+-- 獨立回復測試資料，避免占用後續報名測試的名額。
+begin;
+update sessions set capacity=1 where id='cls1';
+insert into registrations(class_id,session_id,kind,status,name,sid) values ('cls','cls1','reserved','confirmed','測試','B999999999');
+do $$
+begin
+  begin
+    insert into registrations(class_id,session_id,kind,status,name) values ('cls','cls1','reserved','confirmed','測試二');
+    raise exception 'manual overbooking';
+  exception when check_violation then null; end;
+  begin
+    update sessions set capacity=0 where id='cls1';
+    raise exception 'capacity below occupancy';
+  exception when check_violation then null; end;
+  begin
+    insert into registrations(class_id,session_id,kind,status,name,sid) values ('cls','cls2','reserved','confirmed','重複','b999999999');
+    raise exception 'duplicate across sessions';
+  exception when unique_violation then null; end;
+  begin
+    insert into application_rounds(semester,open_at,close_at) values ('測試',now(),now()-interval '1 day');
+    raise exception 'reversed round';
+  exception when check_violation then null; end;
+  begin
+    update profiles set dept='　 ' where email='u1@t';
+    raise exception 'blank dept';
+  exception when check_violation then null; end;
+end $$;
+select pg_temp.check((select count(*)=1 from registrations where class_id='cls'),'手動加人、縮減名額與跨場次重複檢查');
+rollback;
+
+begin;
+update auth.users set email='verified@t',email_confirmed_at=now() where email='u101@t';
+select pg_temp.check(exists(select from profiles where email='verified@t'),'驗證後自動同步登入信箱');
+insert into public.news(type,title) values('event','活動分類測試');
+select pg_temp.check(exists(select from public.news where type='event'),'可儲存活動公告');
+rollback;
 update club_private.staff_access set appointing_account=true where user_id=(select id from public.profiles where email='u1@t');
 select pg_temp.as_user(1);
 set role authenticated;
@@ -13,6 +49,21 @@ select pg_temp.check(public.club_set_staff(id,'general',null,'content','編輯')
 select pg_temp.check(public.club_set_staff(id,'general',null,'both','')->>'code'='stale','舊名單不能覆寫異動') from profiles where email='u100@t';
 select pg_temp.check(public.club_set_staff(id,'staff','content','both','社團')->>'ok'='true','社團帳號可調整職務') from profiles where email='u100@t';
 select pg_temp.as_user(100);
+do $$ begin
+  begin
+    update public.profiles set staff_title='blocked' where id=auth.uid();
+    raise exception '其他幹部不可自行修改職稱';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.profiles set staff_title='blocked' where email='u1@t';
+    raise exception '其他幹部不可修改社團職稱';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.profiles set email='blocked@t' where email='u101@t';
+    raise exception '幹部不可修改社員的 Google 信箱';
+  exception when insufficient_privilege then null; end;
+end $$;
+select pg_temp.check((select staff_title='社團' from profiles where id=auth.uid()),'僅社團帳號可透過任免功能變更職稱');
 select pg_temp.check(public.is_staff() and public.club_staff_directory() is null,'兼任者職稱為社團也沒有任免權');
 select pg_temp.check(public.club_set_staff(id,'general',null,'both','')->>'code'='forbidden','其他幹部不得任命') from profiles where email='u101@t';
 select pg_temp.as_user(1);
@@ -205,8 +256,9 @@ select pg_temp.check(public.complete_registration((select id from registrations 
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', to_char(now() at time zone 'Asia/Taipei' + interval '1 day', 'YYYY-MM-DD HH24:MI')) ->> 'code' = 'transfer_at_required', '匯款時間不能是未來');
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-02-30 10:00') ->> 'code' = 'transfer_at_required', '匯款時間日期不合法');
 select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 9:05') ->> 'code' = 'transfer_at_required', '匯款時間要 24 小時制兩位數');
-select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', '2026-11-30 21:05') ->> 'status' = 'reviewing', '匯款後送出變成待對帳');
-select pg_temp.check((select transfer_at from registrations where session_id = 'vip1' and sid = 'B000000040') = '2026-11-30 21:05'::timestamp, '記下使用者填的匯款時間');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '', '12345', to_char((now() at time zone 'Asia/Taipei') - interval '1 minute', 'YYYY-MM-DD HH24:MI')) ->> 'code' = 'before_hold', '匯款不可早於保留分鐘');
+select pg_temp.check(public.complete_registration((select id from registrations where session_id = 'vip1' and sid = 'B000000040'), '測試3', '12345', to_char(now() at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) ->> 'status' = 'reviewing', '匯款後送出變成待對帳');
+select pg_temp.check((select transfer_at from registrations where session_id = 'vip1' and sid = 'B000000040') = to_char(now() at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')::timestamp, '記下使用者填的匯款時間');
 update registrations set status = 'confirmed' where session_id = 'vip1' and sid = 'B000000040';
 select pg_temp.check((select status from registrations where session_id = 'vip1' and sid = 'B000000040') = 'reviewing', '報名者不得自行確認收款');
 select pg_temp.as_user(1);
@@ -271,6 +323,9 @@ select pg_temp.as_user(1);
 set local role authenticated;
 select pg_temp.check(public.submit_application('22222222-2222-2222-2222-222222222222','','{}')->>'code'='staff_no_signup','幹部不能提交社員申請');
 select pg_temp.check(public.staff_publish_results('22222222-2222-2222-2222-222222222222')->>'code'='still_open','申請未截止不能公布');
+select pg_temp.check(public.save_club_decisions('22222222-2222-2222-2222-222222222222',array['B000000003'],array['B000000200'],true)->>'code'='still_open','尚未截止公布時回復草稿');
+select pg_temp.check(public.save_club_decisions('22222222-2222-2222-2222-222222222222',array['B000000003'],array['B000000200'],false)->>'ok'='true','可儲存原草稿變更');
+select pg_temp.check(public.save_club_decisions('22222222-2222-2222-2222-222222222222',array['B000000003'],array['B000000200'],false)->>'code'='changed','舊畫面不能覆寫新草稿');
 rollback;
 update application_rounds set close_at=now()-interval '1 second' where id='22222222-2222-2222-2222-222222222222';
 begin;
@@ -338,10 +393,10 @@ select pg_temp.as_user(1); set role authenticated;
 delete from public.profiles where sid = 'B000000003';   -- 學期社員
 delete from public.profiles where sid = 'B000000200';   -- 單堂社員
 delete from public.profiles where sid = 'B000000001';   -- 幹部自己
-delete from public.profiles where sid = 'B000000010';   -- 非社員
+delete from public.profiles where sid = 'B000000410';   -- 非社員
 reset role;
 select pg_temp.check((select count(*) from profiles where sid in ('B000000003', 'B000000200', 'B000000001')) = 3, '幹部不能刪學期社員、單堂社員、幹部');
-select pg_temp.check(not exists (select 1 from profiles where sid = 'B000000010'), '幹部可以刪非社員');
+select pg_temp.check(not exists (select 1 from profiles where sid = 'B000000410'), '幹部可以刪無關聯的非社員');
 select pg_temp.as_user(300); set role authenticated;
 delete from public.profiles where sid = 'B000000400';
 reset role;
@@ -350,7 +405,14 @@ select pg_temp.check(exists (select 1 from profiles where sid = 'B000000400'), '
 insert into auth.users (email) values ('u901@t'), ('u902@t');
 select pg_temp.as_user(901); set role authenticated;
 insert into public.profiles (id, email, name, sid, dept, role, staff_title, fee_paid, fee_status, fee_last5, fee_transfer_at)
-values (auth.uid(), 'u901@t', '夾帶測試', ' b900000901 ', '資管116', 'general', '社長', true, 'paid', '99999', '2026-12-01 10:00');
+values (auth.uid(), 'forged@t', '夾帶測試', ' b900000901 ', '資管116', 'general', '社長', true, 'paid', '99999', '2026-12-01 10:00');
+select pg_temp.check((select email='u901@t' from public.profiles where id=auth.uid()),'建立會員忽略手動傳入的信箱');
+do $$ begin
+  begin
+    update public.profiles set email='forged@t' where id=auth.uid();
+    raise exception '社員不可手動變更登入信箱';
+  exception when insufficient_privilege then null; end;
+end $$;
 reset role;
 select pg_temp.check((select staff_title is null and not fee_paid and fee_status = 'unpaid' and fee_last5 is null and fee_transfer_at is null and role = 'general'
   from profiles where email = 'u901@t'), '建立會員資料時夾帶的職稱、社費欄位被蓋回預設值');

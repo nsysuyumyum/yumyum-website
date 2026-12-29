@@ -1,17 +1,17 @@
 /* =========================================================
    上傳檔案處理與版面適配
    支援：PNG、JPEG、WebP、GIF（取第一格）、PDF（每一頁轉成圖片）
-   - 上傳時自動縮小、壓縮：長邊最多 2048px、WebP 品質 82%（瀏覽器不支援 WebP 時用 JPEG／PNG）
+   - 上傳時自動縮小、壓縮：長邊最多 1920px、依大小調整 WebP 品質（瀏覽器不支援 WebP 時用 JPEG／PNG）
    - PDF 用 pdf.js（js/vendor）把每一頁畫成圖片，最多 PDF_MAX_PAGES 頁
    - 顯示時依「框架比例」自動適配：
        圖片比例跟框架接近 → 填滿裁切
        差太多（例如直式海報放進橫式卡片）→ 完整顯示，空白處用同一張圖的模糊背景補滿
-   預覽版存在瀏覽器（空間有限）；正式版會把原始檔放 Supabase Storage，這裡只產生顯示用的版本。
+   預覽版存在瀏覽器（空間有限）；正式版只把處理後的圖片放在 Supabase Storage。
    ========================================================= */
 
 const Media = (function () {
   const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,application/pdf,.pdf";
-  const SPEC = { max: 2048, quality: 0.82, pdfWidth: 1400, pdfMaxPages: 15 };
+  const SPEC = { max: 1920, quality: 0.82, pdfWidth: 1400, pdfMaxPages: 15 };
 
   /* 框架規格：網站上每種位置用的比例 */
   const FRAMES = {
@@ -65,8 +65,14 @@ const Media = (function () {
     const url = URL.createObjectURL(file);
     try {
       const img = await loadImage(url);
-      const c = toCanvas(img, img.naturalWidth, img.naturalHeight, SPEC.max);
-      return [{ type: "image", src: encode(c, file.type === "image/png" || file.type === "image/webp"), w: c.width, h: c.height, name: file.name, caption: "" }];
+      let c = toCanvas(img, img.naturalWidth, img.naturalHeight, SPEC.max);
+      let src = encode(c,true);
+      if (src.length > 640*1024 && src.startsWith("data:image/webp")) {
+        const small = toCanvas(c,c.width,c.height,1600);
+        const compact = small.toDataURL("image/webp",0.74);
+        if (compact.length < src.length) { src = compact; c = small; }
+      }
+      return [{ type: "image", src, w: c.width, h: c.height, name: file.name, caption: "" }];
     } finally { URL.revokeObjectURL(url); }
   }
 
@@ -135,13 +141,21 @@ const Media = (function () {
     if (/^[a-z][a-z0-9+.-]*:/i.test(src) && !/^https:\/\//i.test(src)) return "data:,";
     return esc(src);
   }
+  async function thumbnail(item) {
+    if (!item.src.startsWith("data:image/") || item.src.length < 192*1024 || Math.max(item.w,item.h)<=600) return;
+    const img = await loadImage(item.src);
+    const canvas = toCanvas(img,img.naturalWidth,img.naturalHeight,560);
+    const src = encode(canvas,true);
+    if (src.length < item.src.length/3) return src;
+  }
   function frame(item, frameName = "card", extraClass = "") {
+    const source = frameName!=="square" && item.thumb && !String(item.src).startsWith("private:") ? item.thumb : item.src;
     const ratio = FRAMES[frameName] || frameName;
     const mode = frameName === "recipe" ? "paper" : fitMode(item, ratio);
     const alt = esc(item.caption || item.name || "");
     return `<div class="frame fit-${mode} ${extraClass}" style="aspect-ratio:${ratio}">
-      ${mode === "contain" ? `<img class="frame-bg" src="${imageAttr(item.src)}" alt="" aria-hidden="true">` : ""}
-      <img class="frame-img" src="${imageAttr(item.src)}" alt="${alt}" loading="lazy"></div>`;
+      ${mode === "contain" ? `<img class="frame-bg" loading="lazy" decoding="async" src="${imageAttr(source)}" alt="" aria-hidden="true">` : ""}
+      <img class="frame-img" decoding="async" src="${imageAttr(source)}" alt="${alt}" loading="lazy"></div>`;
   }
 
   /* 文章裡的附件：圖片照原比例；同一份 PDF 的頁面排成一疊紙 */
@@ -161,7 +175,7 @@ const Media = (function () {
     ).join("")}</div>`;
   }
 
-  return { setPrivateUrl, imageAttr, ACCEPT, SPEC, FRAMES, fromFiles, frame, gallery, fitMode };
+  return { thumbnail, setPrivateUrl, imageAttr, ACCEPT, SPEC, FRAMES, fromFiles, frame, gallery, fitMode };
 })();
 
 /* 封面：有上傳圖片就用第一張，沒有就用插圖 */

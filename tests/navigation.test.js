@@ -15,6 +15,8 @@ test("每一頁的導覽和頁尾都隨 HTML 顯示，手機選單最先啟動",
     const scripts = [...html.matchAll(/<script defer src="(js\/[^?]+)\?v=/g)].map(m => m[1]);
     assert.equal(scripts[0], "js/navigation.js", file);
     for (const src of scripts) new vm.Script(read(src), { filename: src });
+    assert.equal(scripts.includes("js/registration.js"), file === "event-detail.html");
+    assert.equal(scripts.includes("js/staff.js"), false);
     assert.equal(scripts.includes("js/membership.js"), file === "membership.html");
     assert.equal(scripts.includes("js/grouping.js"), ["grouping.html","event-detail.html"].includes(file));
   }
@@ -25,7 +27,7 @@ async function requests(page, signedIn = false) {
   const user = { id: "test" };
   const session = signedIn ? { user, access_token: "test", expires_at: 9999999999 } : null;
   const api = vm.runInNewContext(read("js/backend.js") + "\nBackend", {
-    URL, URLSearchParams, Api: {}, Store: { attach() {} }, setTimeout() {}, console, serverOffset: 0, TODAY: "2026-12-26",
+    URL, URLSearchParams, Api: {}, Store: { attach() {} }, setTimeout() {}, console, serverOffset: 0, today:()=> "2026-12-26",
     location: { hostname: "example.github.io", search: "" },
     document: { body: { dataset: { page } }, documentElement: { classList: { add() {} } } },
     localStorage: {

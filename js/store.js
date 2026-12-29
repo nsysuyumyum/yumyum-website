@@ -8,7 +8,7 @@
      classes        社課    （從 data.js 的 CLASSES 複製，場次名額可以在後台修改）
      registrations  報名    { id, classId, sessionId, userId, name, sid, dept, email, kind: staff|member|single|guest(非社員)|reserved(內定),
                               friends(共同參與人), last5, fee, status: held(保留名額)|reviewing(待對帳)|confirmed|cancelled, group, createdAt }
-     applications   學期社員申請 { id, roundId, userId, name, sid, dept, email, phone, answers, result(公布後), createdAt }
+     applications   學期社員申請 { id, roundId, userId, name, sid, dept, email, answers, result(公布後), createdAt }
      decisions      幹部匯入的結果 { id, roundId, sid, decision: member|single }（公布前只有幹部看得到）
      news / blog / recipes / albums  公告、幹部日誌、食譜、活動相簿（幹部在各頁面編輯）
      settings       設定    { apply: {...}, about: {...} }
@@ -65,7 +65,7 @@ const Store = (function () {
     if (hooks) return db;
     try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
     if (!db || !db.users) { db = seed(); save(); }
-    // 預覽用的預設帳號（左下角切換身分用：陳社長、王小明…）：被刪掉就補回預設資料；身分組固定成切換選單上的身分
+    // 預覽用的預設帳號（頁尾切換身分用：陳社長、王小明…）：被刪掉就補回預設資料；身分組固定成切換選單上的身分
     // （例如「非社員」一定是非社員），被改掉的話改回來，其他資料不動
     let restored = 0;
     Object.entries(DEMO_USERS).forEach(([k, u]) => {
@@ -80,6 +80,21 @@ const Store = (function () {
         feePaid: !!u.feePaid, feeStatus: u.feePaid ? "paid" : "unpaid", feeLast5: "", last5: "", joined: u.joined || "2026.09.01" });
       restored++;
     });
+    // 舊預覽只清理範例文案，保留使用者另填的內容與報名紀錄。
+    const party = db.classes?.find(c => c.id === "xmas-party");
+    if (party && /^社員限定・聖誕交換禮物派對（範例）$/.test(party.title)) {
+      party.title = party.title.split("・")[1];
+      restored++;
+    }
+    if (party?.desc === "一起做聖誕餅乾、交換禮物！學期社員優先報名，剩下的名額開放給單堂社員。") {
+      party.desc = "一起做聖誕餅乾、交換禮物！";
+      restored++;
+    }
+    const round = db.settings?.apply;
+    if (round?.id === "round-115-2" && round.intro?.endsWith("（範例）")) {
+      const intro = round.intro.replace(/，還有社員限定活動的報名資格(?=。申請截止後)/, "");
+      if (intro !== round.intro) { round.intro = intro; restored++; }
+    }
     if (restored) save();
     db.waitlist = db.waitlist || [];   // 候補
     db.lottery = db.lottery || [];     // 抽籤登記
@@ -95,10 +110,18 @@ const Store = (function () {
     all(t) { return load()[t]; },
     get(t, id) { return load()[t].find(r => String(r.id) === String(id)); },
     setting(k) { return load().settings[k]; },
-    setSetting(k, v) { load().settings[k] = v; save(); },
+    setSetting(k, v) {
+      const settings = load().settings;
+      if (k === "apply" && settings.apply && settings.apply.id !== v.id)
+        settings.rounds = [settings.apply, ...(settings.rounds || []).filter(x => x.id !== settings.apply.id)];
+      settings[k] = v; save();
+    },
     insert(t, row) { const r = { id: hooks && UUID_TABLES.includes(t) && crypto.randomUUID ? crypto.randomUUID() : uid(t[0]), createdAt: now(), ...row }; load()[t].push(r); save(); return r; },
     update(t, id, patch) { const r = this.get(t, id); if (r) { Object.assign(r, patch); save(); } return r; },
-    remove(t, id) { const d = load(); d[t] = d[t].filter(r => String(r.id) !== String(id)); save(); },
+    remove(t, id) {
+      const d = load();
+      d[t] = d[t].filter(r => String(r.id) !== String(id)); save();
+    },
     save,
     // 等資料送回資料庫（正式版）；預覽版存在瀏覽器、馬上完成。回傳是否成功
     flush() { return hooks && hooks.flush ? hooks.flush() : Promise.resolve(true); },

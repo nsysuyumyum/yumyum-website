@@ -1,0 +1,47 @@
+name: Regression
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Unit tests
+        run: node --test tests/*.test.js
+      - name: Database and Storage policies on temporary PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for sql in tests/db/local_stub supabase/schema supabase/gmail supabase/operations supabase/media_cleanup tests/db/local_grants tests/db/seed tests/db/media_cleanup tests/db/operations tests/db/functional; do
+            echo "$sql"
+            psql -X -h localhost -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -f "$sql.sql"
+          done
+      - name: Build and install browser
+        run: |
+          python scripts/build_pages.py .
+          python -m pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+      - name: Browser tests with local fixtures
+        env:
+          UX_CHANNEL: ''
+        run: |
+          for suite in quick pickers operations guards scenarios regression content content_live flows; do
+            echo "$suite"
+            python -B "tests/ux_$suite.py"
+          done

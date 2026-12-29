@@ -14,3 +14,8 @@ supabase/.temp/
 *.csv
 *.tsv
 exports/
+ux-results/
+tests/tmp_*.py
+__pycache__/
+*.pyc
+debug.log
