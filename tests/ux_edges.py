@@ -5,10 +5,15 @@ for role in ['general','staff']:
   t=new(role,w,bank=False)
   go(t,'event-detail.html?id=missing')
   assert '找不到' in body(t) and not t.locator('#reg-submit,#staff-class').count()
-  assert t.get_by_text('回到社課列表',exact=False).count()==1
+  back=t.locator('.article-back').get_by_role('link',name='回到活動報名')
+  assert back.count()==1 and back.is_visible(),(role,w)
+  assert back.get_attribute('href')=='event.html',(role,w)
   if role=='general' and w==360:
    t.screenshot(path=out/'missing.png',full_page=True)
    (out/'missing.txt').write_text(t.url+'\n'+body(t),encoding='utf8')
+  back.click()
+  t.wait_for_url('**/event.html')
+  t.wait_for_selector('#event-upcoming')
   go(t,detail)
   assert t.evaluate('document.documentElement.scrollWidth<=innerWidth'),(role,w)
   if role=='staff':

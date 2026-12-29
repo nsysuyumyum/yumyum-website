@@ -12,9 +12,6 @@ files = sorted([*root.glob("*.html"), *(root / "js").glob("*.js"), root / "scrip
 shutil.copytree(root / "js", dest / "js")
 shutil.copytree(root / "css", dest / "css")
 shutil.copytree(root / "assets", dest / "assets")
-for f in root.glob("*.html"):
-    if f.name != "提示文字審核.html":
-        shutil.copy2(f, dest / f.name)
 n = 0
 for f in files:
     s = f.read_text(encoding="utf-8-sig")

@@ -41,7 +41,7 @@ jobs:
         env:
           UX_CHANNEL: ''
         run: |
-          for suite in quick pickers operations guards scenarios regression content content_live flows; do
+          for suite in quick pickers operations guards scenarios regression content content_live flows edges round2; do
             echo "$suite"
             python -B "tests/ux_$suite.py"
           done

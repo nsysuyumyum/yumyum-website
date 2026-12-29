@@ -29,4 +29,6 @@ article.keep{background:#ffe59a;border-color:#d4a830;color:#302300}
 article p{margin:6px 0;white-space:pre-wrap} article b{font-size:.8rem}
 h2{margin-top:28px;font-size:1.1rem}header{position:sticky;top:0;background:white;padding:12px 0;border-bottom:1px solid #ddd}
 </style><header><h1>提示文字審核</h1><p>黃色底色表示建議保留。白底可優先審核。動態文字保留程式來源表示。</p></header>''' + "".join(parts) + "</html>"
-(root / "提示文字審核.html").write_text(page, encoding="utf-8")
+review = root / "docs" / "提示文字審核.html"
+review.parent.mkdir(exist_ok=True)
+review.write_text(page, encoding="utf-8")

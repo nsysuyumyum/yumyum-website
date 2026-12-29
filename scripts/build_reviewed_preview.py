@@ -24,9 +24,6 @@ files = sorted([*root.glob("*.html"), *(root / "js").glob("*.js"), root / "scrip
 pattern = re.compile(r'<(p|span|div|small|li)\b[^>]*(?:form-hint|field-hint|preview-note)[^>]*>(.*?)</\1>', re.S)
 for folder in ("js", "css", "assets"):
     shutil.copytree(root / folder, dest / folder)
-for f in root.glob("*.html"):
-    if f.name != "提示文字審核.html":
-        shutil.copy2(f, dest / f.name)
 n = 0
 backup = ["# 已隱藏提示備份", "", "僅套用於 hint-preview-reviewed 本機副本。原始網站檔案保留原文。", ""]
 for f in files:

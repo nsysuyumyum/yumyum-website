@@ -22,6 +22,10 @@ Email 通知模板可逐封編輯。通用信件可按「前往 Gmail 撰寫」�
 
 發布內容透過資料庫讀取。靜態 HTML 的搜尋與分享摘要、系統驗證及交易規則仍由程式控制。Email 的日期、金額、報名狀態也由系統帶入，請勿在自訂內文重複填寫。
 
+## 提示文字審核
+
+執行 `python scripts/render_hint_review.py` 可從「提示文字清單.md」更新[提示文字審核頁](docs/提示文字審核.html)。根目錄的 HTML 會納入網站驗收與預覽建置，審核文件請放在 `docs/`。
+
 ## 驗收
 
 - 安裝 Python Playwright 與 Edge 後，在專案根目錄分別執行 python -B tests/ux_regression.py、python -B tests/ux_content.py、python -B tests/ux_content_live.py、python -B tests/ux_round2.py、python -B tests/ux_flows.py 及 python -B tests/ux_edges.py。測試不連線到正式站，結果寫到 ux-results/content。
