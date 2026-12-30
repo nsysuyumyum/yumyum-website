@@ -96,11 +96,12 @@ FOOT = """
 </html>
 """
 
-def page_hero(en, zh, crumb):
+def page_hero(en, zh, crumb=None):
+    trail = f'<p class="breadcrumb"><a href="index.html">HOME</a> ／ {crumb}</p>' if crumb else ""
     return f"""<section class="page-hero container">
   <h1 class="en">{en}</h1>
   <p class="zh">{zh}</p>
-  <p class="breadcrumb"><a href="index.html">HOME</a> ／ {crumb}</p>
+{trail}
 </section>"""
 
 def detail(page, en, zh, back_href, back_label):
@@ -118,8 +119,9 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
 <section class="hero container">
   <div class="slide s-cream hero-card">
     <div>
-      <h3>NSYSU BAKING CLUB</h3>
-      <h2>中山大學<br>甜點研究社</h2>
+      <h1>YUMYUM</h1>
+      <h2>中山大學 甜點研究社</h2>
+      <p class="hero-en">NSYSU BAKING CLUB</p>
       <div class="hero-actions">
         <a href="login.html" class="btn" id="hero-primary">Login</a>
       </div>
@@ -160,7 +162,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
 
 """)
 
-pages["news"] = (f"NEWS 最新公告｜{SITE}", "news", page_hero("NEWS", "最新公告", "NEWS") + """
+pages["news"] = (f"NEWS 最新公告｜{SITE}", "news", page_hero("NEWS", "最新公告") + """
 <section class="container">
   <div class="filters" id="news-filters"></div>
   <ul class="news-list" id="news-list"></ul>
@@ -168,7 +170,7 @@ pages["news"] = (f"NEWS 最新公告｜{SITE}", "news", page_hero("NEWS", "最�
 
 pages["news-detail"] = (f"NEWS｜{SITE}", "news-detail", detail("news", "NEWS", "最新公告", "news.html", "公告列表"))
 
-pages["event"] = (f"EVENT 活動報名｜{SITE}", "event", page_hero("EVENT", "活動報名", "EVENT") + """
+pages["event"] = (f"EVENT 活動報名｜{SITE}", "event", page_hero("EVENT", "活動報名") + """
 <section class="container">
   <div class="section-head"><h2 class="section-title"><span class="en">UPCOMING</span><span class="zh">即將舉行</span></h2></div>
   <div class="event-list" id="event-upcoming"></div>
@@ -176,40 +178,40 @@ pages["event"] = (f"EVENT 活動報名｜{SITE}", "event", page_hero("EVENT", "�
   <div class="event-list" id="event-past"></div>
 </section>""")
 
-pages["gallery"] = (f"GALLERY 活動相簿｜{SITE}", "gallery", page_hero("GALLERY", "活動相簿", "GALLERY") + """
+pages["gallery"] = (f"GALLERY 活動相簿｜{SITE}", "gallery", page_hero("GALLERY", "活動相簿") + """
 <section class="container">
   <div class="grid grid-4" id="gallery-grid"></div>
 </section>""")
 
 pages["gallery-detail"] = (f"GALLERY｜{SITE}", "gallery-detail", detail("gallery", "GALLERY", "活動相簿", "gallery.html", "相簿列表"))
 
-pages["recipe"] = (f"RECIPE 食譜｜{SITE}", "recipe", page_hero("RECIPE", "社課食譜", "RECIPE") + """
+pages["recipe"] = (f"RECIPE 食譜｜{SITE}", "recipe", page_hero("RECIPE", "社課食譜") + """
 <section class="container">
   <div class="grid grid-4" id="recipe-grid"></div>
 </section>""")
 
 pages["recipe-detail"] = (f"RECIPE｜{SITE}", "recipe-detail", detail("recipe", "RECIPE", "社課食譜", "recipe.html", "食譜列表"))
 
-pages["about"] = (f"ABOUT 關於我們｜{SITE}", "about", page_hero("ABOUT", "關於我們", "ABOUT") + """
+pages["about"] = (f"ABOUT 關於我們｜{SITE}", "about", page_hero("ABOUT", "關於我們") + """
 <section class="container">
   <article class="article" id="about"></article>
 </section>""")
 
 pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVENT", "活動報名", "event.html", "活動報名"))
 
-pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員", "MEMBERSHIP") + """
+pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員") + """
 <section class="container">
   <div class="article" style="max-width:none;margin-bottom:24px" id="membership-system"></div>
   <div id="membership-status"></div>
   <div id="membership-staff"></div>
 </section>""")
 
-pages["profile"] = (f"PROFILE｜{SITE}", "profile", page_hero("PROFILE", "我的資料", "PROFILE") + """
+pages["profile"] = (f"PROFILE｜{SITE}", "profile", page_hero("PROFILE", "我的資料") + """
 <section class="container">
   <div id="profile"></div>
 </section>""")
 
-pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入", "LOGIN") + """
+pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入") + """
 <section class="container">
   <div class="form-card" style="text-align:center" id="login-step">
     <div style="color:var(--caramel);width:80px;margin:0 auto 10px" data-art="cupcake"></div>
@@ -234,7 +236,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
   </div>
 </section>""")
 
-pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問題", "FAQ") + """
+pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問題") + """
 <section class="container">
   <div id="faq-tools"></div>
   <div id="faq-list"></div>
@@ -269,7 +271,7 @@ pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問
   </article>
 </section>""")
 
-pages["grouping"] = (f"社課分組工具｜{SITE}", "grouping", page_hero("GROUPING", "社課分組工具（幹部用）", "GROUPING") + """
+pages["grouping"] = (f"社課分組工具｜{SITE}", "grouping", page_hero("GROUPING", "社課分組工具（幹部用）") + """
 <section class="container">
   <div class="form-card" style="max-width:none">
     <div class="form-row">
@@ -289,10 +291,10 @@ pages["grouping"] = (f"社課分組工具｜{SITE}", "grouping", page_hero("GROU
 
 NOINDEX.add("grouping")
 
-pages["content"] = (f"網站內容管理｜{SITE}", "content", page_hero("CONTENT", "網站內容管理", "CONTENT") + """
+pages["content"] = (f"網站內容管理｜{SITE}", "content", page_hero("CONTENT", "網站內容管理") + """
 <section class="container" id="cms"></section>""")
 
-pages["members"] = (f"社員管理｜{SITE}", "members", page_hero("MEMBERS", "社員管理（幹部用）", "MEMBERS") + """
+pages["members"] = (f"社員管理｜{SITE}", "members", page_hero("MEMBERS", "社員管理（幹部用）") + """
 <section class="container admin-wrap">
   <div id="members"></div>
 </section>""")

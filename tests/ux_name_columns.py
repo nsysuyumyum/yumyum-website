@@ -35,11 +35,15 @@ assert not t.locator('[data-run-lottery]').count()
 t=new('general',360)
 go(t,detail)
 t.evaluate("""()=>{const c=findClass('gingerbread');
- c.sessions.forEach((s,i)=>{s.date=today();s.time=i?'12:00–13:00':'10:00–12:00'});
+ // At noon: one ended, one at the paid cutoff, one still bookable.
+ c.sessions.push({...c.sessions[1],id:'g3'});
+ c.sessions.forEach((s,i)=>{s.date=today();s.time=['10:00–12:00','15:00–16:00','15:01–16:01'][i]});
  Store.save()}""")
 t.reload()
 assert t.locator('[data-pick="g1"]').count()==0
-assert t.locator('.session-pick').count()>0
+assert t.locator('[data-pick="g2"]').count()==0
+assert t.locator('[data-pick="g3"]').count()==1
+assert t.evaluate("async()=> (await Api.register('g2',newRequestId())).code")=='payment_closed'
 assert t.evaluate("async()=> (await Api.register('g1',newRequestId())).code")=='session_over'
 assert not errors,errors
 b.close()

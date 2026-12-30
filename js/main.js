@@ -57,10 +57,13 @@ const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date));
 const db = t => (typeof Store !== "undefined" ? Store.all(t) : []);
 
 function newsItem(n) {
+  const category = newsCategory(n);
+  const label = NEWS_TYPE[category];
+  const title = n.title?.replace(/^【(公告|社課|活動)】\s*/, (prefix, tag) => tag === label ? "" : prefix) || n.title;
   return `<li class="news-item"><a href="news-detail.html?id=${esc(n.id)}">
     <span class="news-date">${esc(n.date)}</span>
-    <span class="badge ${newsCategory(n)}">${NEWS_TYPE[newsCategory(n)]}</span>
-    <span class="news-title">${esc(n.title)}</span>
+    <span class="badge ${category}">${label}</span>
+    <span class="news-title">${esc(title)}</span>
     <span class="news-arrow">→</span></a></li>`;
 }
 
@@ -571,7 +574,7 @@ const PAGES = {
     $("#home-gallery").innerHTML = albums.map(albumCard).join("");
     $("#home-gallery").closest("section").hidden = !albums.length;
     const upcoming = upcomingClasses();
-    $("#home-events").innerHTML = upcoming.slice(0, 2).map(classCard).join("") || emptyEvents();
+    $("#home-events").innerHTML = upcoming.slice(0, 3).map(classCard).join("") || emptyEvents();
     const user = currentUser();
     const link = $("#hero-primary");
     link.href = user ? "profile.html" : "login.html";

@@ -1,4 +1,4 @@
-from ux_common import new, go, body, errors, out, detail, datetime, b
+from ux_common import seed_recipe, new, go, body, errors, out, detail, datetime, b
 def snap(t,name):
  t.wait_for_timeout(380)
  t.screenshot(path=out/(name+'.png'),full_page=True)
@@ -81,11 +81,18 @@ snap(t,'onboard')
 assert '非社員' in body(t)
 for name in ['news','gallery','recipe','event']:
  go(t,name)
- if name in ['gallery','recipe']:t.locator('.collection-note summary').click()
+ if name=='gallery':t.locator('.collection-note summary').click()
+ if name=='recipe':
+  assert t.locator('#recipe-grid .empty').count()==1
+  seed_recipe(t)
+  t.reload()
  t.locator('a[href*="'+name+'-detail.html?"]').first.click()
  t.wait_for_timeout(500)
  assert name+'-detail.html?id=' in t.url
- if name in ['recipe','gallery']:assert '整理中' in body(t)
+ if name=='gallery':assert '整理中' in body(t)
+ if name=='recipe':
+  assert t.locator('.pdf-page img').count()==1
+  assert 'fixture.pdf' not in body(t) and not t.locator('.pdf-pages').count()
 go(t,'index')
 t.click('.menu-toggle')
 t.keyboard.press('Escape')
@@ -138,7 +145,7 @@ snap(t,'waitlist')
 t.evaluate("localStorage.setItem('ym-demo-role','general')")
 t.clock.set_fixed_time(datetime.fromisoformat('2026-12-05T12:01:00+08:00'))
 go(t,detail)
-assert '已自動取消' in body(t) and not t.locator('[data-pick=g1]').count()
+assert '已逾期並自動取消' in body(t) and not t.locator('[data-pick=g1]').count()
 snap(t,'expired')
 t.evaluate("localStorage.setItem('ym-demo-role','staff')")
 go(t,detail)

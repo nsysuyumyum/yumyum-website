@@ -1,4 +1,4 @@
-from ux_common import Path, new, go, body, errors, out, json, b
+from ux_common import seed_recipe, Path, new, go, body, errors, out, json, b
 
 rows=[]
 for role in ['guest','general','single','member','staff']:
@@ -8,6 +8,7 @@ for role in ['guest','general','single','member','staff']:
   for f in sorted(Path('.').glob('*.html')):
    url=f.stem
    if url.endswith('-detail'):
+    if url=="recipe-detail":seed_recipe(t)
     go(t,url[:-7])
     url=t.locator('a[href*="'+url+'.html?"]').first.get_attribute('href')
    go(t,url)

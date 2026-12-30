@@ -18,18 +18,25 @@ with sync_playwright() as p:
         page.goto("http://127.0.0.1:8765/index.html")
         page.mouse.move(width - 20, height - 20)
         page.evaluate("window.scrollTo({top:25,behavior:'instant'})")
-        page.wait_for_timeout(100)
+        nav = page.locator(".main-nav")
         if width > 780:
-            opacity = float(page.locator(".main-nav a").first.evaluate("e => getComputedStyle(e).opacity"))
-            assert 0 < opacity < 1, opacity
+            page.wait_for_function("""() => document.querySelector('#site-header').classList.contains('folded')
+                && getComputedStyle(document.querySelector('.main-nav')).opacity === '0'
+                && document.querySelector('.header-icing .drip').getBoundingClientRect().bottom <= 0""")
+            assert page.locator(".header-top .logo").evaluate("e => getComputedStyle(e).opacity") == "0"
+            assert page.locator(".account-links a").is_visible()
             page.screenshot(path=str(out / f"{device}-fade.png"))
-            page.locator(".header-bar").hover(position={"x": 20, "y": 20})
+            page.mouse.move(width / 2, 20)
         else:
             page.locator(".menu-toggle").click()
-        page.wait_for_timeout(700)
-        nav = page.locator(".main-nav")
-        assert nav.evaluate("e => getComputedStyle(e).opacity") == "1"
-        assert nav.evaluate("e => getComputedStyle(e).transform") == "none"
+        page.wait_for_function("""() => {
+          const nav=document.querySelector('.main-nav');
+          const icing=document.querySelector('.header-icing').getBoundingClientRect();
+          const drip=document.querySelector('.header-icing .drip').getBoundingClientRect();
+          return getComputedStyle(nav).opacity==='1' && icing.top>=-0.1 &&
+            nav.getBoundingClientRect().bottom<=icing.bottom+0.1 &&
+            Math.abs(icing.bottom-drip.top-1)<0.1;
+        }""")
         assert nav.locator("a").first.evaluate("e => getComputedStyle(e).opacity") == "1"
         page.screenshot(path=str(out / f"{device}-reveal.png"))
         page.close()

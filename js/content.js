@@ -9,7 +9,7 @@ const SiteContent = (() => {
       contact:["聯絡連結名稱","聯絡我們"]
     }],
     home: ["首頁與內容列表", "content", {
-      title:["首頁大標題","中山大學\n甜點研究社","long"], events:["首頁社課區","近期活動報名"],
+      title:["首頁大標題","中山大學 甜點研究社","long"], events:["首頁社課區","近期活動報名"],
       upcoming:["近期列表","即將舉行"], archive:["過去列表","過去的社課與活動"],
       noEvents:["沒有近期社課","目前沒有即將舉行的社課"], noNews:["沒有公告","目前沒有公告"],
       noAlbums:["沒有相簿","還沒有相簿"], noRecipes:["沒有食譜","還沒有食譜"],
@@ -129,8 +129,7 @@ const SiteContent = (() => {
     const put = (sel,v) => document.querySelectorAll(sel).forEach(el=>{ el.textContent=v; });
     put(".logo-text strong,.slide-tag",SITE.name);
     put(".logo-text small",SITE.fullName);
-    put(".copyright",`© ${new Date().getFullYear()} ${SITE.fullName} ${SITE.enName}. All rights reserved.`);
-    put(".footer-about p",SITE.enName);
+    put(".copyright-name",`© ${new Date().getFullYear()} ${SITE.fullName} ${SITE.enName}.`);
     $('.social a[aria-label="Instagram"]').href=SITE.instagram;
     const mail = $('.social a[aria-label="Email"]');
     mail.style.display = SITE.email ? "" : "none";
@@ -150,7 +149,9 @@ const SiteContent = (() => {
       put(".page-hero h1",text("nav",key+"En"));
     }
     if (key==="home") {
+      put(".hero-card h1",SITE.name);
       put(".hero-card h2",text("home","title"));
+      put(".hero-en",SITE.enName.toUpperCase());
       for (const [id, page] of [["events","event"], ["news","news"], ["gallery","gallery"]]) {
         const section = $("#home-" + id).closest("section");
         section.querySelector(".section-title .en").textContent = text("nav",page+"En");

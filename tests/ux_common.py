@@ -28,3 +28,13 @@ def go(t,url):
  t.goto('http://127.0.0.1:8765/'+url+'.html' if '?' not in url else 'http://127.0.0.1:8765/'+url)
 def body(t):return t.locator('body').inner_text()
 detail='event-detail.html?id=gingerbread'
+
+def seed_recipe(t):
+    """Give the isolated preview one rasterized PDF page for recipe-detail tests."""
+    t.evaluate("""() => {
+        if (!Store.get('recipes','test-pdf')) Store.insert('recipes',{
+            id:'test-pdf',title:'測試食譜',
+            media:[{type:'image',src:document.createElement('canvas').toDataURL(),
+                    pdf:{name:'fixture.pdf',page:1,pages:1}}]
+        });
+    }""")

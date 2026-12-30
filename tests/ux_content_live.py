@@ -1,7 +1,7 @@
 """Exercise the production data adapter against local SDK and REST doubles."""
 from ux_common import new, go, body, errors, b
 
-for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
+for scope,count in [('unassigned',0),('content',0),('operations',0),('both',3)]:
  t=new('guest',bank=False)
  t.set_default_timeout(15000)
  t.add_init_script("""(() => {
@@ -53,7 +53,7 @@ for scope,count in [('unassigned',0),('content',1),('operations',0),('both',3)]:
  t.wait_for_function('Store.live && document.querySelector("#cms").textContent.length>0')
  assert t.locator('[data-section]').count()==count,(scope,body(t))
  assert t.locator('header .logo-text strong').inner_text()!='TEST'
- if scope=='content':
+ if scope=='both':
   t.fill('[name=email]','club@example.org')
   t.click('#cms-preview')
   t.click('#cms-publish')

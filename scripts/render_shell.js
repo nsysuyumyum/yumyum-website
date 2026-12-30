@@ -35,7 +35,7 @@ function header(page) {
       ${NAV.map(n => `<li><a href="${n.href}" class="${n.key === page.split("-")[0] ? "active" : ""}">${n.en}<span>${n.zh}</span></a></li>`).join("")}
     </ul></div></nav>
   </header>
-  <svg class="drip" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h1200v8c-30 0-30 14-50 14s-18-14-46-14-24 10-52 10-30-10-60-10-26 18-50 18-26-18-56-18-30 8-60 8-28-8-58-8-24 16-48 16-26-16-56-16-30 10-58 10-26-10-54-10-28 14-52 14-24-14-56-14-30 9-60 9-26-9-54-9-26 17-50 17-26-17-58-17-28 10-56 10-28-10-58-10-24 12-48 12S48 8 24 8 0 12 0 12z"/></svg>`;
+  <div class="header-icing"><svg class="drip" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h1200v8c-30 0-30 14-50 14s-18-14-46-14-24 10-52 10-30-10-60-10-26 18-50 18-26-18-56-18-30 8-60 8-28-8-58-8-24 16-48 16-26-16-56-16-30 10-58 10-26-10-54-10-28 14-52 14-24-14-56-14-30 9-60 9-26-9-54-9-26 17-50 17-26-17-58-17-28 10-56 10-28-10-58-10-24 12-48 12S48 8 24 8 0 12 0 12z"/></svg></div>`;
 
 }
 function footer() {
@@ -43,20 +43,17 @@ function footer() {
   <footer class="site-footer">
     <svg class="drip" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h1200v8c-30 0-30 14-50 14s-18-14-46-14-24 10-52 10-30-10-60-10-26 18-50 18-26-18-56-18-30 8-60 8-28-8-58-8-24 16-48 16-26-16-56-16-30 10-58 10-26-10-54-10-28 14-52 14-24-14-56-14-30 9-60 9-26-9-54-9-26 17-50 17-26-17-58-17-28 10-56 10-28-10-58-10-24 12-48 12S48 8 24 8 0 12 0 12z"/></svg>
     <div class="container footer-inner">
-      <div class="footer-about">
-        <a href="index.html" class="logo"><span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.fullName}</small></span></a>
-        <p>${SITE.enName}</p>
-        <div class="social">
-          <a href="${SITE.instagram}" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
-          <a href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}" aria-label="Email" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
-        </div>
-      </div>
-      <div><h4>SUPPORT</h4><ul>
-        <li><a href="faq.html">常見問題</a></li><li><a data-contact href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}">聯絡我們</a></li>
+      <ul>
+        <li><a href="faq.html">常見問題</a></li>
         <li><a href="faq.html#privacy">隱私權政策</a></li>
-      </ul></div>
+        <li><a data-contact href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}">聯絡我們</a></li>
+      </ul>
+      <div class="social">
+        <a href="${SITE.instagram}" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
+        <a href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}" aria-label="Email" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
+      </div>
     </div>
-    <div class="copyright">© ${new Date().getFullYear()} ${SITE.fullName} ${SITE.enName}. All rights reserved.</div>
+    <div class="copyright"><span class="copyright-name">© ${new Date().getFullYear()} ${SITE.fullName} ${SITE.enName}.</span> <span class="rights">All rights reserved.</span></div>
   </footer>`;
 }
 

@@ -23,7 +23,8 @@ fill('email','team@example.org')
 assert not t.locator('#cms-reset,[name=slogan]').count()
 publish()
 assert t.get_attribute('[data-contact]','href')=='mailto:team@example.org'
-assert not t.locator('.footer-about p b').count()
+assert t.locator('.site-footer .logo').count()==0
+assert t.get_attribute('.social [aria-label=Email]','href')=='mailto:team@example.org'
 fill('email','another@example.org')
 publish()
 assert not t.locator('#cms-history,.media-cleanup').count()

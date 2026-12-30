@@ -21,7 +21,8 @@ for width in (320, 360, 1366):
     assert lines.count() == 2
     assert lines.evaluate_all("""rows => rows.every(row =>
         getComputedStyle(row).borderTopWidth === "0px" &&
-        row.children[0].offsetTop === row.children[1].offsetTop)""")
+        row.children[0].offsetLeft === row.children[1].offsetLeft &&
+        row.children[0].offsetTop < row.children[1].offsetTop)""")
     print(width, "first event", card.bounding_box())
     assert card.bounding_box()["y"] < 812
     card.click()
@@ -49,11 +50,16 @@ for width in (320, 360, 1366):
 t = new("guest", 390, "2026-12-29T12:00:00+08:00")
 go(t, "index")
 assert t.get_attribute("#hero-primary", "href") == "login.html"
-assert t.locator(".empty-links a").count() == 2
+assert t.locator("#home-events .empty").count() == 1
+assert not t.locator("#home-events a").count()
 for page in ("gallery", "recipe"):
     go(t, page)
     capture(t, "empty-" + page)
-    assert t.locator(".collection-note .empty-links a").count() == 2
+    assert not t.locator(".collection-note .empty-links a").count()
+    if page == "recipe":
+        assert t.locator("#recipe-grid .empty").count() == 1
+        assert not t.locator("#recipe-grid .card").count()
+        continue
     t.locator(".collection-note summary").click()
     assert t.locator(".collection-note .card").first.is_visible()
 go(t, "index")
@@ -85,7 +91,7 @@ go(t, "profile")
 t.clock.set_fixed_time(datetime.fromisoformat("2026-12-05T12:01:00+08:00"))
 t.click(".resume-row a")
 t.wait_for_selector("#reg-submit")
-assert not t.locator("#done-submit").count() and "已自動取消" in t.inner_text("#action-box")
+assert not t.locator("#done-submit").count() and "已逾期並自動取消" in t.inner_text("#action-box")
 t.close()
 
 t = new("general", 360, "2027-02-17T12:00:00+08:00")
