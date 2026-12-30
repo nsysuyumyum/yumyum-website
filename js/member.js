@@ -540,10 +540,6 @@ Object.assign(PAGES, {
         </div>`}
       </div>
       <p class="form-hint" style="text-align:center;margin-top:20px"><button class="view-more" id="logout" type="button">登出</button></p>`;
-    if (el.querySelector(".resume-row")) {
-      el.querySelector(".profile-grid").after(el.querySelector(".member-card"));
-      el.querySelector(".member-card").classList.add("after-classes");
-    }
     if (location.hash === "#my-classes") $("#my-classes")?.focus();
     $("#logout").addEventListener("click", async () => {
       clearCompanions();

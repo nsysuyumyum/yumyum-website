@@ -232,14 +232,22 @@ function renderClassStaff() {
   const pendingCount = all.filter(r => r.status === "reviewing").length;
   const rows = all.filter(r => (rosterState.session === "all" || r.sessionId === rosterState.session) && (!rosterState.pendingOnly || r.status === "reviewing"))
     .sort((a, b) => a.sessionId.localeCompare(b.sessionId) || String(a.group).localeCompare(String(b.group), undefined, { numeric: true }) || a.name.localeCompare(b.name));
+  // 一般報名與候補遞補的身分、費用均以報名紀錄為準。內定者也可能有會員帳號。
+  const isReserved = r => r.kind === "reserved" && !r.requestId;
+  const readOnly = r => !isReserved(r) || !!r.userId;
+  const bySid = new Map(Store.all("users").filter(u=>u.sid).map(u=>[u.sid.trim().toUpperCase(), u]));
+  const accountFields = u => ({ userId:u.id, name:u.name, sid:u.sid, dept:u.dept || "", email:u.email || "" });
+  const personal = (key, label, width) => ({ key, label, width, readOnly, text: r => r[key] || "" });
   const cols = [
-    { key: "name", label: "姓名", width: "6em" },
+    personal("name", "姓名", "6em"),
     { key: "sessionId", label: "場次", type: "select", options: sessOpts, text: r => optLabel(sessOpts, r.sessionId) },
-    { key: "sid", label: "學號", width: "8em" }, { key: "dept", label: "系級", width: "6em" },
-    { key: "kind", label: "身分", type: "select", options: KIND_OPTS, text: r => optLabel(KIND_OPTS, r.kind) },
+    personal("sid", "學號", "8em"), personal("dept", "系級", "6em"), personal("email", "Email", "16em"),
+    { key: "kind", label: "身分", type: "select", options: KIND_OPTS, readOnly, text: r => optLabel(KIND_OPTS, r.kind) },
     { key: "friends", label: "共同參與人", width: "9em" }, { key: "last5", label: "末五碼", width: "4.5em" },
     { key: "transferAt", label: "匯款時間", type: "view", text: r => fmtTransfer(r.transferAt) },
-    { key: "fee", label: "金額", type: "view", text: r => r.fee ? `NT$${r.fee}` : "免費" },
+    { key: "fee", label: "金額", readOnly: r => !isReserved(r),
+      html: r => `<input type="number" min="0" max="2147483647" step="1" data-k="fee" aria-label="金額" style="width:7em" value="${esc(r.fee ?? 0)}">`,
+      text: r => r.fee ? `NT$${r.fee}` : "免費" },
     { key: "status", label: "狀態", type: "select", options: STATUS_OPTS,
       html: r => {
         const options = STATUS_OPTS.filter(([value]) => value === r.status || !r.fee || ["cancelled","held"].includes(value));
@@ -291,7 +299,9 @@ function renderClassStaff() {
       <form id="add-reserved" class="sub-panel">
         <h4>新增內定人選</h4>
         <div class="field-grid">
-          <div><label for="reserved-name">姓名</label><input id="reserved-name" name="name" required></div><div><label for="reserved-sid">學號</label><input id="reserved-sid" name="sid"></div>
+          <div><label for="reserved-sid">學號</label><input id="reserved-sid" name="sid" autocomplete="off"></div>
+          <div><label for="reserved-name">姓名</label><input id="reserved-name" name="name" required></div>
+          <div><label for="reserved-email">Email</label><input type="email" id="reserved-email" name="email"></div>
           <div><label for="reserved-dept">系級</label><input id="reserved-dept" name="dept"></div>
           <div><label for="reserved-sessionId">場次</label><select id="reserved-sessionId" name="sessionId">${sessOpts.map(([v, l]) => `<option value="${v}" ${rosterState.session === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
         </div>
@@ -326,6 +336,11 @@ function renderClassStaff() {
   });
   bindTables(box, {
     onEdit: (t, id, k, v) => {
+      if (t === "registrations") {
+        const record = Store.get(t,id);
+        if (k === "fee" && !isReserved(record)) return "一般報名金額為唯讀";
+        if (["name","sid","dept","email","kind"].includes(k) && readOnly(record)) return "報名身分與帳號資料為唯讀";
+      }
       if (t === "registrations" && ["sessionId","status","sid"].includes(k)) {
         const row = { ...Store.get(t, id), [k]: v };
         if (row.status !== "cancelled") {
@@ -333,6 +348,10 @@ function renderClassStaff() {
           const problem = checkSeat(row.sessionId, (row.sid || "").toUpperCase(), id);
           if (problem) return problem;
         }
+      }
+      if (t === "registrations" && k === "sid" && bySid.has(v)) {
+        Store.update(t,id,accountFields(bySid.get(v)));
+        return false;
       }
       if (t === "sessions" && k === "capacity" && (!Number.isInteger(v) || v < activeRegs().filter(x => x.sessionId === id).length)) {
         rerender(); return "名額不能少於已佔名額";
@@ -350,7 +369,7 @@ function renderClassStaff() {
       if (c.sessions.length <= 1) return "至少要留一個場次；要改時間請直接修改這個場次";
       c.sessions = c.sessions.filter(s => s.id !== id); Store.save(); return false;
     },
-    after: k => { if (["delete", "capacity", "date", "time", "status", "sessionId", "kind"].includes(k)) rerender(); },
+    after: k => { if (["delete", "capacity", "date", "time", "status", "sessionId", "kind", "fee", "sid"].includes(k)) rerender(); },
   });
   box.querySelector("[data-edit]").addEventListener("click", () => openEditor({
     title: "編輯社課資訊", fields: CLASS_FIELDS, value: c,
@@ -435,9 +454,26 @@ function renderClassStaff() {
       toast("無法確認遞補結果，請重新整理查看名單");
     }
   }));
-  box.querySelector("#add-reserved").addEventListener("submit", async e => {
+  const reserveForm = box.querySelector("#add-reserved");
+  const fields = reserveForm.elements;
+  let manual = null;
+  function matchAccount() {
+    const sid = fields.sid.value.normalize("NFKC").trim().toUpperCase();
+    const account = bySid.get(sid);
+    const keys = ["name","dept","email"];
+    if (account && !manual) manual = Object.fromEntries(keys.map(key=>[key,fields[key].value]));
+    for (const key of keys) {
+      fields[key].readOnly = !!account;
+      if (account || manual) fields[key].value = (account || manual)[key] || "";
+    }
+    if (!account) manual = null;
+    return account;
+  }
+  fields.sid.addEventListener("input",matchAccount);
+  reserveForm.addEventListener("submit", async e => {
     e.preventDefault();
-    const f = e.target, btn = f.querySelector("button"), name = f.name.value.trim();
+    const account = matchAccount();
+    const f = e.target, btn = f.querySelector("button"), name = fields.name.value.trim();
     const sid = f.sid.value.normalize("NFKC").trim().toUpperCase();
     if (btn.disabled) return;
     if (!name) return toast("請填寫姓名");
@@ -446,17 +482,17 @@ function renderClassStaff() {
     if (problem) return toast(problem);
     if (activeRegs().some(x => x.classId === c.id && (x.name || "").trim() === name)
         && !await confirmAction("發現同名報名者", "仍要加入", "本活動已有同名報名者，請核對學號。確定是不同人並加入名單？")) return;
-    const u = sid && Store.all("users").find(x => (x.sid || "").toUpperCase() === sid);
+    const person = account ? accountFields(account) : {userId:null, name, sid, dept:fields.dept.value.trim(), email:fields.email.value.trim()};
     btn.disabled = true;
-    Store.insert("registrations", { classId: c.id, sessionId: f.sessionId.value, userId: u ? u.id : null, name, sid, dept: f.dept.value.trim() || (u ? u.dept : ""),
-      email: u ? u.email : "", kind: "reserved", friends: "", last5: "", status: "confirmed", group: "" });
+    Store.insert("registrations", { classId: c.id, sessionId: f.sessionId.value, ...person,
+      kind: "reserved", fee: 0, friends: "", last5: "", status: "confirmed", group: "" });
     if (!await Store.flush()) { btn.disabled = false; return; }
     toast("已加入 " + name); rerender();
   });
 }
 
 function waitlistPanel(c) {
-  const rows = Store.all("waitlist").filter(w => w.classId === c.id && w.status === "waiting");
+  const rows = Store.all("waitlist").filter(w => w.userId && w.classId === c.id && w.status === "waiting");
   if (!rows.length) return `<h4 class="staff-h">候補名單</h4><p class="form-hint">目前沒有人候補。額滿後報名的人可以加入候補，名額釋出後在這裡手動遞補。</p>`;
   return `<h4 class="staff-h">候補名單（${rows.length}）</h4>
     <p class="form-hint" style="margin-bottom:8px">有候補者時，釋出的名額不開放直接報名。請選擇要遞補的成員。確認後系統會自動寄信，名額最多保留 ${HOLD_HOURS} 小時，以場次結束為限。</p>

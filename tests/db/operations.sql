@@ -16,7 +16,7 @@ begin
   begin
     delete from public.profiles where id=other_id;
     raise exception 'removed connected account';
-  exception when raise_exception then if sqlerrm<>'history_in_use' then raise; end if; end;
+  exception when raise_exception then if sqlerrm<>'profile_active_registration' then raise; end if; end;
   result:=public.club_operations('test',staff_id);
   if result->>'recipient' is distinct from staff_id::text then raise exception 'mode failed'; end if;
   update public.registrations set status='confirmed' where class_id='ops';

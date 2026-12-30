@@ -18,12 +18,10 @@ const NAV = [
 ];
 
 function header(page) {
-  const logo = SITE.logo ? `<img src="${SITE.logo}" alt="${SITE.fullName}">` : art("whisk").replace("<svg", '<svg width="30" height="30"');
   return `
   <header class="site-header">
     <div class="header-bar"><div class="container header-top">
       <a href="index.html" class="logo" aria-label="回到首頁">
-        <span class="logo-mark">${logo}</span>
         <span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.fullName}</small></span>
       </a>
       <div class="account-links">

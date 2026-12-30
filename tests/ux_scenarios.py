@@ -14,10 +14,16 @@ def start(role, bank=True):
 def fits(t):
     assert t.evaluate("document.documentElement.scrollWidth <= innerWidth"), t.url
 
+def check_profile_order(t):
+    assert t.locator("#profile > .member-card + .profile-grid #my-classes").count() == 1
+    assert t.evaluate("""document.querySelector('.member-card').getBoundingClientRect().bottom
+        <= document.querySelector('.profile-grid').getBoundingClientRect().top""")
+
 def profiles():
     t = start("general")
     go(t, "profile")
     assert "還沒有報名紀錄" in body(t)
+    check_profile_order(t)
     t.evaluate("""items => {
       for (const {id,title,date,time,place,status,createdAt,fee=0,...other} of items) {
         const c = Store.insert('classes',{...findClass('gingerbread'),id,title,fee,
@@ -42,6 +48,7 @@ def profiles():
     for width in widths:
         t.set_viewport_size(dict(width=width,height=840))
         fits(t)
+        check_profile_order(t)
         assert cards.evaluate_all("""els => els.every(el=>{
           const cells = [...el.children].map(x=>x.getBoundingClientRect());
           return el.scrollWidth<=el.clientWidth && getComputedStyle(el.querySelector('.session-meta b')).fontSize==='20px'

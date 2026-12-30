@@ -47,13 +47,6 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
   padding: 14px 0;
 }
 .logo { display: flex; align-items: center; gap: 12px; }
-.logo-mark {
-  width: 46px; height: 46px; border-radius: 50%;
-  background: var(--cream); color: var(--choco);
-  display: grid; place-items: center; flex-shrink: 0;
-  overflow: hidden;
-}
-.logo-mark img { width: 100%; height: 100%; object-fit: cover; }
 .logo-text { line-height: 1.2; }
 .logo-text strong { font-family: var(--font-en); font-size: 1.35rem; letter-spacing: .06em; display: block; }
 .logo-text small { font-family: var(--font-hand); font-size: .8rem; opacity: .85; }
@@ -371,9 +364,7 @@ body[data-page="home"] .site-footer { margin-top: 0; }  /* 首頁最後一塊是
 .badge.role-member { background: var(--caramel-dark); color: var(--white); }
 .badge.role-staff { background: var(--choco); color: var(--cream); }
 @media (max-width: 420px) {
-  #site-header .logo { gap: 6px; }
   #site-header .logo-text strong { font-size: 1.05rem; }
-  #site-header .logo-mark { width: 34px; height: 34px; }
   #site-header .user-pill { padding-inline: 8px; white-space: nowrap; }
 }
 @media (max-width: 350px) {
@@ -470,6 +461,7 @@ a.session-row:hover { background: var(--cream-2); }
 .admin-panel.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .admin-panel h4, .import-box h4 { font-family: var(--font-hand); font-size: 1.1rem; margin-bottom: 8px; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+#add-reserved input:read-only { background:transparent; border-color:transparent; color:var(--ink); }
 .field-grid > div { display: grid; gap: 4px; }
 .admin-panel label { font-size: .82rem; }
 .import-box { background: var(--cream-2); border: 2px dashed var(--caramel); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
@@ -1321,7 +1313,6 @@ body[data-page="home"]:has(#home-gallery:empty) .site-footer::before { backgroun
 .empty-links { margin-top: 12px; justify-content: center; }
 .resume-row { justify-content: space-between; padding: 0 16px 12px; font-size: .92rem; }
 .resume-row .btn { padding: 10px 18px; }
-.member-card.after-classes { margin-top: 24px; }
 .next-step, .apply-status > p.next-step, .payment-summary .btn-sm { margin-top: 12px; }
 .apply-status .countdown { flex-wrap: wrap; }
 .collection-art { width: 88px; color: var(--choco); margin: 0 auto 8px; }

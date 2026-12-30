@@ -482,7 +482,7 @@ const Backend = (function () {
     if (document.body.dataset.page === "about" && ajs && ajs !== snap.about) { await q(client.from("settings").upsert({ key: "about", value: about })); snap.about = ajs; }
   }
   // 送回資料庫是非同步的：頁面要重新整理或換頁前，先用 flush() 等送完（不然會被中斷、沒存到）
-  let chain = Promise.resolve(), scheduled = false, pending = 0, lastOk = true, touched = false;
+  let chain = Promise.resolve(), scheduled = false, pending = 0, lastOk = true, recovered = false, touched = false;
   function save() {
     touched = true;   // 已經開始改資料：背景更新不再覆蓋畫面上的資料
     if (scheduled) return true;
@@ -497,9 +497,13 @@ const Backend = (function () {
           lastOk = true;
         } catch (e) {
           lastOk = false;
+          recovered = false;
           reportError(e);
           (typeof toast === "function" ? toast : alert)(`儲存失敗：${errorText(e)}`);
-          await reload([...ORDER.filter(t => t !== "sessions"), "settings"]).catch(() => {});
+          try {
+            await reload([...ORDER.filter(t => t !== "sessions"), "settings"]);
+            recovered = true;
+          } catch (reloadError) { reportError(reloadError); }
           if (typeof PAGES === "object" && PAGES[document.body.dataset.page]) PAGES[document.body.dataset.page]();
         } finally { pending--; }
       });
@@ -507,6 +511,8 @@ const Backend = (function () {
     return true;
   }
   async function flush() {
+    // 等待這筆寫入的呼叫者必須收到失敗。重新載入成功後，不再阻擋後續獨立操作。
+    if (!pending) return lastOk || recovered;
     await new Promise(r => setTimeout(r, 0));   // 讓已排進去的 save 先開始
     await chain;
     return lastOk;
@@ -520,6 +526,10 @@ const Backend = (function () {
   }
   const errorText = e => {
     const m = (e && (e.message || e.details)) || String(e);
+    if (/profile_pending_payment/.test(m)) return "此帳號有待對帳款項，請先完成對帳";
+    if (/profile_active_registration/.test(m)) return "此帳號有未結束的活動報名或保留名額";
+    if (/profile_active_waitlist/.test(m)) return "此帳號仍有進行中的候補或抽籤";
+    if (/profile_pending_application/.test(m)) return "此帳號有本期尚未定案的社員申請";
     if (/history_in_use/.test(m)) return "已有關聯紀錄，無法刪除";
     if (/session_capacity_exceeded/.test(m)) return "場次已滿或名額不足，請重新確認人數";
     if (/duplicate_registration_sid/.test(m)) return "這個學號已報名本活動";

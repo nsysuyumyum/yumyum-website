@@ -30,7 +30,7 @@ function editStaffJob(user) {
 }
 async function submitStaffJob(user, action, title) {
   try {
-    if (!await Store.flush()) return toast("請先確認名單變更已儲存");
+    if (!await Store.flush()) return toast("名單尚未同步，請重新整理後再試");
     const result = await Api.setStaff(user, action, title);
     if (result.ok) return location.reload();
     toast(({ forbidden: "請使用有任免權的社團帳號", stale: "身分已變更，請重新整理名單", invalid: "請檢查職務與職稱" })[result.code] || "任免失敗，請重新整理確認");
