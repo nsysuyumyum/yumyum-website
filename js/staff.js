@@ -165,7 +165,7 @@ function editableTable(table, cols, rows, opts = {}) {
     const type = c.type === "date" || c.type === "number" ? c.type : "text";
     return `<input type="${type}" data-k="${c.key}" value="${esc(v)}" ${c.width ? `style="width:${c.width}"` : ""} aria-label="${esc(c.label)}">`;
   };
-  return `<div class="scroll"><table class="admin-table" data-table="${table}">
+  return `<div class="scroll"><table class="admin-table${cols[0]?.key === "name" ? " name-first" : ""}" data-table="${table}">
     <thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join("")}${opts.noDelete ? "" : "<th></th>"}</tr></thead>
     <tbody>${rows.map(r => `<tr data-id="${esc(r.id)}" class="${opts.rowClass ? opts.rowClass(r) : ""}">${cols.map(c => `<td>${cell(c, r)}</td>`).join("")}${opts.noDelete ? "" : !opts.canDelete || opts.canDelete(r) ? `<td><button class="icon-btn" data-del title="刪除" type="button">✕</button></td>`
       : (h => `<td><button class="icon-btn" data-del disabled title="${esc(h)}" aria-label="${esc(h)}" type="button">✕</button></td>`)((typeof opts.deleteHint === "function" ? opts.deleteHint(r) : opts.deleteHint) || "不能刪除")}</tr>`).join("")}</tbody>
@@ -267,8 +267,8 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     }
     const d = e.target.closest("[data-delete]");
     if (d) {
-      const affected = value.sessions ? Store.all("registrations").filter(x => x.classId === value.id).length + Store.all("waitlist").filter(x => x.classId === value.id).length + Store.all("lottery").filter(x => x.classId === value.id).length : 0;
-      if (!await confirmAction("永久刪除", "確認刪除", `確定刪除「${value.title || title}」${value.sessions ? `（關聯報名、候補及抽籤共 ${affected} 筆）` : ""}？刪除後無法復原。`, true)) return;
+      const affected = value.sessions ? Store.all("registrations").filter(x => x.classId === value.id).length + Store.all("waitlist").filter(x => x.classId === value.id).length : 0;
+      if (!await confirmAction("永久刪除", "確認刪除", `確定刪除「${value.title || title}」${value.sessions ? `（關聯報名及候補共 ${affected} 筆）` : ""}？刪除後無法復原。`, true)) return;
       onDelete(); draft?.clear(); close();
     }
   });

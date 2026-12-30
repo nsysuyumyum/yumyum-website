@@ -36,38 +36,45 @@ def workbook(mode):
       const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:""});
       const record=rows.find(row=>row[2]===Store.get("users","u-general").sid);
       if (rows[0].includes("手機")) throw Error("unexpected phone");
+      if(rows[0][0]!=="姓名") throw Error("name must be first");
       const sample=[rows[0],record];
-      if (["marked","conflict","noWinner","badResult"].includes(mode)) {
-        const other=rows.find(row=>row[2]===Store.get("users","u-member").sid);
-        const date=new Date(Store.all("applications").find(a=>a.roundId===currentRound().id && a.sid===record[2]).createdAt);
-        sample[0]=["申請時間","姓名","學號","系級","Email","匯入的結果"];
-        sample[1]=[...record.slice(0,5),mode==="badResult"?"錯字":mode==="noWinner"?"候補":"學期社員"];
-        sample[1][0]=Math.floor(date.getTime()/60000+480)/1440+25569;
-        sample.push([...(mode==="conflict"?record:other).slice(0,5),"候補"]);
-      }
+      const other=rows.find(row=>row[2]===Store.get("users","u-member").sid);
+      record[record.length-1]="";
       if(mode==="unknown") record[2]="Z987654321";
       if(mode==="header") rows[0][2]="姓名";
+      if(mode==="missing") record[2]="";
+      if(mode==="empty") sample.pop();
       if(mode==="duplicate") sample.push(record);
-      if(mode==="previous") record[0]="2020-01-01";
+      if(mode==="single") sample.splice(0,2,["學號"],[record[2].toLowerCase()]);
+      if(mode==="bare") sample.splice(0,2,[record[2]],[other[2]]);
+      if(mode==="legacy") sample.splice(0,2,["申請時間","姓名","學號","匯入的結果"],
+        [record[1],record[0],record[2],"—"],[other[1],other[0],other[2],"候補"]);
       wb.Sheets[wb.SheetNames[0]]=XLSX.utils.aoa_to_sheet(sample);
       return XLSX.write(wb,{type:"base64",bookType:"xlsx"});
     }""",[base64.b64encode(exported).decode(),mode]))
 def upload(mode):
     t.set_input_files('[data-winner-file]',{"name":"selection.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":workbook(mode)})
-    t.wait_for_selector('[data-import-winners]:enabled') if mode not in ('duplicate','valid','marked') else t.wait_for_selector('.action-dialog [data-accept]')
-for mode in ['header','unknown','previous','conflict','noWinner','badResult']:
+    t.wait_for_selector('[data-import-winners]:enabled') if mode not in ('duplicate','single','blank','bare','legacy') else t.wait_for_selector('.action-dialog [data-accept]')
+for mode in ['header','unknown','missing','empty']:
     upload(mode)
     assert '原名單未變更' in t.inner_text('[data-import-msg]')
+for mode,n in [('blank',1),('bare',2),('legacy',2)]:
+    upload(mode)
+    assert f'中選 {n} 人' in t.inner_text('.action-dialog')
+    t.click('.action-dialog [value=cancel]')
+    t.wait_for_selector('[data-import-winners]:enabled')
 upload('duplicate')
 assert '合併 1' in t.inner_text('.action-dialog')
 t.click('.action-dialog [data-accept]')
 t.wait_for_selector('#dec-member[data-dirty]')
 assert sid in t.text_content('#dec-member')
-upload("marked")
+upload("single")
 assert "中選 1 人" in t.inner_text(".action-dialog")
 t.click('.action-dialog [data-accept]')
 assert sid in t.text_content('#dec-member')
 assert t.locator('#dec-member tbody tr').count()==1
+assert t.locator('#dec-member th').first.text_content().strip()=='姓名'
+assert t.locator('[data-table="applications"] th').first.text_content().strip()=='姓名'
 assert not t.evaluate("Store.all('decisions').some(d=>d.roundId===currentRound().id && d.decision==='member')")
 t.click('[data-save-decisions]')
 t.wait_for_selector("#dec-member[data-dirty]",state="detached")

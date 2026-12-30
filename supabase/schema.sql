@@ -7,7 +7,7 @@
 --   2. 唯一限制：同一個人同一堂課只能有一筆有效報名；同一個請求編號只會寫入一次（防連點、斷線重送）
 --   3. 開放時間用伺服器時間 now() 判斷，依身分組順序：學期社員 → 單堂社員 → 非社員（幹部不報名）
 --   4. RLS：一般使用者不能直接寫報名資料，只能透過函式
---   5. 沒有報名截止時間，額滿為止；保留名額 24 小時內沒完成自動取消（cancel_reason = expired），需要重新報名
+--   5. 場次結束時停止報名；保留名額 24 小時內沒完成自動取消（cancel_reason = expired），需要重新報名
 --
 -- 報名分兩步：
 --   ① register_session()：只選場次 → 立刻保留名額（status = held）
@@ -43,7 +43,7 @@ create table if not exists public.classes (
   description  text,
   signup       boolean not null default true,     -- 活動是否需要報名（社課一律要）
   members_only boolean not null default false,    -- 社員限定（不開放非社員）
-  mode         text not null default 'first' check (mode in ('first', 'lottery')),  -- 先搶先贏／登記後抽籤
+  mode         text not null default 'first',  -- 一律依開放時間先報先贏
   member_open  timestamptz,
   single_open  timestamptz,
   public_open  timestamptz,
@@ -82,7 +82,7 @@ create table if not exists public.registrations (
   request_id  uuid unique,                        -- 防重送
   created_at  timestamptz not null default now()
 );
--- 沒有報名截止（額滿為止）；保留名額 24 小時內沒完成自動取消
+-- 場次結束時停止報名；保留名額 24 小時內沒完成自動取消
 alter table public.classes drop column if exists pay_deadline;
 -- 各身分獨立決定是否收取相同的 fee
 alter table public.classes drop column if exists single_fee;
@@ -344,17 +344,33 @@ language sql stable as $$ select now() $$;
 -- 保留名額的期限：送出後 24 小時內要完成（付費的匯款並送出末五碼），超過自動取消、需要重新報名
 create or replace function public.hold_window() returns interval language sql immutable as $$ select interval '24 hours' $$;
 create or replace function public.today_tw() returns date language sql stable as $$ select (now() at time zone 'Asia/Taipei')::date $$;
+-- 只保留歷史表，停用舊版登記及抽籤 RPC。
+drop function if exists public.lottery_enter(text,uuid);
+drop function if exists public.staff_run_lottery(text);
+drop policy if exists lottery_entries_staff on public.lottery_entries;
+update public.classes set mode='first' where mode <> 'first';
+alter table public.classes drop constraint if exists classes_mode_check;
+alter table public.classes add constraint classes_mode_check check (mode='first');
+
+-- 舊場次無可辨識的結束時間時以台灣當日午夜截止。
+create or replace function public.session_end_tw(d date, slot text) returns timestamptz
+language sql immutable as $$
+  select coalesce(d + substring(btrim(slot) from '(?:^|[-–—~～至][[:space:]]*)((?:[01]?[0-9]|2[0-3]):[0-5][0-9])$')::time,
+                  (d+1)::timestamp) at time zone 'Asia/Taipei'
+$$;
+
 -- 還佔著名額的報名（已取消、或保留超過 24 小時的不算）
 create or replace function public.reg_live(r public.registrations) returns boolean language sql stable as $$
-  select r.status <> 'cancelled' and not (r.status = 'held' and r.created_at <= now() - public.hold_window())
+  select r.status <> 'cancelled' and not (r.status = 'held' and (r.created_at <= now() - public.hold_window()
+    or exists(select from public.sessions s where s.id=r.session_id and public.session_end_tw(s.date,s.time)<=now())))
 $$;
--- 把逾期的保留名額改成已取消（報名、遞補、抽籤前都會先做；幹部看名單前也可以呼叫）
+-- 把逾期的保留名額改成已取消（報名、遞補前都會先做；幹部看名單前也可以呼叫）
 create or replace function public.expire_holds(p_class text default null) returns int
 language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
   update public.registrations set status = 'cancelled', cancel_reason = 'expired'
-   where status = 'held' and created_at <= now() - public.hold_window() and (p_class is null or class_id = p_class);
+   where status = 'held' and (p_class is null or class_id = p_class) and not public.reg_live(registrations);
   get diagnostics n = row_count;
   return n;
 end $$;
@@ -404,6 +420,7 @@ begin
   -- 快速檢查（不上鎖）：已經額滿的就直接回覆，不用排隊等鎖，搶名額尖峰時大幅減少等待
   select * into s from public.sessions where id = p_session;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
+  if public.session_end_tw(s.date,s.time)<=now() then return jsonb_build_object('ok',false,'code','session_over'); end if;
   if (select count(*) from public.registrations x where x.session_id = s.id and public.reg_live(x)) >= s.capacity then
     return jsonb_build_object('ok', false, 'code', 'full');
   end if;
@@ -414,8 +431,7 @@ begin
 
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
-  if s.date < public.today_tw() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
-  if c.mode = 'lottery' then return jsonb_build_object('ok', false, 'code', 'use_lottery'); end if;
+  if public.session_end_tw(s.date,s.time)<=now() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
   perform public.expire_holds(c.id);   -- 先取消這堂課逾期的保留名額（釋出名額，也讓本人能重新報名）
 
   if exists (select 1 from public.registrations where class_id = c.id and user_id = uid and status <> 'cancelled') then
@@ -431,7 +447,7 @@ begin
     return jsonb_build_object('ok', false, 'code', 'full', 'others', (
       select coalesce(jsonb_agg(jsonb_build_object('session_id', x.id, 'left', x.capacity - (
         select count(*) from public.registrations y where y.session_id = x.id and y.status <> 'cancelled'))), '[]')
-      from public.sessions x where x.class_id = c.id and x.id <> s.id and x.date >= public.today_tw()
+      from public.sessions x where x.class_id = c.id and x.id <> s.id and public.session_end_tw(x.date,x.time)>now()
         and not exists (select from public.waitlist w where w.session_id=x.id and w.status='waiting')));
   end if;
 
@@ -478,7 +494,7 @@ begin
     return jsonb_build_object('ok',true,'code','user_cancelled');
   end if;
   if r.status <> 'held' then return jsonb_build_object('ok',false,'code','changed'); end if;
-  reason := case when r.created_at <= now() - public.hold_window() then 'expired' else 'user_cancelled' end;
+  reason := case when not public.reg_live(r) then 'expired' else 'user_cancelled' end;
   update public.registrations set status = 'cancelled', cancel_reason = reason where id = r.id;
   return jsonb_build_object('ok',true,'code',reason);
 end;
@@ -499,7 +515,7 @@ begin
     return jsonb_build_object('ok', false, 'code', case when r.cancel_reason = 'expired' then 'expired' else 'cancelled' end);
   end if;
   if r.status <> 'held' then return jsonb_build_object('ok', true, 'code', 'already_done', 'status', r.status); end if;
-  if r.created_at <= now() - public.hold_window() then   -- 超過 24 小時：取消，需要重新報名
+  if not public.reg_live(r) then   -- 超過 24 小時：取消，需要重新報名
     update public.registrations set status = 'cancelled', cancel_reason = 'expired' where id = r.id;
     return jsonb_build_object('ok', false, 'code', 'expired');
   end if;
@@ -562,8 +578,7 @@ begin
   if exists (select 1 from public.registrations r where r.class_id = c.id and r.user_id = uid and public.reg_live(r)) then
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end if;
-  if s.date < public.today_tw() then return jsonb_build_object('ok',false,'code','session_over'); end if;
-  if c.mode='lottery' then return jsonb_build_object('ok',false,'code','use_lottery'); end if;
+  if public.session_end_tw(s.date,s.time)<=now() then return jsonb_build_object('ok',false,'code','session_over'); end if;
   if not exists(select from public.waitlist w where w.session_id=s.id and w.status='waiting')
     and (select count(*) from public.registrations r where r.session_id=s.id and public.reg_live(r)) < s.capacity then
     return jsonb_build_object('ok',false,'code','seat_available');
@@ -593,7 +608,7 @@ begin
   end if;
   select * into s from public.sessions where id = p_session for update;
   if not found then return jsonb_build_object('ok',false,'code','not_found'); end if;
-  if s.date < public.today_tw() then
+  if public.session_end_tw(s.date,s.time)<=now() then
     return jsonb_build_object('ok',false,'code','session_over');
   end if;
   select * into c from public.classes where id = s.class_id;
@@ -622,62 +637,6 @@ end;
 $$;
 revoke all on function public.staff_promote_waitlist(text,uuid) from public, anon;
 grant execute on function public.staff_promote_waitlist(text,uuid) to authenticated;
-
--- =========================================================
--- 抽籤模式：開放期間登記，截止後幹部按「執行抽籤」
--- =========================================================
-create or replace function public.lottery_enter(p_session text, p_request uuid default null)
-returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); p public.profiles; s public.sessions; c public.classes; err jsonb;
-begin
-  if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
-  select * into p from public.profiles where id = uid;
-  p.role := public.effective_role(p);
-  select * into s from public.sessions where id = p_session for share;
-  if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
-  if s.date < public.today_tw() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
-  select * into c from public.classes where id = s.class_id;
-  if c.mode <> 'lottery' then return jsonb_build_object('ok', false, 'code', 'not_lottery'); end if;
-  err := public.check_eligible(c, p);
-  if err is not null then return err; end if;
-  begin
-    insert into public.lottery_entries (class_id, session_id, user_id, request_id) values (c.id, s.id, uid, p_request);
-  exception when unique_violation then
-    return jsonb_build_object('ok', false, 'code', 'already_entered');
-  end;
-  return jsonb_build_object('ok', true, 'code', 'entered');
-end $$;
-
--- 幹部：執行抽籤。每個場次依身分順序（學期社員 → 單堂社員 → 非社員），同一級隨機，抽到名額滿為止
-create or replace function public.staff_run_lottery(p_class text)
-returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare c public.classes; s public.sessions; e record; cnt int; fee int; won int := 0; lost int := 0;
-begin
-  if not public.is_staff() then return jsonb_build_object('ok', false, 'code', 'forbidden'); end if;
-  select * into c from public.classes where id = p_class;
-  perform public.expire_holds(p_class);
-  for s in select * from public.sessions where class_id = p_class and date >= public.today_tw() for update loop
-    select count(*) into cnt from public.registrations where session_id = s.id and status <> 'cancelled';
-    for e in select le.*, p.role, p.name, p.sid, p.dept, p.email from public.lottery_entries le join public.profiles p on p.id = le.user_id
-             where le.session_id = s.id and le.result = 'pending'
-             order by public.tier_rank(p.role), random() loop
-      if cnt < s.capacity then
-        fee := public.fee_for(c, e.role);
-        insert into public.registrations (class_id, session_id, user_id, name, sid, dept, email, kind, status, fee)
-        values (c.id, s.id, e.user_id, e.name, e.sid, e.dept, e.email, case when e.role = 'general' then 'guest' else e.role end, 'held', fee)
-        on conflict do nothing;
-        update public.lottery_entries set result = 'won' where id = e.id;
-        cnt := cnt + 1; won := won + 1;
-      else
-        update public.lottery_entries set result = 'lost' where id = e.id;
-        lost := lost + 1;
-      end if;
-    end loop;
-  end loop;
-  return jsonb_build_object('ok', true, 'won', won, 'lost', lost);
-end $$;
 
 -- =========================================================
 -- 學期社員申請、公布結果、學期社費
@@ -987,9 +946,9 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- 報名、候補、抽籤：自己看自己的，幹部可以看和改全部；一般人不能直接新增（只能透過函式）
+-- 報名、候補：自己看自己的，幹部可以看和改全部；一般人不能直接新增（只能透過函式）
 do $$ declare t text; begin
-  foreach t in array array['registrations', 'waitlist', 'lottery_entries'] loop
+  foreach t in array array['registrations', 'waitlist'] loop
     execute format('drop policy if exists %1$s_read on public.%1$s', t);
     execute format('create policy %1$s_read on public.%1$s for select using (user_id = auth.uid() or public.is_staff())', t);
     execute format('drop policy if exists %1$s_staff on public.%1$s', t);
@@ -1027,8 +986,8 @@ drop policy if exists applications_staff on public.applications;
 create policy applications_staff on public.applications for all using (public.is_staff()) with check (public.is_staff());
 
 -- 函式權限
-revoke all on function public.register_session, public.complete_registration, public.join_waitlist, public.lottery_enter, public.staff_promote_waitlist, public.staff_run_lottery from public;
-grant execute on function public.register_session, public.complete_registration, public.join_waitlist, public.lottery_enter, public.staff_promote_waitlist, public.staff_run_lottery to authenticated;
+revoke all on function public.register_session, public.complete_registration, public.join_waitlist, public.staff_promote_waitlist from public;
+grant execute on function public.register_session, public.complete_registration, public.join_waitlist, public.staff_promote_waitlist to authenticated;
 revoke all on function public.submit_application, public.my_application, public.staff_publish_results, public.staff_set_decision, public.staff_finalize_round, public.submit_semester_fee from public;
 grant execute on function public.submit_application, public.my_application, public.staff_publish_results, public.staff_set_decision, public.staff_finalize_round, public.submit_semester_fee to authenticated;
 grant execute on function public.seat_counts, public.seat_counts_upcoming, public.server_now to anon, authenticated;
@@ -1207,6 +1166,13 @@ create or replace function public.guard_seat() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare cap integer;
 begin
+  -- 允許原場次事後對帳，但不可新增、換入、恢復或重新保留已結束的名額。
+  if new.status <> 'cancelled'
+     and (tg_op='INSERT' or old.session_id is distinct from new.session_id or old.status='cancelled'
+          or (new.status='held' and old.status<>'held'))
+     and exists(select from public.sessions s where s.id=new.session_id and public.session_end_tw(s.date,s.time)<=now()) then
+    raise exception 'session_over' using errcode='23514';
+  end if;
   if tg_op = 'UPDATE' and new.status = 'held' and old.status <> 'held' then
     new.created_at := now();
   end if;

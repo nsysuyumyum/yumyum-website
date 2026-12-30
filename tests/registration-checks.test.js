@@ -6,19 +6,20 @@ const api = fs.readFileSync("js/api.js","utf8");
 function setup() {
   const actor={id:"staff",role:"staff",sid:"B000000001"};
   const student={id:"student",role:"single",sid:"B000000002"};
-  const c={id:"course",mode:"lottery",sessions:[{date:"2027-01-01",id:"past"}]};
+  const c={id:"course",mode:"first",sessions:[{date:"2027-01-01",id:"past"}]};
   const r={id:"spring",published:false};
   const db={users:[actor,student],applications:[],decisions:[{roundId:r.id,sid:student.sid,decision:"member"}]};
-  const ctx={today:()=>"2027-01-02",currentUserId:()=>actor.id,effectiveRole:u=>u.role,
+  const ctx={sessionOpen:s=>s.date>="2027-01-02",today:()=>"2027-01-02",currentUserId:()=>actor.id,effectiveRole:u=>u.role,
     allClasses:()=>[c],currentRound:()=>r,roundState:()=>"open",setTimeout:fn=>fn(),
     Store:{all:k=>db[k],get:()=>actor,setSetting:(_,v)=>Object.assign(r,v)}};
   vm.runInNewContext(api+"\nthis.api=Api",ctx);
   return {ctx,db,actor,student,r};
 }
-test("跨日後不接受舊頁面的遞補或登記抽籤",async()=>{
+test("跨日後不接受舊頁面的遞補，且移除抽籤操作",async()=>{
   const {ctx}=setup();
   assert.equal((await ctx.api.staffPromote("past")).code,"session_over");
-  assert.equal((await ctx.api.lotteryEnter("past")).code,"session_over");
+  assert.equal(ctx.api.lotteryEnter,undefined);
+  assert.equal(ctx.api.staffRunLottery,undefined);
 });
 test("幹部不能送出社員申請，截止前不能公布",async()=>{
   const {ctx,r}=setup();

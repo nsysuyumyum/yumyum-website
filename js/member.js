@@ -49,7 +49,11 @@ function allClasses() { return Store.all("classes"); }
 function findClass(id) { return allClasses().find(c => c.id === id); }
 /* 保留名額 24 小時內要完成（付費的要匯款並送出末五碼），超過自動取消，需要重新報名 */
 const HOLD_HOURS = 24;
-const holdExpiry = r => new Date(new Date(r.createdAt).getTime() + HOLD_HOURS * 3600e3);
+function holdExpiry(r) {
+  const s = findClass(r.classId)?.sessions.find(x=>x.id===r.sessionId);
+  const limit = Date.parse(r.createdAt) + HOLD_HOURS * 3600e3;
+  return new Date(s ? Math.min(limit, Date.parse(sessionEnd(s)+":00+08:00")) : limit);
+}
 const holdExpired = r => r.status === "held" && holdExpiry(r).getTime() <= Date.now() + serverOffset;
 const localIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 const holdUntil = r => fmtDate(taipeiTime(holdExpiry(r).getTime()));
@@ -95,7 +99,7 @@ function currentUser() {
   const u = { ...raw, role: effectiveRole(raw), savedRole: raw.role };
   const registrations = activeRegs().filter(r => r.userId === u.id).map(r => {
     const c = findClass(r.classId);
-    const past = c && lastDate(c) < today();
+    const past = c && c.sessions.some(s=>s.id===r.sessionId && !sessionOpen(s));
     return { ...r, status: past && r.status === "confirmed" ? "done" : r.status };
   });
   return { ...u, roles: [u.role], registrations };
@@ -133,21 +137,29 @@ function openDate(c, i) {
   return c.memberOpen || c.publicOpen;
 }
 function phaseOf(c) {
-  if (lastDate(c) < today()) return "done";
+  if (c.sessions?.length && !openSessions(c).length) return "done";
   if (!hasSignup(c)) return "info";
-  // 沒有報名截止時間：開放後一直到上課，額滿為止
+  // 以各場次結束時間判斷是否還能報名。
   let ph = "soon";
   tiersFor(c).forEach((t, i) => { if (openDate(c, i) <= NOW()) ph = t.role; });
   return ph;
 }
 const phaseIndex = c => tierIndex(phaseOf(c)); // soon/done → -1
-const openSessions = c => c.sessions.filter(s => s.date >= today());   // 已經上過的場次不能再報
+const openSessions = c => c.sessions.filter(sessionOpen);
+// 舊資料未填時間時沿用台灣當日結束。僅有一個時間時以該時刻截止。
+function sessionEnd(s) {
+  const match = (s.time || "").trim().match(/(?:^|[-–—~～至]\s*)((?:[01]?\d|2[0-3]):[0-5]\d)$/);
+  return s.date + "T" + (match ? match[1].padStart(5,"0") : "24:00");
+}
+function sessionOpen(s) {
+  return s.date === today() ? NOW() < sessionEnd(s) : s.date > today();
+}
 function hasQueue(s) {
   if (typeof Backend !== "undefined" && Backend.live) return !!Backend.seats[s.id]?.has_waitlist;
   return Store.all("waitlist").some(w => w.sessionId === s.id && w.status === "waiting");
 }
-const onlyWait = (c, s) => c.mode !== "lottery" && (hasQueue(s) || remaining(s) <= 0);
-const allFull = c => c.mode !== "lottery" && openSessions(c).length > 0 && openSessions(c).every(s => onlyWait(c, s));
+const onlyWait = (c, s) => (hasQueue(s) || remaining(s) <= 0);
+const allFull = c => openSessions(c).length > 0 && openSessions(c).every(s => onlyWait(c, s));
 function feeFor(c, role) {
   const pays = role === "member" ? c.memberPays : role === "single" ? c.singlePays !== false : role === "general" && c.generalPays !== false;
   return pays ? Math.max(0, Number(c.fee) || 0) : 0;
@@ -220,7 +232,7 @@ function sessionTable(c, showRemain, compact = false) {
     <div class="schedule-line">
       <span>${sessionIcons.date}${fmtDate(s.date)}　${esc(s.time || "時間待定")}</span>
       <span>${sessionIcons.place}${esc(s.place || "地點待定")}</span>
-      ${!compact && hasQueue(s) ? '<div class="session-seats">僅開放候補</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
+      ${!compact && !sessionOpen(s) ? '<div class="session-seats">已結束</div>' : !compact && hasQueue(s) ? '<div class="session-seats">僅開放候補</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
     </div>`).join("")}</div>`;
 }
 
@@ -229,18 +241,16 @@ function signupSteps(step) {
     `<li${i === step ? ' aria-current="step"' : ""}>${i + 1} ${label}</li>`).join("")}</ol>`;
 }
 function regForm(c, user, role) {
-  const fee = feeFor(c, role), lottery = c.mode === "lottery";
+  const fee = feeFor(c, role);
   const opts = openSessions(c).filter(s => !onlyWait(c, s)).map(s => {
     const left = remaining(s);
     return `<label class="session-pick" data-pick="${esc(s.id)}"><input type="radio" name="session" value="${esc(s.id)}" required>
-      <span><b>${sessionSummary(s)}</b></span><em>${lottery ? `名額 ${s.capacity} 位` : `<span data-left="${esc(s.id)}">剩 ${left} 位</span>`}</em></label>`;
+      <span><b>${sessionSummary(s)}</b></span><em><span data-left="${esc(s.id)}">剩 ${left} 位</span></em></label>`;
   }).join("");
-  return `${lottery ? "" : signupSteps(0)}<form id="reg-form" class="reg-form" data-mode="${lottery ? "lottery" : "first"}">
+  return `${signupSteps(0)}<form id="reg-form" class="reg-form">
     <div class="form-row"><label>選擇場次<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
-    <p class="form-hint" style="margin-bottom:12px">${lottery
-      ? `🎲 這${c.type === "class" ? "堂社課" : "個活動"}採<b>登記後抽籤</b>：${siteCopy("signup","lottery")}抽中後 ${HOLD_HOURS} 小時內完成報名${fee ? "與匯款" : ""}。`
-      : `${siteCopy("signup","reserve")}，${HOLD_HOURS} 小時內${fee ? `匯款（NT$${fee}）並送出末五碼、匯款日期及時間` : "填共同參與人送出"}，逾期自動取消、需要重新報名。`}</p>
-    <button class="btn" type="submit" id="reg-submit" style="width:100%;justify-content:center">${lottery ? "登記抽籤 →" : "保留名額 →"}</button>
+    <p class="form-hint" style="margin-bottom:12px">${siteCopy("signup","reserve")}，請在 ${HOLD_HOURS} 小時內且場次結束前${fee ? `匯款（NT$${fee}）並送出末五碼、匯款日期及時間` : "填共同參與人送出"}，逾期自動取消、需要重新報名。</p>
+    <button class="btn" type="submit" id="reg-submit" style="width:100%;justify-content:center">保留名額 →</button>
     <div class="reg-msg" id="reg-msg" role="status" aria-live="polite"></div>
   </form>`;
 }
@@ -323,7 +333,7 @@ function regResultHTML(c, reg, user) {
         <div class="form-row"><label for="friends">共同參與人</label>
           <input id="friends" name="friends" value="${esc(reg.friends || "")}" placeholder="想同組的人：姓名或學號，多人用頓號隔開；沒有可以空白">
           <span class="form-hint">${siteCopy("signup","friends")}</span></div>
-        ${fee ? "" : `<p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（保留名額後 ${HOLD_HOURS} 小時），逾期會自動取消，需要重新報名。</p>`}
+        ${fee ? "" : `<p class="form-hint" style="margin-bottom:12px">請於 <b>${holdUntil(reg)}</b> 前送出（最長 ${HOLD_HOURS} 小時，以場次結束為限），逾期會自動取消，需要重新報名。</p>`}
         <button class="btn" type="submit" id="done-submit" style="width:100%;justify-content:center">${fee ? "送出繳費資料，等待對帳 →" : "完成報名 →"}</button>
         <div class="reg-msg" id="done-msg" role="status" aria-live="polite"></div>
       </form>${cancel}`;
@@ -346,7 +356,7 @@ function actionBox(c, user) {
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   const expired = latest?.cancelReason === "expired" && !user.registrations.some(r => r.classId === c.id);
   return expired && phaseOf(c) !== "done"
-    ? `<p class="reg-msg" style="margin:0 0 12px"><b>你之前保留的名額超過 ${HOLD_HOURS} 小時沒有完成，已自動取消，請重新報名。</b></p>${html}` : html;
+    ? `<p class="reg-msg" style="margin:0 0 12px"><b>你之前保留的名額已逾期或場次已結束，已自動取消，請重新報名。</b></p>${html}` : html;
 }
 function actionBoxInner(c, user) {
   const ph = phaseOf(c);
@@ -358,13 +368,6 @@ function actionBoxInner(c, user) {
   if (!c.sessions.length) return `<p>${siteCopy("signup","later")}</p>`;
   if (reg) return regResultHTML(c, reg, user);
   if (!user) return `<p>${siteCopy("signup","guest")}</p><p style="margin-top:14px"><a class="btn" href="${loginLink()}">用 Google 登入 →</a></p>`;
-  const entry = Store.all("lottery").find(e => e.classId === c.id && e.userId === user.id);
-  if (entry) {
-    const s = c.sessions.find(x => x.id === entry.sessionId) || {};
-    if (entry.result === "won") return "<p>中籤名額已取消。如需協助，請聯絡幹部。</p>";
-    return entry.result === "lost" ? `<p><span class="event-status closed">未抽中</span></p><p style="margin-top:10px">很可惜這次沒抽中 ${sessionSummary(s)} 場次，下次再試試！</p>`
-      : `<p><span class="event-status soon">已登記抽籤</span></p><p style="margin-top:10px">你登記了 <b>${sessionSummary(s)}</b>，截止後抽籤，結果會寄信通知並顯示在這裡。</p>`;
-  }
   const waiting = Store.all("waitlist").find(w => w.classId === c.id && w.userId === user.id && w.status === "waiting");
   if (waiting) {
     const s = c.sessions.find(x => x.id === waiting.sessionId) || {};
@@ -378,7 +381,7 @@ function actionBoxInner(c, user) {
     const at = openDate(c, my);
     return `<p>你是 <b>${ROLE[role].label}</b>，報名時間是 <b>${fmtDate(at?.length === 10 ? at + "T00:00" : at)}</b> 起。</p>
       ${countdownHTML(at)}
-      <p class="form-hint" style="margin-top:8px">開放順序：${tiersFor(c).map(t => t.label).join(" → ")}，名額是前面報名後剩下的位子${c.mode === "lottery" ? "（這次採登記後抽籤，不用搶）" : "，先報先贏"}。時間到按鈕會自動出現，不用重新整理。</p>`;
+      <p class="form-hint" style="margin-top:8px">開放順序：${tiersFor(c).map(t => t.label).join(" → ")}，名額是前面報名後剩下的位子，先報先贏。時間到按鈕會自動出現，不用重新整理。</p>`;
   }
   if (feeFor(c, role) && !bankReady()) return bankNotice();
   const blocked = openSessions(c).filter(s => onlyWait(c, s));
@@ -400,14 +403,12 @@ const REG_MSG = {
   login_required: "請先登入",
   profile_incomplete: "請先到 Profile 補上學號",
   not_open: "還沒到你的報名時間",
-  expired: `超過 ${HOLD_HOURS} 小時沒有完成，名額已自動取消，請重新報名`,
+  expired: `已超過保留期限，名額已取消。已匯款請聯絡幹部`,
   session_over: "這個場次已經結束了",
   members_only: "此帳號無法報名這場活動。",
   already_registered: "你已經報名過這堂了",
   already_waiting: "你已經在候補名單裡了",
-  already_entered: "你已經登記過抽籤了",
   not_found: "找不到這個場次，請重新整理",
-  use_lottery: "這次採抽籤，請重新整理頁面",
   last5_required: "請填寫匯款帳號末五碼（5 位數字）",
   before_hold: "匯款時間不能早於保留名額的時間",
   transfer_at_required: "請填寫匯款時間（日期、時、分），不能晚於現在",

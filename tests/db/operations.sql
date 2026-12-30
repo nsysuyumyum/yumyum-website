@@ -26,6 +26,7 @@ begin
   if public.club_operations('test',staff_id)->>'code' is distinct from 'sending' then raise exception 'switch while sending'; end if;
   perform public.club_mail_worker(secret_key,'sent',(job->>'id')::uuid);
   insert into public.registrations(class_id,session_id,kind,status,user_id) values('ops','ops1','single','confirmed',(select id from auth.users where email='u33@t'));
+  perform public.club_operations('test',staff_id);
   job:=public.club_mail_worker(secret_key,'claim');
   if job->>'to' is distinct from 'u33@t' then raise exception 'live route'; end if;
   perform public.club_mail_worker(secret_key,'sent',(job->>'id')::uuid);

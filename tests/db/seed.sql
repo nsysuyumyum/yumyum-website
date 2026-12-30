@@ -23,9 +23,9 @@ insert into public.classes (id, type, title, signup, members_only, member_open, 
 values ('vip', 'event', '社員限定', true, true, now() - interval '2 hour', now() - interval '1 hour', 150);
 insert into public.sessions (id, class_id, date, capacity) values ('vip1', 'vip', current_date + 9, 2);
 
--- 抽籤社課
+-- 場次截止測試
 insert into public.classes (id, type, title, mode, member_open, single_open, public_open, fee)
-values ('lot', 'event', '抽籤測試', 'lottery', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300);
+values ('lot', 'event', '時段測試', 'first', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300);
 update public.classes set signup = true where id = 'lot';
 insert into public.sessions (id, class_id, date, capacity) values ('lot1', 'lot', current_date + 10, 10);
 

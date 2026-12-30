@@ -272,7 +272,7 @@ async function renderMailDelivery(root) {
       <p>${data.recipient ? `測試信只寄至 ${esc(receiver?.email || "已失效的帳號（停止寄送）")}` : "通知會寄給實際收件人。"}</p>
       <label>指定幹部信箱<select data-recipient><option value="">請選擇已驗證的幹部信箱</option>
       ${data.choices.map(x=>`<option value="${esc(x.id)}" ${x.id===data.recipient?"selected":""}>${esc(x.name)} · ${esc(x.email)}</option>`).join("")}</select></label>
-      <p class="form-hint">啟用後，尚未寄出的正式通知及新通知會改寄指定信箱。已排入的測試信不會轉寄社員。手動在 Gmail 撰寫的信件不受此設定影響。</p>
+      <p class="form-hint">只影響切換後新增的通知。已排入的正式信仍會寄給社員，測試信也保留原收件人。手動在 Gmail 撰寫的信件不受此設定影響。</p>
       <div class="admin-toolbar"><button type="button" class="btn-sm dark" data-mode="test">${data.recipient?"更新測試信箱":"開啟測試模式"}</button>
       ${data.recipient?'<button type="button" class="btn-sm" data-mode="live">恢復正式寄信</button>':""}</div></details>`;
   }
@@ -288,7 +288,7 @@ async function renderMailDelivery(root) {
     const picker = root.querySelector("[data-recipient]");
     const test = btn.dataset.mode==="test";
     if (test && !picker.value) return toast("請先選擇幹部信箱");
-    if (!await confirmAction("調整寄信模式", "確認切換", test ? `確定將待寄及新通知改寄至 ${picker.selectedOptions[0].textContent}？` :
+    if (!await confirmAction("調整寄信模式", "確認切換", test ? `已排入的正式通知仍會寄給原收件人。確定只將新通知改寄至 ${picker.selectedOptions[0].textContent}？` :
         "確定恢復正式寄信？新通知將寄給實際收件人。")) return;
     root.setAttribute("aria-busy","true");
     try {

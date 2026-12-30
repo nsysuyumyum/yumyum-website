@@ -113,8 +113,8 @@ begin
     where state='sending' and updated_at<now()-interval '15 minutes';
   for j in select q.* from club_private.mail_jobs q where state='queued'
     and (kind<>'held' or not exists (
-      select from public.registrations h where h.id=q.source_id and h.status='held' and h.fee>0
-        and h.created_at+public.hold_window()>now()+interval '6 hours'))
+      select from public.registrations h join public.sessions hs on hs.id=h.session_id where h.id=q.source_id and h.status='held' and h.fee>0
+        and least(h.created_at+public.hold_window(),public.session_end_tw(hs.date,hs.time))>now()+interval '6 hours'))
     and (p_results or kind not in ('published','offer','finalized'))
     order by case when kind='finalized' then 2 when kind in ('published','offer') then 1 else 0 end,created_at limit 30 for update skip locked
   loop
@@ -134,13 +134,13 @@ begin
     else
       select jsonb_build_object('to',u.email,'title',c.title,'classId',c.id,'date',s.date,
         'time',s.time,'place',s.place,'fee',r.fee,'deadline',
-        to_char((r.created_at+public.hold_window()) at time zone 'Asia/Taipei','YYYY/MM/DD HH24:MI'))
+        to_char((least(r.created_at+public.hold_window(),public.session_end_tw(s.date,s.time))) at time zone 'Asia/Taipei','YYYY/MM/DD HH24:MI'))
       into payload from public.registrations r join public.classes c on c.id=r.class_id
       join public.sessions s on s.id=r.session_id and s.class_id=c.id
       join auth.users u on u.id=r.user_id and u.email_confirmed_at is not null
       where r.id=j.source_id and s.date >= (now() at time zone 'Asia/Taipei')::date
         and ((j.kind='confirmed' and r.status='confirmed') or
-          ( (j.kind='promoted' or (j.kind='held' and r.fee>0 and r.created_at+public.hold_window()<=now()+interval '6 hours')) and r.status='held' and r.created_at+public.hold_window()>now()));
+          ( (j.kind='promoted' or (j.kind='held' and r.fee>0 and least(r.created_at+public.hold_window(),public.session_end_tw(s.date,s.time))<=now()+interval '6 hours')) and r.status='held' and least(r.created_at+public.hold_window(),public.session_end_tw(s.date,s.time))>now()));
     end if;
     test_id := (to_jsonb(j)->>'test_recipient')::uuid;
     if test_id is not null and payload is not null then

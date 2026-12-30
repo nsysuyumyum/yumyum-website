@@ -16,7 +16,7 @@ test("中選草稿沿用申請匯出欄位、答案及草稿結果", () => {
   vm.runInNewContext(source.slice(source.indexOf("function appCols("),source.indexOf("function feeCols(")) +
     source.slice(source.indexOf("  function refreshCandidates()"),source.indexOf("  if (preview)")) + "\nrefreshCandidates();",ctx);
   assert.equal(captured.id,"winner-preview");
-  assert.deepEqual(Array.from(captured.cols,c=>c.label),["申請時間","姓名","學號","系級","Email","問題","匯入的結果"]);
+  assert.deepEqual(Array.from(captured.cols,c=>c.label),["姓名","申請時間","學號","系級","Email","問題","匯入的結果"]);
   assert.equal(captured.cols[5].text(captured.rows[0]),"答案");
   assert.equal(captured.cols[6].text(captured.rows[0]),"學期社員");
   assert.equal(captured.rows.length,1);

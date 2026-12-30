@@ -44,7 +44,7 @@ for section in ("home", "login", "member", "signup"):
     for m in re.finditer(r'(\w+):\["([^"]+)","((?:[^"\\]|\\.)*)"', block):
         key, label, value = m.groups()
         entry = f"**{section}.{key}**（{label}）{value.replace(chr(92)+'n', '／')}"
-        required = section == "member" and key in {"system","pending","overdue","chosen","member"} or section == "signup" and key in {"reserve","lottery","queue","pay","review","change"} or section == "login" and key == "note" or section == "home" and key == "noAlbumDetail"
+        required = section == "member" and key in {"system","pending","overdue","chosen","member"} or section == "signup" and key in {"reserve","queue","pay","review","change"} or section == "login" and key == "note" or section == "home" and key == "noAlbumDetail"
         out.append("- " + (highlight(entry) if required else entry))
     out.append("")
 out += ["## 其他可能被視為提示的文字", "",

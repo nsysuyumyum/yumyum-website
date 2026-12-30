@@ -184,14 +184,14 @@ function copyEvent(source) {
   const editor = openEditor({title:"複製活動", fields, value, saveLabel:"建立新活動", onSave:out=>{
     if (out.sessions.some(s=>s.date<today())) { toast("新活動的日期不可早於今天"); return false; }
     const id = "c"+crypto.randomUUID();
-    Store.insert("classes", {id, type:source.type, signup:source.signup, mode:source.mode,
+    Store.insert("classes", {id, type:source.type, signup:source.signup, mode:"first",
       membersOnly:!!source.membersOnly, art:source.art, tone:source.tone, ...out});
     if (!storageOk()) return false;
     go(`event-detail.html?id=${encodeURIComponent(id)}`);
   }});
   const first = editor.querySelector("[data-date]");
   first.closest("fieldset").parentElement.before(Object.assign(document.createElement("p"), {className:"form-hint copy-hint",
-    textContent:"選擇首場日期後會帶入其他場次與報名時間，可再調整。不複製報名、候補、抽籤或分組名單。"}));
+    textContent:"選擇首場日期後會帶入其他場次與報名時間，可再調整。不複製報名、候補或分組名單。"}));
   if (!base) return;
   const dates = [...editor.querySelectorAll("[data-date]")];
   const shifted = new Map();
@@ -241,8 +241,9 @@ function renderClassStaff() {
   const rows = all.filter(r => (rosterState.session === "all" || r.sessionId === rosterState.session) && (!rosterState.pendingOnly || r.status === "reviewing"))
     .sort((a, b) => a.sessionId.localeCompare(b.sessionId) || String(a.group).localeCompare(String(b.group), undefined, { numeric: true }) || a.name.localeCompare(b.name));
   const cols = [
+    { key: "name", label: "姓名", width: "6em" },
     { key: "sessionId", label: "場次", type: "select", options: sessOpts, text: r => optLabel(sessOpts, r.sessionId) },
-    { key: "name", label: "姓名", width: "6em" }, { key: "sid", label: "學號", width: "8em" }, { key: "dept", label: "系級", width: "6em" },
+    { key: "sid", label: "學號", width: "8em" }, { key: "dept", label: "系級", width: "6em" },
     { key: "kind", label: "身分", type: "select", options: KIND_OPTS, text: r => optLabel(KIND_OPTS, r.kind) },
     { key: "friends", label: "共同參與人", width: "9em" }, { key: "last5", label: "末五碼", width: "4.5em" },
     { key: "transferAt", label: "匯款時間", type: "view", text: r => fmtTransfer(r.transferAt) },
@@ -269,7 +270,7 @@ function renderClassStaff() {
 
     ${articleHTML(c.desc)}
     ${hasPayingTier(c) && !bankReady() ? bankNotice(true) : ""}
-    <p class="form-hint" style="margin-top:8px">各身分開放：${tiersFor(c).map((t, i) => `${t.label} ${fmtDate(openDate(c, i))}`).join("　→　")}　｜　額滿為止；保留名額後 ${HOLD_HOURS} 小時內沒完成會自動取消</p>
+    <p class="form-hint" style="margin-top:8px">各身分開放：${tiersFor(c).map((t, i) => `${t.label} ${fmtDate(openDate(c, i))}`).join("　→　")}　｜　場次結束即停止報名，名額最多保留 ${HOLD_HOURS} 小時</p>
 
     <h4 class="staff-h">場次與名額</h4>
     ${editableTable("sessions", sessCols, c.sessions, { empty: "還沒有場次" })}
@@ -282,7 +283,7 @@ function renderClassStaff() {
       <span class="spacer"></span>${exportButtons("roster")}
     </div>
     <div class="stat-row"><div><b>${live.length}<small>/${cap}</small></b>已佔名額／總名額</div><div><b>${live.filter(r => r.status === "confirmed").length}</b>報名成功</div>${KIND_OPTS.map(([k, l]) => `<div><b>${n(k)}</b>${l}</div>`).join("")}<div><b>${held.length}</b>待完成</div><div><b>${pending.length}</b>待對帳</div></div>
-    <p class="form-hint" style="margin:6px 0 10px">對帳：請核對銀行入帳金額、匯款時間及末五碼，再按「確認收款」。確認後才會完成報名並排入寄信佇列。「保留名額・待完成」超過 ${HOLD_HOURS} 小時會自動取消並釋出名額，不用手動處理。</p>
+    <p class="form-hint" style="margin:6px 0 10px">對帳：請核對銀行入帳金額、匯款時間及末五碼，再按「確認收款」。確認後才會完成報名並排入寄信佇列。「保留名額・待完成」滿 ${HOLD_HOURS} 小時或場次結束時會自動取消並釋出名額，不用手動處理。</p>
     ${rosterState.pendingOnly ? `<div id="pending-list" tabindex="-1">${pending.map(r => `
       <div class="payment-summary">
         <strong>${esc(r.name)} · NT$${Number(r.fee)}</strong>
@@ -293,7 +294,6 @@ function renderClassStaff() {
     ${editableTable("registrations", cols, rows, { empty: rosterState.pendingOnly ? "沒有待對帳 🎉" : "還沒有人報名", rowClass: r => r.status === "cancelled" ? "muted" : r.status === "reviewing" ? "review" : r.status === "held" ? "held" : "" })}
 
     ${waitlistPanel(c)}
-    ${c.mode === "lottery" ? lotteryPanel(c) : ""}
 
     <div class="two-col" style="margin-top:18px">
       <form id="add-reserved" class="sub-panel">
@@ -321,6 +321,8 @@ function renderClassStaff() {
   const checkSeat = (sessionId, sid, id) => {
     const session = c.sessions.find(x => x.id === sessionId);
     const others = activeRegs().filter(x => x.classId === c.id && x.id !== id);
+    const original = id && Store.get("registrations",id);
+    if (session && !sessionOpen(session) && (!original || original.sessionId !== sessionId || original.status === "cancelled")) return "場次已結束";
     if (!session || others.filter(x => x.sessionId === sessionId).length >= session.capacity) return "場次已滿，請更換場次";
     if (sid && others.some(x => (x.sid || "").toUpperCase() === sid)) return "這個學號已報名本活動";
   };
@@ -335,6 +337,7 @@ function renderClassStaff() {
       if (t === "registrations" && ["sessionId","status","sid"].includes(k)) {
         const row = { ...Store.get(t, id), [k]: v };
         if (row.status !== "cancelled") {
+          if (k === "status" && v === "held" && !openSessions(c).some(s=>s.id===row.sessionId)) return "場次已結束";
           const problem = checkSeat(row.sessionId, (row.sid || "").toUpperCase(), id);
           if (problem) return problem;
         }
@@ -351,7 +354,7 @@ function renderClassStaff() {
       const record = t === "registrations" && Store.get(t,id);
       if (record?.fee > 0 && ["confirmed","reviewing"].includes(record.status)) return "請保留已付款或待對帳的報名紀錄";
       if (t !== "sessions") return true;
-      if (["registrations","waitlist","lottery"].some(t=>Store.all(t).some(r=>r.sessionId===id))) return "這個場次已有報名、候補或抽籤紀錄，請保留場次";
+      if (["registrations","waitlist"].some(t=>Store.all(t).some(r=>r.sessionId===id))) return "這個場次已有報名或候補紀錄，請保留場次";
       if (c.sessions.length <= 1) return "至少要留一個場次；要改時間請直接修改這個場次";
       c.sessions = c.sessions.filter(s => s.id !== id); Store.save(); return false;
     },
@@ -362,7 +365,7 @@ function renderClassStaff() {
     onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); },
     onDelete: () => {
       if (all.some(r => r.status !== "cancelled")) { toast("已經有人報名，請先取消所有報名再刪除"); return; }
-      if (all.length || ["waitlist","lottery"].some(t => Store.all(t).some(x => x.classId === c.id))) return toast("已有報名、候補或抽籤紀錄，無法刪除");
+      if (all.length || Store.all("waitlist").some(x => x.classId === c.id)) return toast("已有報名或候補紀錄，無法刪除");
       Store.remove("classes",c.id); go("event.html");
     },
   }));
@@ -428,7 +431,7 @@ function renderClassStaff() {
     if (!u || w.status !== "waiting") return toast("候補名單已變更，請重新整理");
     if (feeFor(c, effectiveRole(u)) > 0 && !bankReady()) return toast("請先完成收款設定");
     const panel = b.closest(".sub-panel");
-    if (!await confirmAction("候補遞補", "確認遞補", `確定遞補 ${u.name}（${u.sid}）至 ${panel.querySelector("b").textContent}？\n系統將保留名額 ${HOLD_HOURS} 小時並自動寄送通知信。`)) return;
+    if (!await confirmAction("候補遞補", "確認遞補", `確定遞補 ${u.name}（${u.sid}）至 ${panel.querySelector("b").textContent}？\n系統將自動寄送通知信。名額最多保留 ${HOLD_HOURS} 小時，以場次結束為限。`)) return;
     panel.querySelectorAll("[data-promote]").forEach(btn => btn.disabled = true);
     try {
       const r = await Api.staffPromote(w.sessionId, w.id);
@@ -440,19 +443,6 @@ function renderClassStaff() {
       toast("無法確認遞補結果，請重新整理查看名單");
     }
   }));
-  const runLot = box.querySelector("[data-run-lottery]");
-  if (runLot) runLot.addEventListener("click", async () => {
-    if (!bankReady() && Store.all("lottery").some(entry => {
-      if (entry.classId !== c.id || entry.result !== "pending" || !openSessions(c).some(s => s.id === entry.sessionId)) return false;
-      const u = Store.get("users", entry.userId);
-      return feeFor(c, u ? effectiveRole(u) : "general") > 0;
-    })) return toast("請先完成收款設定");
-    if (!await confirmAction("執行抽籤", "開始抽籤", `確定為「${c.title}」執行抽籤？`)) return;
-    runLot.disabled = true;
-    const r = await Api.staffRunLottery(c.id);
-    toast(`抽籤完成：抽中 ${r.won} 人、未抽中 ${r.lost} 人（之後會自動寄信通知）`);
-    rerender();
-  });
   box.querySelector("#add-reserved").addEventListener("submit", async e => {
     e.preventDefault();
     const f = e.target, btn = f.querySelector("button"), name = f.name.value.trim();
@@ -477,23 +467,13 @@ function waitlistPanel(c) {
   const rows = Store.all("waitlist").filter(w => w.classId === c.id && w.status === "waiting");
   if (!rows.length) return `<h4 class="staff-h">候補名單</h4><p class="form-hint">目前沒有人候補。額滿後報名的人可以加入候補，名額釋出後在這裡手動遞補。</p>`;
   return `<h4 class="staff-h">候補名單（${rows.length}）</h4>
-    <p class="form-hint" style="margin-bottom:8px">有候補者時，釋出的名額不開放直接報名。請選擇要遞補的成員。確認後系統會自動寄信，並保留名額 ${HOLD_HOURS} 小時。</p>
+    <p class="form-hint" style="margin-bottom:8px">有候補者時，釋出的名額不開放直接報名。請選擇要遞補的成員。確認後系統會自動寄信，名額最多保留 ${HOLD_HOURS} 小時，以場次結束為限。</p>
     <div class="wait-grid">${c.sessions.map(s => {
       const q = rows.filter(w => w.sessionId === s.id).map(w => ({ w, u: Store.get("users", w.userId) })).filter(x => x.u)
         .sort((a, b) => a.w.createdAt.localeCompare(b.w.createdAt));
-      const disabled = s.date < today() ? "場次已結束" : remaining(s) <= 0 ? "沒有空位" : "";
+      const disabled = !sessionOpen(s) ? "場次已結束" : remaining(s) <= 0 ? "沒有空位" : "";
       return `<div class="sub-panel"><b>${sessionSummary(s)}</b>　剩 ${remaining(s)} 位・候補 ${q.length} 人
         <ul class="wait-list">${q.map(({ w, u }) => `<li><span>${esc(u.name)} <span class="badge role-${ROLE[u.role].cls}">${ROLE[u.role].label}</span><br><small>${esc(u.sid)}</small></span>
           <button class="btn-sm dark" type="button" data-promote="${esc(w.id)}" aria-label="遞補 ${esc(u.name)} ${esc(u.sid)}" ${disabled ? `disabled title="${disabled}"` : ""}>遞補</button></li>`).join("") || "<li class='form-hint'>沒有人</li>"}</ul></div>`;
     }).join("")}</div>`;
-}
-function lotteryPanel(c) {
-  const entries = Store.all("lottery").filter(e => e.classId === c.id);
-  const activeIds = new Set(openSessions(c).map(s => s.id));
-  const pending = entries.filter(e => e.result === "pending" && activeIds.has(e.sessionId)).length;
-  return `<h4 class="staff-h">抽籤（登記 ${entries.length} 人）</h4>
-    <div class="sub-panel">${c.sessions.map(s => `${fmtDate(s.date)}：登記 ${entries.filter(e => e.sessionId === s.id).length} 人／名額 ${s.capacity}`).join("<br>")}
-      <p class="form-hint" style="margin:8px 0">報名截止後按「執行抽籤」：每個場次依身分順序（學期社員 → 單堂社員 → 非社員），同一級隨機抽，抽到名額滿為止。抽中的人會先保留名額，再自己完成報名（付費的要匯款）。</p>
-      ${pending ? `<button class="btn-sm caramel" data-run-lottery type="button">執行抽籤（${pending} 人待抽）</button>` : `<span class="form-hint">${entries.length ? "沒有可抽籤的未結束場次" : "還沒有人登記"}</span>`}
-    </div>`;
 }

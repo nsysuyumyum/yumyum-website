@@ -654,9 +654,9 @@ const PAGES = {
       const data = rows.map(c => ({ session: (c[0] || "").trim(), id: (c[1] || "").trim(), name: (c[2] || "").trim(), friends: c.slice(3).join("、") }));
       const size = +$("#g-size").value || 4;
       const result = Grouping.makeGroupsBySession(data, { groupSize: size });
-      const tsv = ["場次\t組別\t學號\t姓名"];
+      const tsv = ["姓名\t場次\t組別\t學號"];
       out.innerHTML = result.map(s => {
-        s.groups.forEach((g, i) => g.forEach(p => tsv.push(sheetLine([s.session, `第 ${i + 1} 組`, p.id, p.name]))));
+        s.groups.forEach((g, i) => g.forEach(p => tsv.push(sheetLine([p.name, s.session, `第 ${i + 1} 組`, p.id]))));
         return `<div class="article" style="max-width:none;margin-bottom:20px">
           <div class="article-head"><h1>${esc(s.session)}　<small style="font-size:1rem;color:var(--muted)">${s.groups.reduce((a, g) => a + g.length, 0)} 人・${s.groups.length} 組</small></h1></div>
           <div class="grid grid-4">${s.groups.map((g, i) => `<div class="recipe-note"><strong>第 ${i + 1} 組</strong>（${g.length} 人）<br>${g.map(p => esc(p.name)).join("<br>")}</div>`).join("")}</div>
@@ -719,7 +719,7 @@ function toast(msg) {
   if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
   t.textContent = msg;
   t.dataset.tone = /失敗|錯誤|無法|不足|過期|不能|不可|沒辦法|已經有人|已額滿|已變更|請先|中斷|請勿|必須|請核對/.test(msg) ? "error"
-    : /^(已|寄信模式已)|成功$|已下載$|分組完成|抽籤完成/.test(msg) ? "success" : "note";
+    : /^(已|寄信模式已)|成功$|已下載$|分組完成/.test(msg) ? "success" : "note";
   t.classList.add("show");
   clearTimeout(t._h);
   t._h = setTimeout(() => t.classList.remove("show"), Math.min(10000, Math.max(3600, String(msg).length*125)));

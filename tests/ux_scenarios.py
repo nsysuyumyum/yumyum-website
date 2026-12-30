@@ -76,28 +76,24 @@ def event(case):
         go(t,"event-detail.html?id=gingerbread")
         fits(t)
         box = t.locator("#action-box")
-        if kind in ("pay","free","lottery"):
+        if kind in ("pay","free"):
             t.locator(".session-pick").first.click()
             t.click("#reg-submit")
-            if kind=="lottery":
-                box.get_by_text("已登記抽籤",exact=True).wait_for()
-                assert t.evaluate("Store.all('lottery').length") == 1
-            else:
-                t.wait_for_selector("#done-submit")
-                assert t.locator("#last5").count()==int(kind=="pay")
-                if kind=="pay":
-                    if case["role"]=="general":
-                        for last,date,code in data["invalidPayments"]:
-                            res=t.evaluate("([n,d])=>Api.complete(document.querySelector('#done-form').dataset.reg,'',n,d)",[last,date])
-                            assert not res["ok"] and res["code"]==code,res
-                    t.fill("#last5","００００７")
-                    assert t.input_value("#last5")=="00007"
-                    t.fill("#reg-transfer-date","2026-12-04")
-                    t.fill("[name=transferHour]","12")
-                    t.fill("[name=transferMinute]","00")
-                t.click("#done-submit")
-                t.wait_for_selector("#done-submit",state="detached")
-                assert ("等待幹部對帳" if kind=="pay" else "報名成功") in box.inner_text()
+            t.wait_for_selector("#done-submit")
+            assert t.locator("#last5").count()==int(kind=="pay")
+            if kind=="pay":
+                if case["role"]=="general":
+                    for last,date,code in data["invalidPayments"]:
+                        res=t.evaluate("([n,d])=>Api.complete(document.querySelector('#done-form').dataset.reg,'',n,d)",[last,date])
+                        assert not res["ok"] and res["code"]==code,res
+                t.fill("#last5","００００７")
+                assert t.input_value("#last5")=="00007"
+                t.fill("#reg-transfer-date","2026-12-04")
+                t.fill("[name=transferHour]","12")
+                t.fill("[name=transferMinute]","00")
+            t.click("#done-submit")
+            t.wait_for_selector("#done-submit",state="detached")
+            assert ("等待幹部對帳" if kind=="pay" else "報名成功") in box.inner_text()
         elif kind in ("mixed","queue","full"):
             assert t.locator("#wait-form").count()==1
             assert t.locator(".session-pick").count()==(0 if kind=="full" else 1)

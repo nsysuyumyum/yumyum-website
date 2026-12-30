@@ -16,7 +16,7 @@ function bindRegistration(c) {
     const sid = form.session.value, requestId = form.dataset.rid;
     let res;
     try {
-      res = await callWithRetry(() => form.dataset.mode === "lottery" ? Api.lotteryEnter(sid, requestId) : Api.register(sid, requestId));
+      res = await callWithRetry(() => Api.register(sid, requestId));
     } catch {
       btn.disabled = false; btn.textContent = label;
       msg.innerHTML = `<b>網路不穩，報名沒有送出</b>，請再按一次（不會重複報名）。`;
@@ -197,7 +197,7 @@ function updateRegistration(c, focus = false) {
   bindRegistration(c);
   if (selected && !pick && !focus) {
     const msg = $("#reg-msg") || $("#wait-msg");
-    if (msg) msg.textContent = "原場次已額滿或開放候補，請重新選擇。";
+    if (msg) msg.textContent = "原場次已結束、額滿或開放候補，請重新選擇。";
   }
   if (focus) focusRegistration();
   else if (hadFocus) (active.id && document.getElementById(active.id) || pick || select || box).focus({ preventScroll: true });
@@ -207,7 +207,7 @@ function setupSignupShortcut() {
   shortcutObserver?.disconnect();
   $("#signup-shortcut")?.remove();
   if (!("IntersectionObserver" in window)) return;
-  const label = $("#done-form") ? "繼續完成報名" : $("#reg-form") ? ($("#reg-form").dataset.mode === "lottery" ? "登記抽籤" : "立即報名")
+  const label = $("#done-form") ? "繼續完成報名" : $("#reg-form") ? "立即報名"
     : $("#wait-form") ? "查看候補場次" : $('#action-box a[href^="login.html"]') ? "查看登入與報名" : "";
   if (!label) return;
   const btn = document.createElement("button");
@@ -263,15 +263,16 @@ async function refreshSeats(c, generation = seatGeneration) {
 function startSeatPolling(c) {
   stopSeatPolling();
   const generation = seatGeneration;
-  let date = today();
+  const availability = () => openSessions(c).map(s=>s.id).join(",");
+  let available = availability();
   function schedule() {
     if (generation !== seatGeneration || !hasSignup(c) || ["done", "info"].includes(phaseOf(c))) return;
     seatTimer = setTimeout(async () => {
       if (generation !== seatGeneration) return;
       if (!document.hidden) {
-        if (date !== today() && !$("#action-box button:disabled")) {
-          date = today();
-          if ($("#reg-form") || $("#wait-form")) updateRegistration(c);
+        if (available !== availability() && !$("#action-box button:disabled")) {
+          available = availability();
+          if ($("#reg-form") || $("#wait-form") || ($("#done-form") && !openSessions(c).some(s=>s.id===Store.get("registrations",$("#done-form").dataset.reg)?.sessionId))) updateRegistration(c);
           else updateEventSummary(c);
         }
         if (phaseOf(c) !== "done" && !$("#action-box button:disabled")) await refreshSeats(c, generation);

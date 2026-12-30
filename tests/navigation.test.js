@@ -66,5 +66,6 @@ test("幹部一般瀏覽只查本人，管理頁仍載入對應的權限與名�
   assert.ok(members.includes("profiles?select=*"));
   assert.ok(!members.some(p => p.startsWith("classes?")));
   const activity = await requests("event-detail", true);
-  for (const t of ["registrations", "waitlist", "lottery_entries"]) assert.ok(activity.includes(t + "?select=*"));
+  assert.ok(!activity.some(p=>p.startsWith("lottery_entries")));
+  for (const t of ["registrations", "waitlist"]) assert.ok(activity.includes(t + "?select=*"));
 });

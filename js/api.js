@@ -68,13 +68,12 @@ const Api = (function () {
       const [c, s] = findSession(sessionId);
       if (!s) return { ok: false, code: "not_found" };
       const err = eligible(c, p); if (err) return err;
-      if (s.date < today()) return { ok: false, code: "session_over" };
-      if (c.mode === "lottery") return { ok: false, code: "use_lottery" };
+      if (!sessionOpen(s)) return { ok: false, code: "session_over" };
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
       if (queued(s.id)) return { ok: false, code: "waitlist_only" };
       const cnt = active().filter(r => r.sessionId === s.id).length;
       if (cnt >= s.capacity) {
-        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id && !queued(x.id) && x.date >= today()).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
+        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id && !queued(x.id) && sessionOpen(x)).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
       }
       const fee = feeFor(c, p.role);
       const r = Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: p.id, name: p.name, sid: p.sid, dept: p.dept, email: p.email,
@@ -131,25 +130,10 @@ const Api = (function () {
       const err = eligible(c, p); if (err) return err;
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
       if (Store.all("waitlist").some(w => w.classId === c.id && w.userId === p.id && w.status === "waiting")) return { ok: false, code: "already_waiting" };
-      if (s.date < today() || c.mode === "lottery") return { ok:false, code:"session_over" };
+      if (!sessionOpen(s)) return { ok:false, code:"session_over" };
       if (!queued(s.id) && active().filter(r => r.sessionId === s.id).length < s.capacity) return { ok:false, code:"seat_available" };
       Store.insert("waitlist", { classId: c.id, sessionId: s.id, userId: p.id, status: "waiting" });
       return { ok: true, code: "waiting", position: Store.all("waitlist").filter(w => w.sessionId === s.id && w.status === "waiting").length };
-    },
-
-    // 正式版：supabase.rpc("lottery_enter", { p_session, p_request })
-    async lotteryEnter(sessionId, requestId) {
-      await delay();
-      const p = me();
-      if (!p) return { ok: false, code: "login_required" };
-      const [c, s] = findSession(sessionId);
-      if (!s) return { ok:false, code:"not_found" };
-      if (s.date < today()) return { ok:false, code:"session_over" };
-      if (c.mode !== "lottery") return { ok: false, code: "not_lottery" };
-      const err = eligible(c, p); if (err) return err;
-      if (Store.all("lottery").some(e => e.classId === c.id && e.userId === p.id)) return { ok: false, code: "already_entered" };
-      Store.insert("lottery", { classId: c.id, sessionId: s.id, userId: p.id, result: "pending", requestId });
-      return { ok: true, code: "entered" };
     },
 
     /* ---------- 學期社員申請 ---------- */
@@ -259,7 +243,7 @@ const Api = (function () {
       await wait(200);
       const [c, s] = findSession(sessionId);
       if (!s) return { ok:false, code:"not_found" };
-      if (s.date < today()) return { ok:false, code:"session_over" };
+      if (!sessionOpen(s)) return { ok:false, code:"session_over" };
       if (active().filter(r => r.sessionId === s.id).length >= s.capacity) return { ok: false, code: "full" };
       if (me()?.role !== "staff") return { ok:false, code:"forbidden" };
       const w = Store.all("waitlist").find(x => x.id === waitlistId && x.sessionId === s.id && x.classId === c.id && x.status === "waiting");
@@ -274,27 +258,5 @@ const Api = (function () {
       return { ok: true, code: "promoted", name: u.name };
     },
 
-    // 正式版：supabase.rpc("staff_run_lottery", { p_class })
-    async staffRunLottery(classId) {
-      await wait(300);
-      const c = findClass(classId);
-      let won = 0, lost = 0;
-      openSessions(c).forEach(s => {
-        let cnt = active().filter(r => r.sessionId === s.id).length;
-        Store.all("lottery").filter(e => e.sessionId === s.id && e.result === "pending")
-          .map(e => { const u0 = Store.get("users", e.userId); return { e, u: u0 && { ...u0, role: effectiveRole(u0) }, k: Math.random() }; }).filter(x => x.u)
-          .sort((a, b) => tierIndex(a.u.role) - tierIndex(b.u.role) || a.k - b.k)
-          .forEach(({ e, u }) => {
-            if (cnt < s.capacity) {
-              const fee = feeFor(c, u.role);
-              Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: u.id, name: u.name, sid: u.sid, dept: u.dept, email: u.email,
-                kind: kindOf(u.role), friends: "", last5: "", status: "held", fee, group: "" });
-              e.result = "won"; cnt++; won++;
-            } else { e.result = "lost"; lost++; }
-          });
-      });
-      Store.save();
-      return { ok: true, won, lost };
-    },
   };
 })();

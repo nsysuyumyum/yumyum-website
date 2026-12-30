@@ -17,7 +17,7 @@
 const Store = (function () {
   const KEY = "ym-db-v6";
   let db = null, hooks = null;   // hooks：正式版（Supabase）接上後由 backend.js 提供 save
-  const UUID_TABLES = ["registrations", "waitlist", "lottery", "applications"];
+  const UUID_TABLES = ["registrations", "waitlist", "applications"];
 
   const uid = p => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const now = () => new Date().toISOString();
@@ -97,7 +97,6 @@ const Store = (function () {
     }
     if (restored) save();
     db.waitlist = db.waitlist || [];   // 候補
-    db.lottery = db.lottery || [];     // 抽籤登記
     db.decisions = db.decisions || []; // 申請結果（公布前）
     return db;
   }
@@ -129,7 +128,7 @@ const Store = (function () {
     isDemoUser(u) { const m = /^u-(\w+)$/.exec(String(u && u.id)); return !!(m && typeof DEMO_USERS !== "undefined" && DEMO_USERS[m[1]]); },
     reset() { if (hooks) return location.reload(); try { localStorage.removeItem(KEY); } catch {} db = null; load(); },
     // 正式版：換成從資料庫讀來的資料，之後的 save() 會送回資料庫
-    attach(newDb, h) { db = newDb; db.waitlist = db.waitlist || []; db.lottery = db.lottery || []; db.decisions = db.decisions || []; hooks = h; },
+    attach(newDb, h) { db = newDb; db.waitlist = db.waitlist || []; db.decisions = db.decisions || []; hooks = h; },
     get live() { return !!hooks; },
   };
 })();

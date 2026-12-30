@@ -28,7 +28,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          for sql in tests/db/local_stub supabase/schema supabase/gmail supabase/operations supabase/media_cleanup tests/db/local_grants tests/db/seed tests/db/media_cleanup tests/db/operations tests/db/functional; do
+          for sql in tests/db/local_stub supabase/schema supabase/registration_checks supabase/gmail supabase/operations supabase/media_cleanup tests/db/local_grants tests/db/seed tests/db/media_cleanup tests/db/operations tests/db/functional; do
             echo "$sql"
             psql -X -h localhost -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -f "$sql.sql"
           done
@@ -41,7 +41,7 @@ jobs:
         env:
           UX_CHANNEL: ''
         run: |
-          for suite in quick pickers operations guards scenarios regression content content_live flows edges round2; do
+          for suite in quick name_columns pickers operations guards scenarios regression content content_live flows edges round2; do
             echo "$suite"
             python -B "tests/ux_$suite.py"
           done

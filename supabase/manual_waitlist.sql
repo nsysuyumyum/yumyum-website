@@ -1,6 +1,13 @@
 begin;
 -- 活動及社課由幹部指定候補者，沿用現有的遞補寄信觸發器。
 -- 保留單參數版本供尚未更新的正式站使用。新版部署後再移除舊函式。
+-- 舊場次無可辨識的結束時間時以台灣當日午夜截止。
+create or replace function public.session_end_tw(d date, slot text) returns timestamptz
+language sql immutable as $$
+  select coalesce(d + substring(btrim(slot) from '(?:^|[-–—~～至][[:space:]]*)((?:[01]?[0-9]|2[0-3]):[0-5][0-9])$')::time,
+                  (d+1)::timestamp) at time zone 'Asia/Taipei'
+$$;
+
 create or replace function public.staff_promote_waitlist(p_session text, p_waitlist uuid)
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
@@ -15,7 +22,7 @@ begin
   end if;
   select * into s from public.sessions where id = p_session for update;
   if not found then return jsonb_build_object('ok',false,'code','not_found'); end if;
-  if s.date < public.today_tw() then
+  if public.session_end_tw(s.date,s.time)<=now() then
     return jsonb_build_object('ok',false,'code','session_over');
   end if;
   select * into c from public.classes where id = s.class_id;

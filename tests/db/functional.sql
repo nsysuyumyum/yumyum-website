@@ -142,7 +142,7 @@ select public.register_session('cls1', '11111111-1111-1111-1111-111111111111') -
 reset role;
 select pg_temp.check((select count(*) from registrations where request_id = '11111111-1111-1111-1111-111111111111') = 1, '同一請求重送只寫一筆');
 
--- 1b. 幹部不報名、不佔名額：報名、候補、抽籤都會被擋下
+-- 1b. 幹部不報名、不佔名額：報名、候補都會被擋下
 select pg_temp.as_user(1); set role authenticated;
 do $$
 begin
@@ -162,7 +162,6 @@ end $$;
 select pg_temp.check(public.register_session('cls1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能報名社課');
 select pg_temp.check(public.register_session('race1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能報名活動');
 select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'staff_no_signup', '幹部不能候補');
-select pg_temp.check(public.lottery_enter('lot1', gen_random_uuid()) ->> 'code' = 'staff_no_signup', '幹部不能登記抽籤');
 reset role;
 select pg_temp.check((select count(*) from registrations r join profiles p on p.id = r.user_id where p.role = 'staff') = 0, '幹部不會算進名額');
 
@@ -268,35 +267,26 @@ select pg_temp.check((select status from registrations where session_id = 'vip1'
 select pg_temp.check((select count(*) from registrations where session_id = 'vip1' and status <> 'cancelled') = 2, '遞補後沒有超過名額');
 
 begin;
-update sessions set date=current_date-2 where id='lot1';
+select pg_temp.check(to_regprocedure('public.lottery_enter(text,uuid)') is null and to_regprocedure('public.staff_run_lottery(text)') is null,'不提供抽籤操作');
+select pg_temp.check(public.session_end_tw('2027-01-02','9:00 – 10:05')='2027-01-02 10:05+08'::timestamptz,'台灣場次結束時間');
+select pg_temp.check(public.session_end_tw('2027-01-02',null)='2027-01-03 00:00+08'::timestamptz,'無時間場次跨日截止');
+insert into registrations(session_id,class_id,user_id,kind,status)
+  select 'lot1','lot',id,'single','held' from profiles where sid='B000000041';
+insert into registrations(session_id,class_id,user_id,kind,status)
+  select 'lot1','lot',id,'single','reviewing' from profiles where sid='B000000042';
+update sessions set date=public.today_tw(),time='00:00' where id='lot1';
+select pg_temp.as_user(41);
+select pg_temp.check(public.complete_registration((select id from registrations where class_id='lot' and user_id=auth.uid()))->>'code'='expired','下課後不可完成保留');
+select pg_temp.check((select count(*)=1 from registrations where class_id='lot' and status='reviewing' and public.reg_live(registrations)),'下課不取消待對帳');
+do $$ begin
+  insert into registrations(session_id,class_id,kind,status) values('lot1','lot','reserved','confirmed');
+  raise exception 'accepted expired seat';
+exception when check_violation then if sqlerrm <> 'session_over' then raise; end if; end $$;
 select pg_temp.as_user(40);
 set local role authenticated;
-select pg_temp.check(public.lottery_enter('lot1',gen_random_uuid())->>'code'='session_over','過期場次禁止抽籤登記');
+select pg_temp.check(public.register_session('lot1',gen_random_uuid())->>'code'='session_over','當天已結束禁止報名');
+select pg_temp.check(public.join_waitlist('lot1')->>'code'='session_over','當天已結束禁止候補');
 rollback;
-begin;
-insert into public.sessions(id,class_id,date,capacity) values('lot-expired','lot',current_date-2,1);
-insert into public.lottery_entries(class_id,session_id,user_id) select 'lot','lot-expired',id from profiles where sid='B000000040';
-select pg_temp.as_user(1);
-set local role authenticated;
-select public.staff_run_lottery('lot');
-select pg_temp.check(not exists(select from registrations where session_id='lot-expired'),'幹部抽籤時略過已過期的場次');
-rollback;
-
--- 7. 抽籤：登記 → 幹部抽籤 → 不超過名額、依身分優先
-do $$ declare n int; begin
-  for n in 2..120 loop
-    perform public.test_set_user(n);
-    perform public.lottery_enter('lot1', gen_random_uuid());
-  end loop;
-end $$;
-select pg_temp.as_user(5); set role authenticated;
-select pg_temp.check(public.lottery_enter('lot1', gen_random_uuid()) ->> 'code' = 'already_entered', '抽籤不能重複登記');
-select pg_temp.check(public.register_session('lot1', gen_random_uuid()) ->> 'code' = 'use_lottery', '抽籤模式不能直接搶');
-select pg_temp.as_user(1);
-select public.staff_run_lottery('lot') as lottery_result;
-reset role;
-select pg_temp.check((select count(*) from registrations where session_id = 'lot1' and status <> 'cancelled') = 10, '抽籤剛好抽滿 10 位');
-select pg_temp.check((select bool_and(p.role = 'member') from registrations r join profiles p on p.id = r.user_id where r.session_id = 'lot1'), '抽籤依身分優先（學期社員先）');
 
 -- 9. 學期社員申請：申請期間大家都是非社員 → 匯入結果 → 公布 → 身分組更新 → 學期社費
 reset role;

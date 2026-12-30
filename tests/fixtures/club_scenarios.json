@@ -150,12 +150,12 @@
       "expect": "countdown"
     },
     {
-      "name": "抽籤登記",
+      "name": "單堂社員免費場",
       "role": "single",
       "changes": {
-        "mode": "lottery"
+        "fee": 0
       },
-      "expect": "lottery"
+      "expect": "free"
     },
     {
       "name": "全滿改候補",

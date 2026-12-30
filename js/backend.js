@@ -61,9 +61,6 @@ const Backend = (function () {
     waitlist: { table: "waitlist",
       from: r => ({ id: r.id, classId: r.class_id, sessionId: r.session_id, userId: r.user_id, status: r.status, createdAt: r.created_at }),
       to: r => ({ id: r.id, class_id: r.classId, session_id: r.sessionId, user_id: r.userId, status: r.status }) },
-    lottery: { table: "lottery_entries",
-      from: r => ({ id: r.id, classId: r.class_id, sessionId: r.session_id, userId: r.user_id, result: r.result, requestId: r.request_id, createdAt: r.created_at }),
-      to: r => ({ id: r.id, class_id: r.classId, session_id: r.sessionId, user_id: r.userId, result: r.result }) },
     applications: { table: "applications",
       from: r => ({ id: r.id, roundId: r.round_id, userId: r.user_id, name: r.name || "", sid: r.sid || "", dept: r.dept || "", email: r.email || "",
         answers: r.answers || {}, result: r.result, createdAt: r.created_at }),
@@ -106,7 +103,7 @@ const Backend = (function () {
   /* ---------- 讀資料 ---------- */
   let snap = {};   // 上次同步時每張表每一筆的資料庫欄位（JSON），用來找出改了什麼
   let prefetchedApp = null;   // 開頁時一起讀好的「自己的學期社員申請結果」{ round, value }
-  const db = { users: [], classes: [], registrations: [], waitlist: [], lottery: [], applications: [], decisions: [],
+  const db = { users: [], classes: [], registrations: [], waitlist: [], applications: [], decisions: [],
     news: [], blog: [], recipes: [], albums: [], settings: { apply: null, about: null } };
 
   async function q(promise) { const { data, error } = await promise; if (error) throw error; return data; }
@@ -170,10 +167,10 @@ const Backend = (function () {
   // 先顯示上次看過的內容的頁面：只看不填表、沒有倒數計時的頁面（報名、Profile、登入每次都重新讀）
   const CACHE_PAGES = new Set(["home", "news", "news-detail", "blog", "blog-detail", "gallery", "gallery-detail", "recipe", "recipe-detail", "about", "faq", "event"]);
   const CONTENT = ["classes", "news", "blog", "recipes", "albums"];
-  const PRIVATE = ["users", "registrations", "waitlist", "lottery", "applications", "decisions"];
+  const PRIVATE = ["users", "registrations", "waitlist", "applications", "decisions"];
   const PRIVATE_PLAN = {
     profile: ["users", "registrations"],
-    "event-detail": ["users", "registrations", "waitlist", "lottery"],
+    "event-detail": ["users", "registrations", "waitlist"],
     membership: ["users", "applications", "decisions"],
   };
   const rosterPages = new Set(["members", "membership", "event-detail"]);
@@ -188,7 +185,7 @@ const Backend = (function () {
   const loaded = new Set();        // 這一頁讀過的表（重新讀取時只讀這些）
   let plan = {};
   const pageId = () => new URLSearchParams(location.search).get("id") || "";
-  const isUpcoming = c => !c.sessions.length || c.sessions.some(s => s.date >= today());
+  const isUpcoming = c => !c.sessions.length || c.sessions.some(sessionOpen);
 
   async function selectRows(t, mode) {
     const table = MAP[t].table, col = HEAVY[t];
@@ -435,7 +432,7 @@ const Backend = (function () {
   function clearCache() { try { Object.keys(localStorage).filter(k => k.startsWith(CACHE_KEY)).forEach(k => localStorage.removeItem(k)); } catch {} }
 
   /* ---------- 存資料：只送出改過的欄位 ---------- */
-  const ORDER = ["users", "classes", "sessions", "news", "blog", "recipes", "albums", "registrations", "waitlist", "lottery", "applications", "decisions"];
+  const ORDER = ["users", "classes", "sessions", "news", "blog", "recipes", "albums", "registrations", "waitlist", "applications", "decisions"];
   function currentRows(t) {
     if (t === "sessions") return db.classes.flatMap(c => (c.sessions || []).map(s => ({ ...s, classId: c.id })));
     return db[t] || [];
@@ -443,7 +440,7 @@ const Backend = (function () {
   async function pushTable(t) {
     const m = MAP[t], before = snap[t] || new Map(), now = new Map();
     for (const row of currentRows(t)) {
-      if (["registrations", "waitlist", "lottery", "applications"].includes(t) && !isUuid(row.id)) row.id = crypto.randomUUID();
+      if (["registrations", "waitlist", "applications"].includes(t) && !isUuid(row.id)) row.id = crypto.randomUUID();
       now.set(keyOf(t, row), [row, m.to(row)]);
     }
     const match = (k, out) => m.match ? m.match(out) : { id: k };
@@ -689,7 +686,6 @@ const Backend = (function () {
     cancelHold: regId => rpc("cancel_registration_hold", { p_reg: regId }, ["registrations", "waitlist"]),
     complete: (regId, friends, last5, transferAt) => rpc("complete_registration", { p_reg: regId, p_friends: friends || "", p_last5: last5 || "", p_transfer_at: transferAt || "" }, ["registrations"]),
     joinWaitlist: sessionId => rpc("join_waitlist", { p_session: sessionId }, ["waitlist"]),
-    lotteryEnter: (sessionId, requestId) => rpc("lottery_enter", { p_session: sessionId, p_request: requestId || null }, ["lottery"]),
     submitApplication: (roundId, answers) => rpc("submit_application", { p_round: roundId, p_answers: answers || {} }, isStaffNow() ? ["applications"] : []),
     async myApplication(roundId) {
       // 開頁時已經一起讀好的就直接用（只用一次；送出申請後重畫會重新查）
@@ -707,7 +703,6 @@ const Backend = (function () {
       if (res && res.ok && !res.name) { const u = db.users.find(x => x.id === res.user_id); if (u) res.name = u.name; }
       return res;
     },
-    staffRunLottery: classId => rpc("staff_run_lottery", { p_class: classId }, ["registrations", "lottery"]),
   };
 
   if (live && document.body) start();

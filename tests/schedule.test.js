@@ -4,7 +4,7 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const main = fs.readFileSync("js/main.js", "utf8");
 const member = fs.readFileSync("js/member.js", "utf8");
-const context = { hasQueue: () => false, fmtDate: d => d, remaining: s => s.capacity - 1 };
+const context = { sessionOpen:()=>true, hasQueue: () => false, fmtDate: d => d, remaining: s => s.capacity - 1 };
 vm.runInNewContext([
   main.match(/^const esc = .*$/m)[0],
   main.match(/^const paras = .*$/m)[0],
