@@ -8,6 +8,16 @@ language sql immutable as $$
                   (d+1)::timestamp) at time zone 'Asia/Taipei'
 $$;
 
+create or replace function public.registration_cutoff_tw(d date, slot text, amount int) returns timestamptz
+language sql immutable as $$
+  select coalesce(
+    case when amount > 0 then
+      ((d + substring(btrim(slot) from '^((?:[01]?[0-9]|2[0-3]):[0-5][0-9])(?:$|[[:space:]]*[-–—~～至])')::time)
+        at time zone 'Asia/Taipei') - interval '3 hours'
+    end, public.session_end_tw(d,slot))
+$$;
+
+
 create or replace function public.staff_promote_waitlist(p_session text, p_waitlist uuid)
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
@@ -37,6 +47,9 @@ begin
   end if;
   select * into p from public.profiles where id = w.user_id;
   p.role := public.effective_role(p);
+  if public.registration_cutoff_tw(s.date,s.time,public.fee_for(c,p.role))<=now() then
+    return jsonb_build_object('ok',false,'code','payment_closed');
+  end if;
   insert into public.registrations
     (class_id,session_id,user_id,name,sid,dept,email,kind,status,fee)
   values (c.id,s.id,p.id,p.name,p.sid,p.dept,p.email,

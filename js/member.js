@@ -50,7 +50,7 @@ const HOLD_HOURS = 24;
 function holdExpiry(r) {
   const s = findClass(r.classId)?.sessions.find(x=>x.id===r.sessionId);
   const limit = Date.parse(r.createdAt) + HOLD_HOURS * 3600e3;
-  return new Date(s ? Math.min(limit, Date.parse(sessionEnd(s)+":00+08:00")) : limit);
+  return new Date(s ? Math.min(limit, registrationCutoff(s,r.fee)) : limit);
 }
 const holdExpired = r => r.status === "held" && holdExpiry(r).getTime() <= Date.now() + serverOffset;
 const localIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -151,12 +151,19 @@ function sessionEnd(s) {
 function sessionOpen(s) {
   return s.date === today() ? NOW() < sessionEnd(s) : s.date > today();
 }
+// 付費名額須在場次開始前三小時完成送件，未填時間的舊場次沿用當日結束。
+function registrationCutoff(s, fee) {
+  const start = (s.time || "").trim().match(/^((?:[01]?\d|2[0-3]):[0-5]\d)(?=$|\s*[-–—~～至])/);
+  if (fee > 0 && start) return Date.parse(s.date+"T"+start[1].padStart(5,"0")+":00+08:00") - 3*3600e3;
+  return Date.parse(sessionEnd(s)+":00+08:00");
+}
+const paymentClosed = (s,fee) => fee > 0 && !!s && registrationCutoff(s,fee) <= Date.now()+serverOffset;
+const signupSessions = (c,role) => openSessions(c).filter(s=>!paymentClosed(s,feeFor(c,role)));
 function hasQueue(s) {
   if (typeof Backend !== "undefined" && Backend.live) return !!Backend.seats[s.id]?.has_waitlist;
   return Store.all("waitlist").some(w => w.sessionId === s.id && w.status === "waiting");
 }
 const onlyWait = (c, s) => (hasQueue(s) || remaining(s) <= 0);
-const allFull = c => openSessions(c).length > 0 && openSessions(c).every(s => onlyWait(c, s));
 function feeFor(c, role) {
   const pays = role === "member" ? c.memberPays : role === "single" ? c.singlePays !== false : role === "general" && c.generalPays !== false;
   return pays ? Math.max(0, Number(c.fee) || 0) : 0;
@@ -184,7 +191,9 @@ function signupBadge(c, phase) {
   const id = currentUserId();
   const role = (id && effectiveRole(Store.get("users", id))) || "general";
   if (!openSessions(c).length || tierIndex(role) > tierIndex(phase)) return PHASE.soon;
-  if (allFull(c)) return PHASE[openSessions(c).some(hasQueue) ? "waiting" : "full"];
+  const available = signupSessions(c,role);
+  if (!available.length) return { cls:"closed", label:"付費報名已截止" };
+  if (available.every(s=>onlyWait(c,s))) return PHASE[available.some(hasQueue) ? "waiting" : "full"];
   if (!bankReady() && feeFor(c, role)) return { cls: "closed", label: "付費報名暫停" };
   return PHASE[phase];
 }
@@ -221,13 +230,13 @@ function profileSchedule(s) {
     .map(([key, value]) => `<span>${sessionIcons[key]}<span>${esc(value)}</span></span>`).join("");
 }
 
-function sessionTable(c, showRemain, compact = false) {
+function sessionTable(c, showRemain, compact = false, fee = 0) {
   if (!c.sessions.length) return '<div class="form-hint">場次未定</div>';
   return `<div class="schedule-list">${c.sessions.map(s => `
     <div class="schedule-line">
       <span>${sessionIcons.date}${fmtDate(s.date)}　${esc(s.time || "時間待定")}</span>
       <span>${sessionIcons.place}${esc(s.place || "地點待定")}</span>
-      ${!compact && !sessionOpen(s) ? '<div class="session-seats">已結束</div>' : !compact && hasQueue(s) ? '<div class="session-seats">僅開放候補</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
+      ${!compact && !sessionOpen(s) ? '<div class="session-seats">已結束</div>' : !compact && fee && paymentClosed(s,fee) ? '<div class="session-seats">付費報名已截止</div>' : !compact && hasQueue(s) ? '<div class="session-seats">僅開放候補</div>' : !compact && s.capacity ? `<div class="session-seats">${showRemain ? `剩 <b data-left="${esc(s.id)}">${remaining(s)}</b> 位` : `名額 ${s.capacity} 位`}</div>` : ""}
     </div>`).join("")}</div>`;
 }
 
@@ -237,14 +246,14 @@ function signupSteps(step) {
 }
 function regForm(c, user, role) {
   const fee = feeFor(c, role);
-  const opts = openSessions(c).filter(s => !onlyWait(c, s)).map(s => {
+  const opts = signupSessions(c,role).filter(s => !onlyWait(c, s)).map(s => {
     const left = remaining(s);
     return `<label class="session-pick" data-pick="${esc(s.id)}"><input type="radio" name="session" value="${esc(s.id)}" required>
       <span><b>${sessionSummary(s)}</b></span><em><span data-left="${esc(s.id)}">剩 ${left} 位</span></em></label>`;
   }).join("");
   return `${signupSteps(0)}<form id="reg-form" class="reg-form">
     <div class="form-row"><label>選擇場次<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
-    <p class="form-hint" style="margin-bottom:12px">${siteCopy("signup","reserve")}，請在 ${HOLD_HOURS} 小時內且場次結束前${fee ? `匯款（NT$${fee}）並送出末五碼、匯款日期及時間` : "填共同參與人送出"}，逾期自動取消、需要重新報名。</p>
+    <p class="form-hint" style="margin-bottom:12px">${siteCopy("signup","reserve")}，${fee ? `請在保留名額後 ${HOLD_HOURS} 小時內匯款（NT$${fee}）並送出資料，最晚須在場次開始前 3 小時完成，以較早的時間為準` : `請在 ${HOLD_HOURS} 小時內且場次結束前完成報名`}，逾期自動取消。</p>
     <button class="btn" type="submit" id="reg-submit" style="width:100%;justify-content:center">保留名額 →</button>
     <div class="reg-msg" id="reg-msg" role="status" aria-live="polite"></div>
   </form>`;
@@ -351,7 +360,7 @@ function actionBox(c, user) {
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   const expired = latest?.cancelReason === "expired" && !user.registrations.some(r => r.classId === c.id);
   return expired && phaseOf(c) !== "done"
-    ? `<p class="reg-msg" style="margin:0 0 12px"><b>你之前保留的名額已逾期或場次已結束，已自動取消，請重新報名。</b></p>${html}` : html;
+    ? `<p class="reg-msg" style="margin:0 0 12px"><b>先前保留的名額已逾期並自動取消。如已匯款，請聯絡幹部。</b></p>${html}` : html;
 }
 function actionBoxInner(c, user) {
   const ph = phaseOf(c);
@@ -365,6 +374,7 @@ function actionBoxInner(c, user) {
   const waiting = Store.all("waitlist").find(w => w.classId === c.id && w.userId === user.id && w.status === "waiting");
   if (waiting) {
     const s = c.sessions.find(x => x.id === waiting.sessionId) || {};
+    if (paymentClosed(s,feeFor(c,user.role))) return "<p>候補場次的匯款期限已過，無法再遞補。</p>";
     return `<p><span class="event-status soon">候補中</span></p><p style="margin-top:10px">你在 <b>${sessionSummary(s)}</b> 場次的候補名單中。${siteCopy("signup","inQueue")}</p>`;
   }
   const role = user.role, my = tierIndex(role), now = phaseIndex(c);
@@ -377,9 +387,11 @@ function actionBoxInner(c, user) {
       ${countdownHTML(at)}
       <p class="form-hint" style="margin-top:8px">開放順序：${tiersFor(c).map(t => t.label).join(" → ")}，名額是前面報名後剩下的位子，先報先贏。時間到按鈕會自動出現，不用重新整理。</p>`;
   }
+  const available = signupSessions(c,role);
+  if (!available.length) return `<p>${REG_MSG.payment_closed}</p>`;
   if (feeFor(c, role) && !bankReady()) return bankNotice();
-  const blocked = openSessions(c).filter(s => onlyWait(c, s));
-  if (blocked.length && blocked.length === openSessions(c).length) return waitlistBox(c, null, blocked);
+  const blocked = available.filter(s => onlyWait(c, s));
+  if (blocked.length && blocked.length === available.length) return waitlistBox(c, null, blocked);
   const intro = role === "member" && c.type === "class" ? siteCopy("member","member") : "";
   return `${intro ? `<p style="margin-bottom:14px">${intro}</p>` : ""}${regForm(c, user, role)}${blocked.length ? waitlistBox(c, null, blocked) : ""}`;
 }
@@ -398,6 +410,7 @@ const REG_MSG = {
   profile_incomplete: "請先到 Profile 補上學號",
   not_open: "還沒到你的報名時間",
   expired: `已超過保留期限，名額已取消。已匯款請聯絡幹部`,
+  payment_closed: "付費報名已截止，匯款資料須在場次開始前 3 小時送出。",
   session_over: "這個場次已經結束了",
   members_only: "此帳號無法報名這場活動。",
   already_registered: "你已經報名過這堂了",
@@ -490,7 +503,7 @@ Object.assign(PAGES, {
     const upcoming = upcomingClasses();
     const general = getParam("audience") === "general" && !isStaff("operations");
     const visible = general ? upcoming.filter(c => phaseOf(c) === "general" &&
-      openSessions(c).length && (!feeFor(c, "general") || bankReady())) : upcoming;
+      signupSessions(c,"general").length && (!feeFor(c, "general") || bankReady())) : upcoming;
     const filter = general ? `<div class="empty-links">已篩選開放非社員的活動
       <a class="view-more" href="event.html">查看全部活動 →</a></div>` : "";
     $("#event-upcoming").innerHTML = filter + (visible.map(classCard).join("") ||
@@ -535,12 +548,12 @@ Object.assign(PAGES, {
           ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members.html">會員名單 →</a></p>' : ""}
         </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">
-          <h3 class="sub-h" id="my-classes" tabindex="-1" style="margin-top:0">我的社課</h3>
+          <h3 class="sub-h" id="my-classes" style="margin-top:0">我的活動</h3>
           ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">${siteCopy("member","noRecords")}<a href="event.html" style="color:var(--caramel-dark)">${siteCopy("member","goEvents")}</a></p>`}
         </div>`}
       </div>
       <p class="form-hint" style="text-align:center;margin-top:20px"><button class="view-more" id="logout" type="button">登出</button></p>`;
-    if (location.hash === "#my-classes") $("#my-classes")?.focus();
+    if (location.hash === "#my-classes") $("#my-classes")?.scrollIntoView({ block: "center" });
     $("#logout").addEventListener("click", async () => {
       clearCompanions();
       if (Backend.live) {
@@ -559,7 +572,7 @@ Object.assign(PAGES, {
     let next = loginTarget(getParam("next"));
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) || "null");
-      if (!getParam("next") && live && Backend.auth.user && saved?.expires > Date.now()) next = loginTarget(saved.path);
+      if (!getParam("next") && live && Backend.auth.loginCallback && Backend.auth.user && saved?.expires > Date.now()) next = loginTarget(saved.path);
       sessionStorage.removeItem(key);
     } catch {}
     const finishLogin = () => {
@@ -579,7 +592,14 @@ Object.assign(PAGES, {
       // 正式版：Google 登入回來後，資料庫還沒有這個人的資料 → 顯示補資料畫面
       document.querySelectorAll(".preview-note").forEach(el => el.remove());
       const showForm = () => { $("#login-step").hidden = true; $("#profile-step").hidden = false; $("#o-email").value = Backend.auth.user.email || ""; $("#o-name").focus(); };
-      if (Backend.auth.user && Backend.auth.profileMissing) showForm();
+      if (Backend.auth.loginCallback && Backend.auth.user && Backend.auth.profileMissing) showForm();
+      window.addEventListener("pageshow", e => {
+        if (!e.persisted) return;
+        onboard.reset();
+        onboard.removeAttribute("data-dirty");
+        $("#profile-step").hidden = true;
+        $("#login-step").hidden = false;
+      });
       $("#google-login").addEventListener("click", async () => {
         try { sessionStorage.setItem(key, JSON.stringify({ path: next, expires: Date.now() + 30 * 60000 })); } catch {}
         try { await Backend.auth.signIn(); } catch { toast("登入失敗，請稍後重試。"); }

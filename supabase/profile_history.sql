@@ -40,7 +40,7 @@ begin
       where a.user_id=key_id::uuid and not current_round.finalized
     ) then raise exception 'profile_pending_application'; end if;
   elsif tg_table_name='registrations' then
-    if (row_data->>'fee')::int>0 and row_data->>'status' in ('reviewing','confirmed') then raise exception 'history_in_use'; end if;
+    if row_data->>'status' is distinct from 'cancelled' then raise exception 'registration_not_cancelled'; end if;
   elsif tg_table_name='applications' then
     if exists(select from public.application_rounds where id=(row_data->>'round_id')::uuid and published) then raise exception 'history_in_use'; end if;
   end if;

@@ -363,10 +363,20 @@ language sql immutable as $$
                   (d+1)::timestamp) at time zone 'Asia/Taipei'
 $$;
 
+create or replace function public.registration_cutoff_tw(d date, slot text, amount int) returns timestamptz
+language sql immutable as $$
+  select coalesce(
+    case when amount > 0 then
+      ((d + substring(btrim(slot) from '^((?:[01]?[0-9]|2[0-3]):[0-5][0-9])(?:$|[[:space:]]*[-–—~～至])')::time)
+        at time zone 'Asia/Taipei') - interval '3 hours'
+    end, public.session_end_tw(d,slot))
+$$;
+
+
 -- 還佔著名額的報名（已取消、或保留超過 24 小時的不算）
 create or replace function public.reg_live(r public.registrations) returns boolean language sql stable as $$
   select r.status <> 'cancelled' and not (r.status = 'held' and (r.created_at <= now() - public.hold_window()
-    or exists(select from public.sessions s where s.id=r.session_id and public.session_end_tw(s.date,s.time)<=now())))
+    or exists(select from public.sessions s where s.id=r.session_id and public.registration_cutoff_tw(s.date,s.time,r.fee)<=now())))
 $$;
 -- 把逾期的保留名額改成已取消（報名、遞補前都會先做；幹部看名單前也可以呼叫）
 create or replace function public.expire_holds(p_class text default null) returns int
@@ -435,6 +445,9 @@ begin
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
   if public.session_end_tw(s.date,s.time)<=now() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
+  if public.registration_cutoff_tw(s.date,s.time,public.fee_for(c,p.role))<=now() then
+    return jsonb_build_object('ok',false,'code','payment_closed');
+  end if;
   perform public.expire_holds(c.id);   -- 先取消這堂課逾期的保留名額（釋出名額，也讓本人能重新報名）
 
   if exists (select 1 from public.registrations where class_id = c.id and user_id = uid and status <> 'cancelled') then
@@ -450,7 +463,7 @@ begin
     return jsonb_build_object('ok', false, 'code', 'full', 'others', (
       select coalesce(jsonb_agg(jsonb_build_object('session_id', x.id, 'left', x.capacity - (
         select count(*) from public.registrations y where y.session_id = x.id and y.status <> 'cancelled'))), '[]')
-      from public.sessions x where x.class_id = c.id and x.id <> s.id and public.session_end_tw(x.date,x.time)>now()
+      from public.sessions x where x.class_id = c.id and x.id <> s.id and public.registration_cutoff_tw(x.date,x.time,public.fee_for(c,p.role))>now()
         and not exists (select from public.waitlist w where w.session_id=x.id and w.status='waiting')));
   end if;
 
@@ -582,6 +595,9 @@ begin
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end if;
   if public.session_end_tw(s.date,s.time)<=now() then return jsonb_build_object('ok',false,'code','session_over'); end if;
+  if public.registration_cutoff_tw(s.date,s.time,public.fee_for(c,p.role))<=now() then
+    return jsonb_build_object('ok',false,'code','payment_closed');
+  end if;
   if not exists(select from public.waitlist w where w.session_id=s.id and w.status='waiting')
     and (select count(*) from public.registrations r where r.session_id=s.id and public.reg_live(r)) < s.capacity then
     return jsonb_build_object('ok',false,'code','seat_available');
@@ -626,6 +642,9 @@ begin
   end if;
   select * into p from public.profiles where id = w.user_id;
   p.role := public.effective_role(p);
+  if public.registration_cutoff_tw(s.date,s.time,public.fee_for(c,p.role))<=now() then
+    return jsonb_build_object('ok',false,'code','payment_closed');
+  end if;
   insert into public.registrations
     (class_id,session_id,user_id,name,sid,dept,email,kind,status,fee)
   values (c.id,s.id,p.id,p.name,p.sid,p.dept,p.email,
@@ -1227,6 +1246,10 @@ begin
           or (new.status='held' and old.status<>'held'))
      and exists(select from public.sessions s where s.id=new.session_id and public.session_end_tw(s.date,s.time)<=now()) then
     raise exception 'session_over' using errcode='23514';
+  end if;
+  if new.status='held' and new.fee>0 and (tg_op='INSERT' or old.status<>'held' or old.session_id is distinct from new.session_id)
+     and exists(select from public.sessions s where s.id=new.session_id and public.registration_cutoff_tw(s.date,s.time,new.fee)<=now()) then
+    raise exception 'payment_closed';
   end if;
   if tg_op = 'UPDATE' and new.status = 'held' and old.status <> 'held' then
     new.created_at := now();

@@ -17,6 +17,8 @@ const Backend = (function () {
   const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
   const live = /\.github\.io$/i.test(location.hostname) || /[?&]live=1\b/.test(location.search);
   const PRIVATE_ALBUMS = "club-albums";
+  // SDK 交換登入憑證後會清掉網址中的 code，先記下這次是否為登入回跳。
+  const loginCallback = /[?&]code=[^&#]+/.test(location.search);
   const BUCKET = "media";   // Supabase Storage 的空間名稱（schema.sql 會建立）
   const AUTH_KEY = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;   // supabase-js 在瀏覽器存登入狀態的位置
   const CACHE_KEY = "ym-cache-v4:";
@@ -530,6 +532,8 @@ const Backend = (function () {
     if (/profile_active_registration/.test(m)) return "此帳號有未結束的活動報名或保留名額";
     if (/profile_active_waitlist/.test(m)) return "此帳號仍有進行中的候補或抽籤";
     if (/profile_pending_application/.test(m)) return "此帳號有本期尚未定案的社員申請";
+    if (/payment_closed/.test(m)) return "已過場次開始前 3 小時的匯款截止時間";
+    if (/registration_not_cancelled/.test(m)) return "請先將報名狀態改為「已取消」";
     if (/history_in_use/.test(m)) return "已有關聯紀錄，無法刪除";
     if (/session_capacity_exceeded/.test(m)) return "場次已滿或名額不足，請重新確認人數";
     if (/duplicate_registration_sid/.test(m)) return "這個學號已報名本活動";
@@ -624,6 +628,7 @@ const Backend = (function () {
 
   /* ---------- 登入 ---------- */
   const auth = {
+    loginCallback,
     get user() { return session ? session.user : null; },
     get profileMissing() { return profileMissing; },
     async signIn() {

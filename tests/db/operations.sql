@@ -17,6 +17,13 @@ begin
     delete from public.profiles where id=other_id;
     raise exception 'removed connected account';
   exception when raise_exception then if sqlerrm<>'profile_active_registration' then raise; end if; end;
+  begin
+    delete from public.registrations where class_id='ops' and status='held';
+    raise exception 'deleted active registration';
+  exception when raise_exception then if sqlerrm<>'registration_not_cancelled' then raise; end if; end;
+  insert into public.registrations(class_id,session_id,kind,status) values('ops','ops1','reserved','cancelled');
+  delete from public.registrations where class_id='ops' and status='cancelled';
+  if not found then raise exception 'cancelled registration not deleted'; end if;
   result:=public.club_operations('test',staff_id);
   if result->>'recipient' is distinct from staff_id::text then raise exception 'mode failed'; end if;
   update public.registrations set status='confirmed' where class_id='ops';

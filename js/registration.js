@@ -75,6 +75,7 @@ function bindCompletion(c) {
       ? `保留名額剩下 ${Math.ceil(left / 60000)} 分鐘，請在期限內完成報名。`
       : "保留已逾期，請勿匯款。若已匯款請聯絡幹部。";
     if (left > 0) setTimeout(warnExpiry, Math.min(left, 60000));
+    else if (!submit?.disabled) updateRegistration(c);
   }
   warnExpiry();
   const key = `ym-companions:${currentUserId()}:${f.dataset.reg}`;
@@ -197,7 +198,7 @@ function updateRegistration(c, focus = false) {
   bindRegistration(c);
   if (selected && !pick && !focus) {
     const msg = $("#reg-msg") || $("#wait-msg");
-    if (msg) msg.textContent = "原場次已結束、額滿或開放候補，請重新選擇。";
+    if (msg) msg.textContent = "原場次已截止、額滿或開放候補，請重新選擇。";
   }
   if (focus) focusRegistration();
   else if (hadFocus) (active.id && document.getElementById(active.id) || pick || select || box).focus({ preventScroll: true });
@@ -238,7 +239,7 @@ function updateEventSummary(c) {
     badge.textContent = status.label;
   }
   const table = $("#article > .schedule-list");
-  if (table) table.outerHTML = sessionTable(c, ["single", "general"].includes(phase));
+  if (table) table.outerHTML = sessionTable(c, ["single", "general"].includes(phase), false, feeFor(c,currentUser()?.role || "general"));
 }
 async function refreshSeats(c, generation = seatGeneration) {
   try {
@@ -263,7 +264,7 @@ async function refreshSeats(c, generation = seatGeneration) {
 function startSeatPolling(c) {
   stopSeatPolling();
   const generation = seatGeneration;
-  const availability = () => openSessions(c).map(s=>s.id).join(",");
+  const availability = () => signupSessions(c,currentUser()?.role || "general").map(s=>s.id).join(",");
   let available = availability();
   function schedule() {
     if (generation !== seatGeneration || phaseOf(c) === "done") return;
@@ -299,7 +300,7 @@ PAGES["event-detail"] = function () {
     <div class="article-head"><div class="meta">${c.type === "class" ? "" : `<span class="badge ${esc(c.type)}">活動</span>`}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(signupBadge(c, ph))}</div>
       <h1>${esc(c.title)}</h1></div>
     <p class="event-fee">${feeLine(c)}</p>
-    ${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}
+    ${sessionTable(c, ["single", "general"].includes(ph), false, feeFor(c,user?.role || "general"))}
     ${c.desc || c.media?.length || c.photos?.length ? `<div class="detail-grid${c.media?.length || c.photos?.length ? "" : " text-only"}">
       <div class="cover-box">${c.media?.[0] || c.photos?.[0] ? coverHTML(c, "square") : ""}</div>
       <div>${c.desc ? articleHTML(c.desc) : ""}</div>

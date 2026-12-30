@@ -208,6 +208,7 @@ function bindTables(root, { onEdit, onDelete, after } = {}) {
     const record = Store.all(tb.dataset.table)?.find(x => String(x.id) === tr.dataset.id);
     const label = record?.name || record?.title || tr.querySelector("input")?.value || "這筆資料";
     if (!await confirmAction("永久刪除", "確認刪除", `確定刪除「${label}」？刪除後無法復原。`, true) || !tr.isConnected) return;
+    if (tb.dataset.table === "registrations" && (!await Store.flush() || !tr.isConnected)) return;
     const res = onDelete ? onDelete(tb.dataset.table, tr.dataset.id) : true;
     if (typeof res === "string") { toast(res); return; }
     if (res !== false) Store.remove(tb.dataset.table, tr.dataset.id);

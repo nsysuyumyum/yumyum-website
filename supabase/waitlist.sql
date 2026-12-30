@@ -11,6 +11,16 @@ language sql immutable as $$
                   (d+1)::timestamp) at time zone 'Asia/Taipei'
 $$;
 
+create or replace function public.registration_cutoff_tw(d date, slot text, amount int) returns timestamptz
+language sql immutable as $$
+  select coalesce(
+    case when amount > 0 then
+      ((d + substring(btrim(slot) from '^((?:[01]?[0-9]|2[0-3]):[0-5][0-9])(?:$|[[:space:]]*[-–—~～至])')::time)
+        at time zone 'Asia/Taipei') - interval '3 hours'
+    end, public.session_end_tw(d,slot))
+$$;
+
+
 create or replace function public.register_session(p_session text, p_request uuid default null)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -50,6 +60,9 @@ begin
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
   if public.session_end_tw(s.date,s.time)<=now() then return jsonb_build_object('ok', false, 'code', 'session_over'); end if;
+  if public.registration_cutoff_tw(s.date,s.time,public.fee_for(c,p.role))<=now() then
+    return jsonb_build_object('ok',false,'code','payment_closed');
+  end if;
   perform public.expire_holds(c.id);   -- 先取消這堂課逾期的保留名額（釋出名額，也讓本人能重新報名）
 
   if exists (select 1 from public.registrations where class_id = c.id and user_id = uid and status <> 'cancelled') then
@@ -65,7 +78,7 @@ begin
     return jsonb_build_object('ok', false, 'code', 'full', 'others', (
       select coalesce(jsonb_agg(jsonb_build_object('session_id', x.id, 'left', x.capacity - (
         select count(*) from public.registrations y where y.session_id = x.id and y.status <> 'cancelled'))), '[]')
-      from public.sessions x where x.class_id = c.id and x.id <> s.id and public.session_end_tw(x.date,x.time)>now()
+      from public.sessions x where x.class_id = c.id and x.id <> s.id and public.registration_cutoff_tw(x.date,x.time,public.fee_for(c,p.role))>now()
         and not exists (select from public.waitlist w where w.session_id=x.id and w.status='waiting')));
   end if;
 
@@ -102,6 +115,9 @@ begin
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end if;
   if public.session_end_tw(s.date,s.time)<=now() then return jsonb_build_object('ok',false,'code','session_over'); end if;
+  if public.registration_cutoff_tw(s.date,s.time,public.fee_for(c,p.role))<=now() then
+    return jsonb_build_object('ok',false,'code','payment_closed');
+  end if;
   if not exists(select from public.waitlist w where w.session_id=s.id and w.status='waiting')
     and (select count(*) from public.registrations r where r.session_id=s.id and public.reg_live(r)) < s.capacity then
     return jsonb_build_object('ok',false,'code','seat_available');
@@ -282,7 +298,7 @@ begin
   for j in select q.* from club_private.mail_jobs q where state='queued'
     and (kind<>'held' or not exists (
       select from public.registrations h join public.sessions hs on hs.id=h.session_id where h.id=q.source_id and h.status='held' and h.fee>0
-        and least(h.created_at+public.hold_window(),public.session_end_tw(hs.date,hs.time))>now()+interval '6 hours'))
+        and least(h.created_at+public.hold_window(),public.registration_cutoff_tw(hs.date,hs.time,h.fee))>now()+interval '6 hours'))
     and (p_results or kind not in ('published','offer','finalized'))
     order by case when kind='finalized' then 2 when kind in ('published','offer') then 1 else 0 end,created_at limit 30 for update skip locked
   loop
@@ -302,13 +318,13 @@ begin
     else
       select jsonb_build_object('to',u.email,'title',c.title,'classId',c.id,'date',s.date,
         'time',s.time,'place',s.place,'fee',r.fee,'deadline',
-        to_char((least(r.created_at+public.hold_window(),public.session_end_tw(s.date,s.time))) at time zone 'Asia/Taipei','YYYY/MM/DD HH24:MI'))
+        to_char((least(r.created_at+public.hold_window(),public.registration_cutoff_tw(s.date,s.time,r.fee))) at time zone 'Asia/Taipei','YYYY/MM/DD HH24:MI'))
       into payload from public.registrations r join public.classes c on c.id=r.class_id
       join public.sessions s on s.id=r.session_id and s.class_id=c.id
       join auth.users u on u.id=r.user_id and u.email_confirmed_at is not null
       where r.id=j.source_id and s.date >= (now() at time zone 'Asia/Taipei')::date
         and ((j.kind='confirmed' and r.status='confirmed') or
-          ( (j.kind='promoted' or (j.kind='held' and r.fee>0 and least(r.created_at+public.hold_window(),public.session_end_tw(s.date,s.time))<=now()+interval '6 hours')) and r.status='held' and least(r.created_at+public.hold_window(),public.session_end_tw(s.date,s.time))>now()));
+          ( (j.kind='promoted' or (j.kind='held' and r.fee>0 and least(r.created_at+public.hold_window(),public.registration_cutoff_tw(s.date,s.time,r.fee))<=now()+interval '6 hours')) and r.status='held' and least(r.created_at+public.hold_window(),public.registration_cutoff_tw(s.date,s.time,r.fee))>now()));
     end if;
     if payload->>'to' is not null then
       update club_private.mail_jobs set state='sending',updated_at=now() where id=j.id;

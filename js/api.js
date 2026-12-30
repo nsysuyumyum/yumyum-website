@@ -68,11 +68,12 @@ const Api = (function () {
       if (!s) return { ok: false, code: "not_found" };
       const err = eligible(c, p); if (err) return err;
       if (!sessionOpen(s)) return { ok: false, code: "session_over" };
+      if (paymentClosed(s,feeFor(c,p.role))) return {ok:false,code:"payment_closed"};
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
       if (queued(s.id)) return { ok: false, code: "waitlist_only" };
       const cnt = active().filter(r => r.sessionId === s.id).length;
       if (cnt >= s.capacity) {
-        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id && !queued(x.id) && sessionOpen(x)).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
+        return { ok: false, code: "full", others: c.sessions.filter(x => x.id !== s.id && !queued(x.id) && sessionOpen(x) && !paymentClosed(x,feeFor(c,p.role))).map(x => ({ session_id: x.id, left: x.capacity - active().filter(r => r.sessionId === x.id).length })) };
       }
       const fee = feeFor(c, p.role);
       const r = Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: p.id, name: p.name, sid: p.sid, dept: p.dept, email: p.email,
@@ -130,6 +131,7 @@ const Api = (function () {
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
       if (Store.all("waitlist").some(w => w.classId === c.id && w.userId === p.id && w.status === "waiting")) return { ok: false, code: "already_waiting" };
       if (!sessionOpen(s)) return { ok:false, code:"session_over" };
+      if (paymentClosed(s,feeFor(c,p.role))) return {ok:false,code:"payment_closed"};
       if (!queued(s.id) && active().filter(r => r.sessionId === s.id).length < s.capacity) return { ok:false, code:"seat_available" };
       Store.insert("waitlist", { classId: c.id, sessionId: s.id, userId: p.id, status: "waiting" });
       return { ok: true, code: "waiting", position: Store.all("waitlist").filter(w => w.sessionId === s.id && w.status === "waiting").length };
@@ -251,6 +253,7 @@ const Api = (function () {
       if (active().some(r => r.classId === c.id && r.userId === person.id)) return { ok:false, code:"already_registered" };
       const u = { ...person, role: effectiveRole(person) };
       const fee = feeFor(c, u.role);
+      if (paymentClosed(s,fee)) return {ok:false,code:"payment_closed"};
       Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: u.id, name: u.name, sid: u.sid, dept: u.dept, email: u.email,
         kind: kindOf(u.role), friends: "", last5: "", status: "held", fee, group: "" });
       w.status = "promoted"; Store.save();
