@@ -119,6 +119,7 @@ select pg_temp.as_user(32);
 set role authenticated;
 select pg_temp.check(not exists(select from storage.objects),'未參與的單堂社員不能讀取相簿圖片');
 reset role;
+update registrations set status='cancelled' where class_id='race' and user_id=(select id from profiles where email='u2@t');
 delete from registrations where class_id='race' and user_id=(select id from profiles where email='u2@t');
 delete from albums where id in ('public-test','private-test');
 set role authenticated;

@@ -13,10 +13,17 @@ begin
   if to_regclass('club_private.recycle') is not null or exists(select from information_schema.columns where table_schema='public' and table_name='classes' and column_name='archived') then raise exception 'legacy objects'; end if;
   if public.club_operations('restore')->>'code' is distinct from 'forbidden' then raise exception 'restore still enabled'; end if;
   insert into public.registrations(class_id,session_id,kind,status,user_id) values('ops','ops1','single','held',other_id);
+  -- 單堂社員不能刪除；改為非社員後，仍要擋下未結束的報名。
+  begin
+    delete from public.profiles where id=other_id;
+    raise exception 'removed single member';
+  exception when raise_exception then if sqlerrm<>'history_in_use' then raise; end if; end;
+  update public.profiles set role='general' where id=other_id;
   begin
     delete from public.profiles where id=other_id;
     raise exception 'removed connected account';
   exception when raise_exception then if sqlerrm<>'profile_active_registration' then raise; end if; end;
+  update public.profiles set role='single' where id=other_id;
   begin
     delete from public.registrations where class_id='ops' and status='held';
     raise exception 'deleted active registration';
