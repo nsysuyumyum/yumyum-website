@@ -75,20 +75,17 @@ function albumVisible(a) {
 }
 
 const albumReady = a => (a.photoCount ?? a.photos?.length ?? 0) > 0 || /^https:\/\//i.test(a.link || "");
-function collection(items, ready, card, label, empty) {
-  const published = items.filter(ready), pending = items.filter(item => !ready(item));
-  const intro = published.length ? "" : `<div class="empty collection-note">
-    <div aria-hidden="true" class="collection-art">${art(label === "照片" ? "cupcake" : "whisk")}</div>
-    <p>${pending.length ? siteCopy("home", label === "照片" ? "photos" : "recipe") : siteCopy("home",empty)}</p>
-    <div class="empty-links"><a class="view-more" href="event.html">瀏覽社課與活動 →</a>
-      <a class="view-more" href="news.html">查看最新公告 →</a></div></div>`;
-  return intro + published.map(card).join("") + (pending.length ? `<details class="collection-note">
-    <summary>${label}整理中（${pending.length}）</summary>
-    <div class="grid grid-4">${pending.map(card).join("")}</div></details>` : "");
+function albumList(items) {
+  const published = items.filter(albumReady), pending = items.filter(a => !albumReady(a));
+  const intro = published.length ? "" : `<p class="empty collection-note">${siteCopy("home",pending.length ? "photos" : "noAlbums")}</p>`;
+  return intro + published.map(albumCard).join("") + (pending.length ? `<details class="collection-note">
+    <summary>照片整理中（${pending.length}）</summary>
+    <div class="grid grid-4">${pending.map(albumCard).join("")}</div></details>` : "");
 }
 function albumCard(a) {
+  const count = a.photoCount ?? a.photos?.length ?? 0;
   return `<a class="card" href="gallery-detail.html?id=${esc(a.id)}">
-    <div class="card-cover">${coverHTML(a)}${(n => n ? `<span class="photo-count">${n} 張</span>` : a.link ? "雲端相簿" : `<span class="photo-count">${siteCopy("home","photoTag")}</span>`)(a.photoCount ?? (a.photos || []).length)}</div>
+    <div class="card-cover">${coverHTML(a)}${count ? `<span class="photo-count">${count} 張</span>` : ""}</div>
     <div class="card-body">
       <div class="card-meta"><span>${esc(a.date)}</span>${a.membersOnly ? " 🔒 活動限定" : ""}</div>
       <h3 class="card-title">${esc(a.title)}</h3>
@@ -98,7 +95,7 @@ function albumCard(a) {
 function recipeCard(r) {
   return `<a class="card" href="recipe-detail.html?id=${esc(r.id)}">
     <div class="card-cover">${coverHTML(r, "recipe")}</div>
-    <div class="card-body"><h3 class="card-title">${esc(r.title)}</h3>${r.media?.length ? "" : `<span class="card-meta">${siteCopy("home","recipeTag")}</span>`}</div></a>`;
+    <div class="card-body"><h3 class="card-title">${esc(r.title)}</h3></div></a>`;
 }
 
 function blogCard(b) {
@@ -595,7 +592,7 @@ const PAGES = {
   },
   gallery() {
     const grid = $("#gallery-grid");
-    grid.innerHTML = collection(db("albums").filter(albumVisible).sort(byDateDesc), albumReady, albumCard, "照片", "noAlbums");
+    grid.innerHTML = albumList(db("albums").filter(albumVisible).sort(byDateDesc));
   },
   "gallery-detail"() {
     const a = Store.get("albums", getParam("id"));
@@ -604,21 +601,21 @@ const PAGES = {
     $("#article").innerHTML = `<div class="article-head"><div class="meta"><span class="news-date">${esc(a.date)}</span><span class="card-meta">${a.photos.length} 張照片</span></div>
         <div class="head-row"><h1>${a.membersOnly ? "🔒 活動限定 · " : ""}${esc(a.title)}</h1>${/^https:\/\//i.test(a.link || "") ? `<a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">${siteCopy("home","cloud")}</a>` : ""}</div></div>
       ${a.photos.length ? `<div class="photo-grid">${a.photos.map((p, i) => `<figure data-i="${i}">${Media.frame(p, "photo")}${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}</figure>`).join("")}</div>`
-        : `<div class="card-thumb ${esc(a.tone)}" style="border-radius:var(--radius);max-width:320px;margin:0 auto">${art(a.art)}</div><p class="empty">${siteCopy("home","photos")}</p>`}`;
+        : `<p class="empty">${siteCopy("home","photos")}</p>`}`;
     const grid = $(".photo-grid");
     if (grid) grid.addEventListener("click", e => {
       const f = e.target.closest("figure");
       if (f && !e.target.closest("button,input")) openLightbox(a.photos, +f.dataset.i);
     });
   },
-  recipe() { $("#recipe-grid").innerHTML = collection(db("recipes"), r => r.media?.length, recipeCard, "食譜", "noRecipes"); },
+  recipe() { $("#recipe-grid").innerHTML = db("recipes").filter(r => Media.hasRecipePdf(r.media)).map(recipeCard).join("") || `<p class="empty collection-note">${siteCopy("home","noRecipes")}</p>`; },
   "recipe-detail"() {
     const r = Store.get("recipes", getParam("id"));
-    if (!r) { $("#article").textContent = SiteContent.text("home","noRecipeDetail"); return; }
+    if (!Media.hasRecipePdf(r?.media)) { $("#article").textContent = SiteContent.text("home","noRecipeDetail"); return; }
     document.title = `${r.title}｜${SITE.fullName}`;
     // 食譜只顯示名稱和 PDF
     $("#article").innerHTML = `<div class="article-head"><h1>${esc(r.title)}</h1></div>
-      ${r.media && r.media.length ? Media.gallery(r.media) : `<p class="empty" style="padding:30px">${siteCopy("home","recipe")}</p>`}`;
+      ${Media.gallery(r.media, { hideFileName: true })}`;
     bindMediaLightbox(r.media);
   },
   blog() { $("#blog-grid").innerHTML = db("blog").slice().sort(byDateDesc).map(blogCard).join("") || `<p class="empty">還沒有日誌</p>`; },

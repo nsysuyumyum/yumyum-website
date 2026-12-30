@@ -200,12 +200,7 @@ const ABOUT = {
 };
 
 /* 食譜（內容取自社團 IG 貼文） */
-const RECIPES = [  // 食譜只有名稱和 PDF（media，由幹部在網站上傳）；art／tone 是還沒上傳 PDF 時卡片用的插圖
-  { id: "squirrel-cookies", title: "小松鼠餅乾", art: "cookie", tone: "t-choco", media: [] },
-  { id: "cream-puff", title: "泡芙", art: "puff", tone: "t-cream", media: [] },
-  { id: "tiramisu", title: "提拉米蘇", art: "tiramisu", tone: "t-caramel", media: [] },
-  { id: "lemon-tart", title: "檸檬塔", art: "tart", tone: "t-lemon", media: [] },
-];
+const RECIPES = [];
 
 /* 幹部日誌 STAFF BLOG */
 const BLOG = [

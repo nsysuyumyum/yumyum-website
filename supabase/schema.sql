@@ -170,6 +170,11 @@ alter table public.application_decisions add column if not exists demoted boolea
 create table if not exists public.news    (id text primary key default gen_random_uuid()::text, date date, type text, title text, body text, media jsonb default '[]', created_at timestamptz default now());
 create table if not exists public.blog    (id text primary key default gen_random_uuid()::text, date date, author text, title text, body text, media jsonb default '[]', art text, tone text, created_at timestamptz default now());
 create table if not exists public.recipes (id text primary key default gen_random_uuid()::text, title text, media jsonb default '[]', art text, tone text, created_at timestamptz default now());  -- 食譜只有名稱和 PDF（media）
+alter table public.recipes drop constraint if exists recipes_require_pdf;
+alter table public.recipes add constraint recipes_require_pdf check (
+  media is not null and jsonb_typeof(media) = 'array' and media <> '[]'::jsonb
+  and jsonb_path_query_array(media, '$[*] ? (@.src.type() == "string" && @.src != "" && @.pdf.name.type() == "string" && @.pdf.name != "")') = media
+);
 create table if not exists public.albums  (id text primary key default gen_random_uuid()::text, title text, date date, photos jsonb default '[]', art text, tone text, link text, created_at timestamptz default now());  -- 相簿：名稱、日期、雲端資料夾連結＋照片
 alter table public.albums add column if not exists link text;
 create table if not exists public.settings (key text primary key, value jsonb not null);

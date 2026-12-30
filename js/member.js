@@ -193,9 +193,7 @@ function signupBadge(c, phase) {
 }
 const resumeLink = id => "event-detail.html?id=" + encodeURIComponent(id) + "#action-box";
 function emptyEvents() {
-  return `<div class="empty">${siteCopy("home","noEvents")}<div class="empty-links">
-    <a class="view-more" href="news.html">查看最新公告 →</a>
-    <a class="view-more" href="membership.html">了解入社時間 →</a></div></div>`;
+  return `<div class="empty">${siteCopy("home","noEvents")}</div>`;
 }
 function classCard(c) {
   const phase = phaseOf(c), badge = signupBadge(c, phase);

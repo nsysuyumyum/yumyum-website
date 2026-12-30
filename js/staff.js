@@ -315,6 +315,9 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
       const el = e.target.elements[f.key];
       out[f.key] = f.type === "check" ? el.checked : f.type === "number" ? +el.value : f.type === "textarea" ? el.value : el.value.trim();
     });
+    for (const f of fields) {
+      if (f.required && f.pdfOnly && !Media.hasRecipePdf(out[f.key])) return toast(`請上傳${f.label}`);
+    }
     if (scope && out.membersOnly) out.link = "";
     if (out.openAt && out.closeAt <= out.openAt) return toast("截止時間必須晚於開放時間");
     if (out.publishAt && out.publishAt < out.closeAt) return toast("公布時間不能早於截止時間");
@@ -354,7 +357,7 @@ function mediaWidget(el, list, frameName, opts = {}) {
         <div class="media-thumb" data-i="${i}">
           ${Media.frame(m, frameName)}
           <div class="media-thumb-bar">${pdfOnly ? "" : i === 0 ? `<span class="cover-tag">封面</span>` : `<button type="button" class="icon-btn" data-first title="設為封面">★</button>`}
-            <span class="media-name">${m.pdf ? `PDF p.${m.pdf.page}` : esc(m.name || "")}</span>
+            <span class="media-name">${m.pdf ? `${esc(m.pdf.name)} p.${esc(m.pdf.page)}` : esc(m.name || "")}</span>
             <button type="button" class="icon-btn" data-rm title="移除">✕</button></div>
         </div>`).join("")}</div>
         <p class="form-hint">${pdfOnly ? "上面是 PDF 每一頁的預覽，會依序顯示在食譜頁。" : "第一張會當作封面，上面的縮圖就是放進網站框架後的樣子（比例差太多會完整顯示並補模糊背景）。"}</p>` : ""}`;
@@ -421,7 +424,7 @@ const BLOG_FIELDS = [
 ];
 const RECIPE_FIELDS = [
   { key: "title", label: "名稱", required: true },
-  { key: "media", label: "食譜 PDF", type: "media", frame: "recipe", pdfOnly: true },
+  { key: "media", label: "食譜 PDF", type: "media", frame: "recipe", pdfOnly: true, required: true },
 ];
 const ALBUM_FIELDS = [
   { key: "title", label: "相簿名稱", required: true },

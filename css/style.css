@@ -78,7 +78,7 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .main-nav.reveal, #site-header:has(.main-nav.reveal) > .drip { animation: reveal-nav .6s ease-out; }
-  .main-nav.open { animation: reveal-nav .6s ease-out; }
+  .main-nav.open, #site-header:has(.main-nav.open) > .drip { animation: reveal-nav .6s ease-out; }
 }
 @keyframes reveal-nav { from { transform: translateY(-8px); } to { transform: translateY(0); } }
 @media (min-width: 781px) and (prefers-reduced-motion: no-preference) {
@@ -356,7 +356,7 @@ body[data-page="home"] .site-footer { margin-top: 0; }  /* 首頁最後一塊是
   .card-title { font-size: 1rem; }
   .card-text { display: none; }
   .footer-inner { grid-template-columns: 1fr; }
-  .logo-text small { display: none; }
+  #site-header .logo-text small { display: block; font-size: clamp(.64rem, 3vw, .8rem); }
   .section { padding: 44px 0; }
   .steps { grid-template-columns: 1fr; }
 }
@@ -572,7 +572,7 @@ a.session-row:hover { background: var(--cream-2); }
 .fit-contain .frame-img { object-fit: contain; filter: drop-shadow(0 4px 14px rgba(0,0,0,.25)); }
 .frame-bg { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(22px) saturate(1.1) brightness(.92); }
 .frame-art { display: grid; place-items: center; width: 100%; }
-.frame-art svg { width: 58%; height: auto; }
+
 .cover-box { border-radius: var(--radius); overflow: hidden; }
 .photo-grid .frame { border-radius: 0; }
 
@@ -1297,7 +1297,7 @@ body[data-page="home"] .site-footer::before { background: var(--white); }
   .site-footer::before {
     -webkit-mask-size: 125% 100%;
     mask-size: 125% 100%;
-    animation: home-wave-drift 10s ease-in-out infinite alternate;
+    animation: home-wave-drift 8s ease-in-out infinite alternate;
   }
 }
 @keyframes home-wave-drift {
@@ -1330,4 +1330,10 @@ body[data-page="home"]:has(#home-gallery:empty) .site-footer::before { backgroun
 @media (max-width: 420px) {
 
   .resume-row .btn { width: 100%; justify-content: center; }
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .page-scrollbar { display: none !important; }
+  *:not(:has(> table)) { scrollbar-width: none; }
+  *:not(:has(> table))::-webkit-scrollbar { display: none; }
 }

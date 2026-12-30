@@ -152,14 +152,14 @@ const Media = (function () {
     const source = frameName!=="square" && item.thumb && !String(item.src).startsWith("private:") ? item.thumb : item.src;
     const ratio = FRAMES[frameName] || frameName;
     const mode = frameName === "recipe" ? "paper" : fitMode(item, ratio);
-    const alt = esc(item.caption || item.name || "");
+    const alt = frameName === "recipe" ? "食譜封面" : esc(item.caption || item.name || "");
     return `<div class="frame fit-${mode} ${extraClass}" style="aspect-ratio:${ratio}">
       ${mode === "contain" ? `<img class="frame-bg" loading="lazy" decoding="async" src="${imageAttr(source)}" alt="" aria-hidden="true">` : ""}
       <img class="frame-img" decoding="async" src="${imageAttr(source)}" alt="${alt}" loading="lazy"></div>`;
   }
 
   /* 文章裡的附件：圖片照原比例；同一份 PDF 的頁面排成一疊紙 */
-  function gallery(items) {
+  function gallery(items, { hideFileName = false } = {}) {
     if (!items || !items.length) return "";
     const blocks = [];
     items.forEach((it, i) => {
@@ -168,18 +168,22 @@ const Media = (function () {
       else blocks.push({ pdf: it.pdf ? it.pdf.name : null, items: [[it, i]] });
     });
     return `<div class="media-gallery">${blocks.map(b => b.pdf
-      ? `<div class="pdf-block"><div class="pdf-head"><span class="pdf-name">📄 ${esc(b.pdf)}</span><span class="pdf-pages">${b.items.length} 頁</span></div>
-          ${b.items.map(([it, i]) => `<figure class="pdf-page" data-i="${i}"><img src="${imageAttr(it.src)}" alt="${esc(b.pdf)} 第 ${esc(it.pdf.page)} 頁" loading="lazy"></figure>`).join("")}
+      ? `<div class="pdf-block"><div class="pdf-head">${hideFileName ? "" : `<span class="pdf-name">📄 ${esc(b.pdf)}</span>`}<span class="pdf-pages">${b.items.length} 頁</span></div>
+          ${b.items.map(([it, i]) => `<figure class="pdf-page" data-i="${i}"><img src="${imageAttr(it.src)}" alt="${hideFileName ? "食譜" : esc(b.pdf)} 第 ${esc(it.pdf.page)} 頁" loading="lazy"></figure>`).join("")}
           ${b.items[b.items.length - 1][0].note ? `<p class="form-hint">${esc(b.items[b.items.length - 1][0].note)}</p>` : ""}</div>`
       : b.items.map(([it, i]) => `<figure class="media-img ${it.h > it.w * 1.15 ? "portrait" : ""}" data-i="${i}"><img src="${imageAttr(it.src)}" alt="${esc(it.caption || it.name || "")}" loading="lazy">${it.caption ? `<figcaption>${esc(it.caption)}</figcaption>` : ""}</figure>`).join("")
     ).join("")}</div>`;
   }
 
-  return { thumbnail, setPrivateUrl, imageAttr, ACCEPT, SPEC, FRAMES, fromFiles, frame, gallery, fitMode };
+  function hasRecipePdf(items) {
+    return Array.isArray(items) && items.length > 0 && items.every(it => it?.src && it.pdf?.name);
+  }
+
+  return { hasRecipePdf, thumbnail, setPrivateUrl, imageAttr, ACCEPT, SPEC, FRAMES, fromFiles, frame, gallery, fitMode };
 })();
 
-/* 封面：有上傳圖片就用第一張，沒有就用插圖 */
+/* 封面：有上傳圖片就用第一張，沒有就保留空白 */
 function coverHTML(obj, frameName = "card") {
   const m = (obj.media && obj.media[0]) || (obj.photos && obj.photos[0]);
-  return m ? Media.frame(m, frameName) : `<div class="frame-art ${esc(obj.tone || "t-cream")}" style="aspect-ratio:${Media.FRAMES[frameName] || frameName}">${art(obj.art)}</div>`;
+  return m ? Media.frame(m, frameName) : `<div class="frame-art ${esc(obj.tone || "t-cream")}" style="aspect-ratio:${Media.FRAMES[frameName] || frameName}"></div>`;
 }
