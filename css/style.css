@@ -1297,7 +1297,7 @@ body[data-page="home"] .site-footer::before { background: var(--white); }
   .site-footer::before {
     -webkit-mask-size: 125% 100%;
     mask-size: 125% 100%;
-    animation: home-wave-drift 8s ease-in-out infinite alternate;
+    animation: home-wave-drift 5s ease-in-out infinite alternate;
   }
 }
 @keyframes home-wave-drift {
@@ -1337,3 +1337,14 @@ body[data-page="home"]:has(#home-gallery:empty) .site-footer::before { backgroun
   *:not(:has(> table)) { scrollbar-width: none; }
   *:not(:has(> table))::-webkit-scrollbar { display: none; }
 }
+
+.question-tools { display:grid; gap:12px; }
+.question-card { border:1px solid var(--line); border-radius:14px; padding:14px; background:var(--cream); display:grid; gap:10px; min-width:0; }
+.question-card header, .question-card footer { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+.question-card label, .question-card select { margin:0; }
+.question-card input[type=checkbox], .question-options input { width:auto; flex:none; accent-color:var(--choco); }
+.question-options label, .question-card footer label { display:flex; align-items:center; gap:8px; }
+.question-options { display:grid; gap:8px; }
+.question-options label { overflow-wrap:anywhere; }
+.question-card [hidden] { display:none; }
+.question-tools > button { justify-self:start; }

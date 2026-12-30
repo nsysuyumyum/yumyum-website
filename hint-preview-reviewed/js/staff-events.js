@@ -180,11 +180,10 @@ function copyEvent(source) {
     media:structuredClone(source.media || []),
     sessions:sessions.map(({time,place,capacity})=>({date:"",time,place,capacity}))
   };
-  const fields = hasSignup(source) ? CLASS_FIELDS : CLASS_FIELDS.filter(f=>!["memberOpen","singleOpen","publicOpen","payers","fee"].includes(f.key));
-  const editor = openEditor({title:"複製活動", fields, value, saveLabel:"建立新活動", onSave:out=>{
+  const editor = openEditor({title:"複製活動", fields:CLASS_FIELDS, value, saveLabel:"建立新活動", onSave:out=>{
     if (out.sessions.some(s=>s.date<today())) { toast("新活動的日期不可早於今天"); return false; }
     const id = "c"+crypto.randomUUID();
-    Store.insert("classes", {id, type:source.type, signup:source.signup, mode:source.mode,
+    Store.insert("classes", {id, type:source.type, mode:source.mode,
       membersOnly:!!source.membersOnly, art:source.art, tone:source.tone, ...out});
     if (!storageOk()) return false;
     go(`event-detail.html?id=${encodeURIComponent(id)}`);
@@ -222,13 +221,6 @@ function renderClassStaff() {
     button.onclick = () => copyEvent(c);
     box.querySelector("[data-edit]").after(button);
   };
-  if (!hasSignup(c)) {
-    box.innerHTML = `<div class="staff-panel"><div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>${esc(c.title)}・活動管理</h3><span class="spacer"></span><button class="btn-sm" data-edit type="button">✎ 編輯活動資訊</button>
-      <span class="form-hint" hidden data-preview-removed>在編輯裡勾選「活動需要報名」，就會出現報名與名單管理</span></div>${sessionTable(c, false)}${articleHTML(c.desc)}</div>`;
-    addCopy();
-    box.querySelector("[data-edit]").addEventListener("click", () => openEditor({ title: "編輯活動", fields: CLASS_FIELDS, value: c, onSave: v => { Object.assign(c, v); Store.save(); if (!storageOk()) return false; rerender(); } }));
-    return;
-  }
   if (rosterState.session !== "all" && !c.sessions.some(s => s.id === rosterState.session)) rosterState.session = "all";
   const sessOpts = c.sessions.map(s => [s.id, sessLabel(s)]);
   const sessCols = [

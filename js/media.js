@@ -168,7 +168,7 @@ const Media = (function () {
       else blocks.push({ pdf: it.pdf ? it.pdf.name : null, items: [[it, i]] });
     });
     return `<div class="media-gallery">${blocks.map(b => b.pdf
-      ? `<div class="pdf-block"><div class="pdf-head">${hideFileName ? "" : `<span class="pdf-name">📄 ${esc(b.pdf)}</span>`}<span class="pdf-pages">${b.items.length} 頁</span></div>
+      ? `<div class="pdf-block">${hideFileName ? "" : `<div class="pdf-head"><span class="pdf-name">📄 ${esc(b.pdf)}</span><span class="pdf-pages">${b.items.length} 頁</span></div>`}
           ${b.items.map(([it, i]) => `<figure class="pdf-page" data-i="${i}"><img src="${imageAttr(it.src)}" alt="${hideFileName ? "食譜" : esc(b.pdf)} 第 ${esc(it.pdf.page)} 頁" loading="lazy"></figure>`).join("")}
           ${b.items[b.items.length - 1][0].note ? `<p class="form-hint">${esc(b.items[b.items.length - 1][0].note)}</p>` : ""}</div>`
       : b.items.map(([it, i]) => `<figure class="media-img ${it.h > it.w * 1.15 ? "portrait" : ""}" data-i="${i}"><img src="${imageAttr(it.src)}" alt="${esc(it.caption || it.name || "")}" loading="lazy">${it.caption ? `<figcaption>${esc(it.caption)}</figcaption>` : ""}</figure>`).join("")

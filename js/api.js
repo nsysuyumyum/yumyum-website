@@ -37,7 +37,6 @@ const Api = (function () {
   function eligible(c, p) {
     if (p.role === "staff") return { ok: false, code: "staff_no_signup" };  // 幹部不報名、不佔名額
     if (!p.sid) return { ok: false, code: "profile_incomplete" };
-    if (!hasSignup(c)) return { ok: false, code: "no_signup" };
     if (c.membersOnly && p.role === "general") return { ok: false, code: "members_only" };
     const at = openDate(c, tierIndex(p.role));
     if (!at || nowStr() < at) return { ok: false, code: "not_open", open_at: at };

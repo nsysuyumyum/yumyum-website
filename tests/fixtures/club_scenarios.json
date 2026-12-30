@@ -170,13 +170,12 @@
       "expect": "mixed"
     },
     {
-      "name": "免報名講座",
+      "name": "訪客查看需報名的活動",
       "role": "guest",
       "changes": {
-        "type": "event",
-        "signup": false
+        "type": "event"
       },
-      "expect": "walkin"
+      "expect": "login"
     },
     {
       "name": "日期未定",

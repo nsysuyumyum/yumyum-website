@@ -227,6 +227,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
   wrap.className = "modal";
   const input = f => {
     const v = value[f.key] ?? "";
+    if (f.type === "questions") return '<div class="question-tools"></div>';
     if (f.type === "albumAccess") {
       const locked = !!value.photos?.length;
       return `<select name="albumScope" aria-label="可見範圍" ${locked ? "disabled" : ""}>
@@ -234,7 +235,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         <option value="activity" ${value.membersOnly ? "selected" : ""}>指定活動參與者及幹部</option></select>
         ${locked ? '<span class="form-hint">公開與限定照片分開儲存。若要切換，請另建相簿。</span>' : ""}
         <div data-activity><label for="album-event">選擇活動</label><select id="album-event" name="classId" required>
-        <option value="">請選擇社課或活動</option>${allClasses().filter(hasSignup).map(c =>
+        <option value="">請選擇社課或活動</option>${allClasses().map(c =>
           `<option value="${esc(c.id)}" ${c.id === value.classId ? "selected" : ""}>${esc(c.title)} ${esc(firstDate(c) || "")}</option>`).join("")}</select>
         <span class="form-hint">僅限報名已確認的參與者及幹部查看。</span></div>`;
     }
@@ -258,7 +259,9 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         <button class="btn-sm dark" type="submit">${esc(saveLabel)}</button>
       </div>
     </form></div>`;
-  wrap.querySelectorAll('textarea:not([name="questions"])').forEach(addRichEditor);
+  wrap.querySelectorAll('textarea').forEach(addRichEditor);
+  const tools = wrap.querySelector(".question-tools");
+  const readQuestions = tools && questionTools(tools, value);
   const draft=formDraft(wrap.querySelector("form"),["editor",location.pathname,title,value.id || "new"]);
   const close = () => wrap.remove();
   wrap.addEventListener("click", async e => {
@@ -296,6 +299,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     if (!e.target.reportValidity()) return;
     if (wrap.querySelector(".media-field.busy")) { toast("檔案還在處理中，請稍等"); return; }
     const out = {};
+    if (readQuestions && !(out.questions = readQuestions())) return;
     if (readSlots) {
       out.sessions = readSlots();
       if (!out.sessions) return;
@@ -310,7 +314,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         for (const key of ["memberPays","singlePays","generalPays"]) out[key] = e.target.elements[key].checked;
         return;
       }
-      if (f.type === "sessions") return;
+      if (f.type === "sessions" || f.type === "questions") return;
       if (f.type === "media") { out[f.key] = mediaState[f.key]; return; }
       const el = e.target.elements[f.key];
       out[f.key] = f.type === "check" ? el.checked : f.type === "number" ? +el.value : f.type === "textarea" ? el.value : el.value.trim();

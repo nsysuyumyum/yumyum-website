@@ -265,7 +265,7 @@ function startSeatPolling(c) {
   const generation = seatGeneration;
   let date = today();
   function schedule() {
-    if (generation !== seatGeneration || !hasSignup(c) || ["done", "info"].includes(phaseOf(c))) return;
+    if (generation !== seatGeneration || phaseOf(c) === "done") return;
     seatTimer = setTimeout(async () => {
       if (generation !== seatGeneration) return;
       if (!document.hidden) {
@@ -297,7 +297,7 @@ PAGES["event-detail"] = function () {
   $("#article").innerHTML = `
     <div class="article-head"><div class="meta">${c.type === "class" ? "" : `<span class="badge ${esc(c.type)}">活動</span>`}${(b => `<span class="event-status ${b.cls}">${b.label}</span>`)(signupBadge(c, ph))}</div>
       <h1>${esc(c.title)}</h1></div>
-    ${hasSignup(c) ? `<p class="event-fee">${feeLine(c)}</p>` : ""}
+    <p class="event-fee">${feeLine(c)}</p>
     ${sessionTable(c, ["single", "general"].includes(ph) || hasRole(user, "staff"))}
     ${c.desc || c.media?.length || c.photos?.length ? `<div class="detail-grid${c.media?.length || c.photos?.length ? "" : " text-only"}">
       <div class="cover-box">${c.media?.[0] || c.photos?.[0] ? coverHTML(c, "square") : ""}</div>

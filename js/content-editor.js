@@ -270,7 +270,7 @@ async function renderMailDelivery(root) {
     root.innerHTML = `<details ${data.recipient?"open":""}>
       <summary>自動寄信 <span class="delivery-state ${data.recipient ? "test" : ""}">${data.recipient ? "測試模式" : "正式模式"}</span></summary>
       <p>${data.recipient ? `測試信只寄至 ${esc(receiver?.email || "已失效的帳號（停止寄送）")}` : "通知會寄給實際收件人。"}</p>
-      <label>指定幹部信箱<select data-recipient><option value="">請選擇已驗證的幹部信箱</option>
+      <label>指定幹部信箱<select data-recipient><option value="">請選擇幹部信箱</option>
       ${data.choices.map(x=>`<option value="${esc(x.id)}" ${x.id===data.recipient?"selected":""}>${esc(x.name)} · ${esc(x.email)}</option>`).join("")}</select></label>
       <p class="form-hint">只影響切換後新增的通知。已排入的正式信仍會寄給社員，測試信也保留原收件人。手動在 Gmail 撰寫的信件不受此設定影響。</p>
       <div class="admin-toolbar"><button type="button" class="btn-sm dark" data-mode="test">${data.recipient?"更新測試信箱":"開啟測試模式"}</button>
@@ -293,7 +293,7 @@ async function renderMailDelivery(root) {
     root.setAttribute("aria-busy","true");
     try {
       const res = await request(btn.dataset.mode,test ? picker.value : null);
-      if (!res.ok) return toast(res.code==="sending" ? "郵件寄送中，請稍後再切換" : "無法變更寄信設定，請核對信箱與權限");
+      if (!res.ok) return toast(({sending:"郵件寄送中，請稍後再切換",recipient:"這個信箱已無法使用，請重新選擇",forbidden:"請確認目前帳號有幹部權限"})[res.code] || "無法更新寄信設定，請重新整理後確認寄信模式");
       draw(res);
       toast("寄信模式已更新");
     } catch { toast("請重新整理後核對寄信模式"); }

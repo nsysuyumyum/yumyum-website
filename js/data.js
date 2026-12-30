@@ -65,7 +65,6 @@ const NEWS = [
    社課與活動
    報名依身分組依序開放（每一級從自己的開放日起可以報名；幹部不報名、不佔名額）：
      memberOpen 學期社員（優先報名）→ singleOpen 單堂社員 → publicOpen 非社員；fee 費用（單堂社員、非社員同價）；memberPays 學期社員也收同樣費用（預設不收）
-     活動（type: "event"）設 signup: true 就能報名
      各場次結束時停止報名。保留名額後 24 小時內要完成（付費的匯款並填末五碼），逾期自動取消；幹部確認收款才算成功；幹部也能隨時加入內定人選
    capacity 是每個場次的名額，剩餘名額會依報名資料自動計算。
    注意：後台修改過的資料存在資料庫（預覽版是瀏覽器），改這裡只影響第一次載入的範例。
@@ -90,7 +89,7 @@ const CLASSES = [
     ],
   },
   {
-    id: "xmas-party", title: "聖誕交換禮物派對（範例）", art: "cupcake", tone: "t-pistachio", type: "event", signup: true, membersOnly: true,
+    id: "xmas-party", title: "聖誕交換禮物派對（範例）", art: "cupcake", tone: "t-pistachio", type: "event", membersOnly: true,
     memberOpen: "2026-12-03", singleOpen: "2026-12-10", fee: 150,
     desc: "一起做聖誕餅乾、交換禮物！",
     sessions: [{ id: "xp1", date: "2026-12-22", time: "18:00–21:00", place: "CM1037", capacity: 30 }],

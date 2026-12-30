@@ -7,7 +7,7 @@ const ROUND_FIELDS = [
   { key: "semesterFee", label: "學期社費", type: "number" },
   { key: "feeDue", label: "社費繳費期限", type: "date", hint: "超過期限只會標示「已逾期」，要不要改成單堂社員由幹部手動決定" },
   { key: "intro", label: "申請頁說明", type: "textarea", rows: 4 },
-  { key: "questions", label: "申請表問題", type: "textarea", rows: 4, hint: "每行一題；姓名、學號、系級、Email 會自動帶入，不用寫" },
+  { key: "questions", label: "表單問題工具", type: "questions" },
   { key: "nextOpen", label: "非申請期間顯示的「下次申請開放」", hint: "例如：115-2 學期：2027/2/16（二）中午 12:00 開放申請" },
 ];
 // 學號：1 個英文字母＋9 位數字（例：B124020000），從貼上的每一行裡找出來
@@ -108,13 +108,16 @@ function membershipStaffHTML(r) {
 }
 
 function appCols(r, decOf) {
-  const qs = (r && r.questions) || [];
+  const qs = (r?.questions || []).map((q,i)=>typeof q==="string" ? {id:"q"+i,label:q} : q);
   return [
     { key: "name", label: "姓名", type: "view" },
     { key: "createdAt", label: "申請時間", type: "view", text: a => new Date(a.createdAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) },
     { key: "sid", label: "學號", type: "view" }, { key: "dept", label: "系級", type: "view" },
     { key: "email", label: "Email", type: "view" },
-    ...qs.map((q, i) => ({ key: `q${i}`, label: q.length > 8 ? q.slice(0, 8) + "…" : q, type: "view", multiline: true, text: a => (a.answers || {})[`q${i}`] || "" })),
+    ...qs.map(q => ({ key:q.id, label:q.label, type:"view", multiline:true, text:a=>{
+      const answer=a.answers?.[q.id];
+      return Array.isArray(answer) ? answer.join("、") : answer || "";
+    }})),
     { key: "_dec", label: r && r.published ? "結果" : "匯入的結果", type: "view", text: a => r && r.published ? RESULT_LABEL[a.result || "none"] : (RESULT_LABEL[decOf(a.sid)] || "—") },
   ];
 }
@@ -202,16 +205,16 @@ function bindMembershipStaff(box, r, rerender) {
       return cp ? copySheet(cols, rows) : downloadSheet(name, cols, rows);
     }
     if (t.closest("[data-edit-round]")) {
-      return openEditor({ title: "編輯申請設定", fields: ROUND_FIELDS, value: { ...r, questions: (r.questions || []).join("\n") },
-        onSave: v => { Store.setSetting("apply", { ...r, ...v, questions: v.questions.split("\n").map(x => x.trim()).filter(Boolean) }); if (!storageOk()) return false; rerender(); } });
+      return openEditor({ title: "編輯申請設定", fields: ROUND_FIELDS, value: r,
+        onSave: v => { Store.setSetting("apply", { ...r, ...v }); if (!storageOk()) return false; rerender(); } });
     }
     if (t.closest("[data-new-round]")) {
       if (r && !r.finalized && !await confirmAction("建立新學期", "繼續建立", "本期尚未定案。開新學期後本期將僅供查閱，確定繼續？")) return;
       if (preview?.dataset.dirty) return toast("請先儲存名單");
       return openEditor({ title: "開新一輪申請", saveLabel: "建立", fields: ROUND_FIELDS,
-        value: { semester: "", semesterFee: r ? r.semesterFee : 2000, intro: r ? r.intro : "", questions: (r && r.questions || []).join("\n"), nextOpen: "" },
+        value: { semester: "", semesterFee: r ? r.semesterFee : 2000, intro: r ? r.intro : "", questions: r?.questions || [], nextOpen: "" },
         onSave: v => {
-          Store.setSetting("apply", { ...v, id: `round-${Date.now().toString(36)}`, published: false, questions: v.questions.split("\n").map(x => x.trim()).filter(Boolean) });
+          Store.setSetting("apply", { ...v, id: `round-${Date.now().toString(36)}`, published: false });
           if (!storageOk()) return false;
           Store.flush().then(ok => {
             if (!ok) return;
@@ -434,4 +437,54 @@ function setupSemesterTools(box, current) {
     for(const [key,sheet] of Object.entries(sheets)) gridTools(history,key,sheet.cols,sheet.rows,null);
   };
   return key => sheets[key];
+}
+
+function questionTools(root, round) {
+  root.innerHTML = `<p class="form-hint">姓名、學號、系級、Email 由帳號帶入，申請人只能查看。以下可新增其他問題。</p>
+    <button type="button" class="btn-sm caramel">＋ 新增問題</button>`;
+  const add = root.querySelector("button");
+  function append(q) {
+    const card=document.createElement("div");
+    card.className="question-card";
+    card.dataset.key=q.id;
+    card.innerHTML=`<header><b></b><button type="button" class="btn-sm danger-btn">刪除問題</button></header>
+      <input type="text" aria-label="題目" placeholder="輸入題目" required maxlength="200" value="${esc(q.label)}">
+      <select aria-label="題型"><option value="short">簡答</option><option value="long">段落</option><option value="single">單選</option><option value="multi">複選</option></select>
+      <label>選項（每行一個）<textarea rows="3" placeholder="選項一&#10;選項二">${esc((q.options||[]).join("\n"))}</textarea></label>
+      <footer><label><input type="checkbox" ${q.required?"checked":""}>必填</label></footer>`;
+    const type=card.querySelector("select"), options=card.querySelector("textarea");
+    type.value=q.type;
+    type.onchange=()=>{
+      const choice=["single","multi"].includes(type.value);
+      options.parentElement.hidden=!choice;
+      options.required=choice;
+    };
+    type.onchange();
+    card.querySelector("button").onclick=()=>{
+      card.remove();
+      number();
+      root.dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    root.insertBefore(card,add);
+    number();
+    return card;
+  }
+  function number() {
+    root.querySelectorAll("header b").forEach((b,i)=>b.textContent="問題 "+(i+1));
+  }
+  applicationQuestions(round).forEach(append);
+  add.onclick=()=>append({id:"q"+crypto.randomUUID(),label:"",type:"short"}).querySelector("input").focus();
+  return ()=>{
+    const result=[];
+    for (const card of root.querySelectorAll(".question-card")) {
+      const label=card.querySelector("input").value.trim(), type=card.querySelector("select").value;
+      if (!label || profileQuestion(label)) { toast("請填寫題目，並避開帳號已提供的資料"); return null; }
+      const options=["single","multi"].includes(type) ? card.querySelector("textarea").value.split("\n").map(x=>x.trim()).filter(Boolean) : [];
+      if (["single","multi"].includes(type) && (options.length<2 || new Set(options).size!==options.length)) {
+        toast("請提供至少兩個選項，且不能重複"); return null;
+      }
+      result.push({id:card.dataset.key,label,type,options,required:card.querySelector("input[type=checkbox]").checked});
+    }
+    return result;
+  };
 }

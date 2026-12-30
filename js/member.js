@@ -20,7 +20,6 @@ const TIERS = [
 const tierIndex = role => TIERS.findIndex(t => t.role === role);
 const tiersFor = c => c.membersOnly ? TIERS.slice(0, 2) : TIERS;
 const STAFF_NO_SIGNUP = "幹部不需要報名社課和活動，也不會算進名額。";
-const hasSignup = c => c.type === "class" || !!c.signup;
 const PHASE = {
   soon: { label: "尚未開放", cls: "not-open" },
   member: { label: "報名中", cls: "enrolling" },
@@ -29,7 +28,6 @@ const PHASE = {
   waiting: { label: "開放候補", cls: "soon" },
   full: { label: "額滿", cls: "closed" },
   done: { label: "已結束", cls: "closed" },
-  info: { label: "活動", cls: "soon" },
 };
 const REG_STATUS = {
   held: { label: "已保留名額・待完成報名", cls: "soon" },
@@ -138,7 +136,6 @@ function openDate(c, i) {
 }
 function phaseOf(c) {
   if (c.sessions?.length && !openSessions(c).length) return "done";
-  if (!hasSignup(c)) return "info";
   // 以各場次結束時間判斷是否還能報名。
   let ph = "soon";
   tiersFor(c).forEach((t, i) => { if (openDate(c, i) <= NOW()) ph = t.role; });
@@ -359,7 +356,6 @@ function actionBox(c, user) {
 function actionBoxInner(c, user) {
   const ph = phaseOf(c);
   const reg = user && user.registrations.find(r => r.classId === c.id);
-  if (!hasSignup(c)) return `<p>${siteCopy("signup","walkIn")}</p>`;
   if (reg?.status === "reviewing") return regResultHTML(c, reg, user);
   if (ph === "done") return `<p>${c.type === "class" ? "這堂社課" : "這個活動"}${siteCopy("signup","done")}</p>`;
   if (user && user.role === "staff") return `<p>${STAFF_NO_SIGNUP}</p><p class="form-hint" style="margin-top:8px">參與名單、對帳和分組請用下方的幹部工具。</p>`;

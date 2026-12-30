@@ -41,7 +41,6 @@ create table if not exists public.classes (
   type         text not null default 'class' check (type in ('class', 'event')),
   title        text not null,
   description  text,
-  signup       boolean not null default true,     -- 活動是否需要報名（社課一律要）
   members_only boolean not null default false,    -- 社員限定（不開放非社員）
   mode         text not null default 'first',  -- 一律依開放時間先報先贏
   member_open  timestamptz,
@@ -192,7 +191,7 @@ create schema if not exists club_private;
 revoke all on schema club_private from public, anon, authenticated;
 create table if not exists club_private.staff_access (
   user_id uuid primary key references public.profiles(id) on delete cascade,
-  scope text not null check (scope in ('content','operations','both'))
+  scope text not null default 'both' constraint staff_full_access check (scope='both')
 );
 create table if not exists club_private.audit_log (
   logged_at timestamptz not null default clock_timestamp(),
@@ -221,12 +220,12 @@ language plpgsql security definer set search_path = '' as $$
 declare
   old_role text;
   old_scope text;
-  staff_job boolean := p_action in ('content','operations','both');
+  staff_job boolean := p_action='both';
 begin
   if public.club_staff_directory() is null or p_user is null or p_user=auth.uid() then
     return jsonb_build_object('ok',false,'code','forbidden');
   end if;
-  if p_action is null or (not staff_job and p_action not in ('member','single','general'))
+  if p_action is null or (not staff_job and p_action <> 'general')
      or char_length(coalesce(p_title,'')) > 40 then
     return jsonb_build_object('ok',false,'code','invalid');
   end if;
@@ -387,7 +386,6 @@ declare t timestamptz;
 begin
   if p.role = 'staff' then return jsonb_build_object('ok', false, 'code', 'staff_no_signup'); end if;  -- 幹部不報名、不佔名額
   if p.sid is null or p.sid = '' then return jsonb_build_object('ok', false, 'code', 'profile_incomplete'); end if;
-  if c.type = 'event' and not c.signup then return jsonb_build_object('ok', false, 'code', 'no_signup'); end if;
   if c.members_only and p.role = 'general' then return jsonb_build_object('ok', false, 'code', 'members_only'); end if;
   t := public.open_at(c, p.role);
   if t is null or now() < t then return jsonb_build_object('ok', false, 'code', 'not_open', 'open_at', t); end if;
@@ -649,7 +647,7 @@ grant execute on function public.staff_promote_waitlist(text,uuid) to authentica
 create or replace function public.submit_application(p_round uuid, p_phone text default '', p_answers jsonb default '{}')
 returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); p public.profiles; r public.application_rounds;
+declare uid uuid := auth.uid(); p public.profiles; r public.application_rounds; q jsonb; answer jsonb;
 begin
   if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
   select * into p from public.profiles where id = uid;
@@ -659,6 +657,27 @@ begin
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   if now() < r.open_at then return jsonb_build_object('ok', false, 'code', 'not_open'); end if;
   if now() > r.close_at or r.published then return jsonb_build_object('ok', false, 'code', 'closed'); end if;
+  if jsonb_typeof(coalesce(p_answers,'{}')) <> 'object' then
+    return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+  end if;
+  for q in select value from jsonb_array_elements(r.questions) where jsonb_typeof(value)='object' loop
+    answer := p_answers -> (q->>'id');
+    if answer is null or answer in ('null'::jsonb,'[]'::jsonb) or btrim(answer #>> '{}')='' then
+      if q->>'required'='true' then
+        return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+      end if;
+    elsif q->>'type'='multi' then
+      if jsonb_typeof(answer)<>'array' then
+        return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+      end if;
+      if exists(select from jsonb_array_elements(answer) opt where jsonb_typeof(opt)<>'string'
+          or not coalesce((q->'options') ? (opt #>> '{}'),false)) then
+        return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+      end if;
+    elsif jsonb_typeof(answer)<>'string' or (q->>'type'='single' and not coalesce((q->'options') ? (answer #>> '{}'),false)) then
+      return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+    end if;
+  end loop;
   p_phone := btrim(coalesce(p_phone, ''));
   if p_phone <> '' and (length(p_phone) > 30 or
     regexp_replace(p_phone, '[ ()-]', '', 'g') !~ '^(09[0-9]{8}|[+]8869[0-9]{8}|[+](?!886)[1-9][0-9]{7,14})$') then

@@ -45,9 +45,9 @@ select pg_temp.as_user(1);
 set role authenticated;
 select pg_temp.check(public.club_staff_directory() is not null,'社團帳號可讀取幹部職務');
 select pg_temp.check(public.club_set_staff(auth.uid(),'staff','both','general','')->>'code'='forbidden','社團帳號不能自行卸任');
-select pg_temp.check(public.club_set_staff(id,'general',null,'content','編輯')->>'ok'='true','社團帳號可任命') from profiles where email='u100@t';
+select pg_temp.check(public.club_set_staff(id,'general',null,'both','編輯')->>'ok'='true','社團帳號可任命') from profiles where email='u100@t';
 select pg_temp.check(public.club_set_staff(id,'general',null,'both','')->>'code'='stale','舊名單不能覆寫異動') from profiles where email='u100@t';
-select pg_temp.check(public.club_set_staff(id,'staff','content','both','社團')->>'ok'='true','社團帳號可調整職務') from profiles where email='u100@t';
+select pg_temp.check(public.club_set_staff(id,'staff','both','both','社團')->>'ok'='true','社團帳號可調整職務') from profiles where email='u100@t';
 select pg_temp.as_user(100);
 do $$ begin
   begin
@@ -87,16 +87,9 @@ do $$ begin
 end $$;
 reset role;
 select pg_temp.as_user(1);
-update club_private.staff_access set scope='content';
 set role authenticated;
-select pg_temp.check(public.can_edit_content() and not public.is_staff() and (select count(*) from profiles)=1, '內容編輯不能查會員名單');
-insert into public.news(id,title) values ('test-content','內容編輯');
-reset role;
-update club_private.staff_access set scope='operations';
-set role authenticated;
-select pg_temp.check(public.is_staff() and not public.can_edit_content(), '社務管理不能修改公告');
-delete from public.news where id='test-content';
-select pg_temp.check(exists(select from public.news where id='test-content'), '社務管理未刪除公告');
+select pg_temp.check(public.can_edit_content() and public.is_staff() and (select count(*) from profiles)>1, '幹部可管理內容與會員');
+insert into public.news(id,title) values ('test-content','幹部');
 reset role;
 select pg_temp.check(exists(select from club_private.audit_log where target='test-content' and entity='news' and actor=auth.uid()), '公告編輯有操作者紀錄');
 delete from public.news where id='test-content';
@@ -450,7 +443,7 @@ select pg_temp.check((select sid from profiles where email = 'u902@t') = 'B90000
 select set_config('request.jwt.claim.sub', '', false);
 update public.profiles set role = 'staff', staff_title = '社長' where email = 'u902@t';
 select pg_temp.check((select role = 'staff' and staff_title = '社長' from profiles where email = 'u902@t'), '後台 SQL Editor 可以設定第一個幹部');
-insert into club_private.staff_access(user_id,scope) select id,'content' from profiles where email='u902@t';
+insert into club_private.staff_access(user_id,scope) select id,'both' from profiles where email='u902@t';
 update public.profiles set role = 'general', staff_title = null where email = 'u902@t';
 select pg_temp.check(not exists(select from club_private.staff_access a join profiles p on p.id=a.user_id where p.email='u902@t'), '卸任後移除管理權');
 select pg_temp.as_user(902); set role authenticated;

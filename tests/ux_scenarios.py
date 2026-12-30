@@ -109,7 +109,7 @@ def event(case):
             assert res==["registered","duplicate_request",1],res
         else:
             assert not t.locator("#reg-submit").count()
-            text={"countdown":"報名時間","walkin":"不需要報名","pending":"場次還沒公布","past":"已經結束","login":"用 Google 登入","bank":"暫停收費"}[kind]
+            text={"countdown":"報名時間","pending":"場次還沒公布","past":"已經結束","login":"用 Google 登入","bank":"暫停收費"}[kind]
             assert text in box.inner_text(),box.inner_text()
         fits(t)
         results.append(case["name"])

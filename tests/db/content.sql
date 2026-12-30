@@ -28,16 +28,7 @@ begin
   if found then raise exception 'raw update not allowed';end if;
 end $$;
 select pg_temp.expect_denied('member'),pg_temp.expect_denied('signup'),pg_temp.expect_denied('unknown'),pg_temp.expect_denied('home'),pg_temp.expect_denied('nav'),pg_temp.expect_denied('login');
-reset role;
-update club_private.staff_access set scope='content' where user_id=auth.uid();
-set local role authenticated;
 select public.club_content('faq',0,'{"items":[{"q":"Q","a":"A"}]}');
-select pg_temp.expect_denied('bank'),pg_temp.expect_denied('signup'),pg_temp.expect_denied('mail');
-reset role;
-update club_private.staff_access set scope='operations' where user_id=auth.uid();
-set local role authenticated;
-select pg_temp.expect_denied('signup'),pg_temp.expect_denied('member');
-select pg_temp.expect_denied('brand'),pg_temp.expect_denied('privacy');
 select public.test_set_user(2);
 select pg_temp.expect_denied('member');
 do $$

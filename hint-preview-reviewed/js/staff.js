@@ -234,7 +234,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         <option value="activity" ${value.membersOnly ? "selected" : ""}>指定活動參與者及幹部</option></select>
         ${locked ? '<span class="form-hint">公開與限定照片分開儲存。若要切換，請另建相簿。</span>' : ""}
         <div data-activity><label for="album-event">選擇活動</label><select id="album-event" name="classId" required>
-        <option value="">請選擇社課或活動</option>${allClasses().filter(hasSignup).map(c =>
+        <option value="">請選擇社課或活動</option>${allClasses().map(c =>
           `<option value="${esc(c.id)}" ${c.id === value.classId ? "selected" : ""}>${esc(c.title)} ${esc(firstDate(c) || "")}</option>`).join("")}</select>
         <span class="form-hint">僅限報名已確認的參與者及幹部查看。</span></div>`;
     }

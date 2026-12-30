@@ -52,3 +52,13 @@ test("候補、未錄取及最終單堂社員無學期繳費表單",()=>{
   for(const round of [published,final]) for(const result of ["single","none"])
     assert.doesNotMatch(render(round,student,{result}),/id="fee-form"/);
 });
+
+test("申請資料唯讀且不重複，舊題號與選項保留",()=>{
+  const html=render({...open,questions:["姓名","學號","系級","Email","喜好",
+    {id:"q-choice",type:"multi",label:"甜點",required:true,options:["蛋糕","餅乾"]}]},student);
+  assert.equal((html.match(/ readonly/g)||[]).length,4);
+  assert.doesNotMatch(html,/name="q[0-3]"|比較社員權益/);
+  assert.match(html,/name="q4"/);
+  assert.equal((html.match(/name="q-choice"/g)||[]).length,2);
+  assert.doesNotMatch(render({...open,closeAt:"2027-03-09"},null),/audience=general/);
+});

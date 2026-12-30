@@ -9,8 +9,8 @@ select id, email, '測試' || substr(email, 2, strpos(email, '@') - 2), 'B' || l
 from auth.users;
 
 -- 搶名額測試：活動（沒有保證名額）一個場次 24 位，所有身分都已開放
-insert into public.classes (id, type, title, signup, member_open, single_open, public_open, fee)
-values ('race', 'event', '搶名額測試', true, now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300);
+insert into public.classes (id, type, title, member_open, single_open, public_open, fee)
+values ('race', 'event', '搶名額測試', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300);
 insert into public.sessions (id, class_id, date, capacity) values ('race1', 'race', current_date + 7, 24);
 
 -- 社課：學期社員保證名額，單堂社員明天才開放、非社員後天
@@ -19,14 +19,13 @@ values ('cls', 'class', '社課測試', now() - interval '1 hour', now() + inter
 insert into public.sessions (id, class_id, date, capacity) values ('cls1', 'cls', current_date + 7, 24), ('cls2', 'cls', current_date + 8, 24);
 
 -- 社員限定活動
-insert into public.classes (id, type, title, signup, members_only, member_open, single_open, fee)
-values ('vip', 'event', '社員限定', true, true, now() - interval '2 hour', now() - interval '1 hour', 150);
+insert into public.classes (id, type, title, members_only, member_open, single_open, fee)
+values ('vip', 'event', '社員限定', true, now() - interval '2 hour', now() - interval '1 hour', 150);
 insert into public.sessions (id, class_id, date, capacity) values ('vip1', 'vip', current_date + 9, 2);
 
 -- 場次截止測試
 insert into public.classes (id, type, title, mode, member_open, single_open, public_open, fee)
 values ('lot', 'event', '時段測試', 'first', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300);
-update public.classes set signup = true where id = 'lot';
 insert into public.sessions (id, class_id, date, capacity) values ('lot1', 'lot', current_date + 10, 10);
 
 -- 測試用：切換登入的使用者（只存在本機測試資料庫）
@@ -35,10 +34,10 @@ create function public.test_set_user(n int) returns void language sql security d
 grant execute on function public.test_set_user(int) to authenticated;
 
 -- 保留名額 24 小時：名額 1 位的活動、可讓同一人重新報名的活動、已經上過的場次
-insert into public.classes (id, type, title, signup, member_open, single_open, public_open, fee)
-values ('hold', 'event', '保留逾期測試', true, now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300),
-       ('hold2', 'event', '逾期後重新報名', true, now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300),
-       ('past', 'event', '場次已過', true, now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300);
+insert into public.classes (id, type, title, member_open, single_open, public_open, fee)
+values ('hold', 'event', '保留逾期測試', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300),
+       ('hold2', 'event', '逾期後重新報名', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300),
+       ('past', 'event', '場次已過', now() - interval '3 hour', now() - interval '2 hour', now() - interval '1 hour', 300);
 insert into public.sessions (id, class_id, date, capacity) values ('hold1', 'hold', current_date + 5, 1), ('hold2s', 'hold2', current_date + 5, 5),
   ('past1', 'past', current_date - 1, 5), ('past2', 'past', current_date + 3, 5);
 

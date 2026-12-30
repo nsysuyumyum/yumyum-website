@@ -270,7 +270,7 @@ grant execute on function public.staff_promote_waitlist(text,uuid) to authentica
 create or replace function public.submit_application(p_round uuid, p_phone text default '', p_answers jsonb default '{}')
 returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); p public.profiles; r public.application_rounds;
+declare uid uuid := auth.uid(); p public.profiles; r public.application_rounds; q jsonb; answer jsonb;
 begin
   if uid is null then return jsonb_build_object('ok', false, 'code', 'login_required'); end if;
   select * into p from public.profiles where id = uid;
@@ -280,6 +280,27 @@ begin
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   if now() < r.open_at then return jsonb_build_object('ok', false, 'code', 'not_open'); end if;
   if now() > r.close_at or r.published then return jsonb_build_object('ok', false, 'code', 'closed'); end if;
+  if jsonb_typeof(coalesce(p_answers,'{}')) <> 'object' then
+    return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+  end if;
+  for q in select value from jsonb_array_elements(r.questions) where jsonb_typeof(value)='object' loop
+    answer := p_answers -> (q->>'id');
+    if answer is null or answer in ('null'::jsonb,'[]'::jsonb) or btrim(answer #>> '{}')='' then
+      if q->>'required'='true' then
+        return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+      end if;
+    elsif q->>'type'='multi' then
+      if jsonb_typeof(answer)<>'array' then
+        return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+      end if;
+      if exists(select from jsonb_array_elements(answer) opt where jsonb_typeof(opt)<>'string'
+          or not coalesce((q->'options') ? (opt #>> '{}'),false)) then
+        return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+      end if;
+    elsif jsonb_typeof(answer)<>'string' or (q->>'type'='single' and not coalesce((q->'options') ? (answer #>> '{}'),false)) then
+      return jsonb_build_object('ok', false, 'code', 'invalid_answer');
+    end if;
+  end loop;
   p_phone := btrim(coalesce(p_phone, ''));
   if p_phone <> '' and (length(p_phone) > 30 or
     regexp_replace(p_phone, '[ ()-]', '', 'g') !~ '^(09[0-9]{8}|[+]8869[0-9]{8}|[+](?!886)[1-9][0-9]{7,14})$') then

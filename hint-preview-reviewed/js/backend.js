@@ -85,10 +85,10 @@ const Backend = (function () {
         ...(r.photo_count != null ? { photoCount: r.photo_count } : {}) }),   // 列表頁只拿封面，張數另外算
       to: a => ({ id: a.id, title: a.title || "", date: dash(a.date), members_only: a.membersOnly === true, class_id: a.classId || null, photos: a.photos || [], art: a.art || null, tone: a.tone || null, link: a.link || null }) },
     classes: { table: "classes",
-      from: r => ({ id: r.id, roundId: r.round_id || "", type: r.type, title: r.title, desc: r.description || "", signup: r.signup, membersOnly: r.members_only, mode: r.mode,
+      from: r => ({ id: r.id, roundId: r.round_id || "", type: r.type, title: r.title, desc: r.description || "", membersOnly: r.members_only, mode: r.mode,
         memberOpen: tw(r.member_open), singleOpen: tw(r.single_open), publicOpen: tw(r.public_open), fee: r.fee, memberPays: r.member_pays, singlePays: r.single_pays !== false, generalPays: r.general_pays !== false,
         media: r.media || [], art: r.art, tone: r.tone, sessions: [] }),
-      to: c => ({ id: c.id, round_id: c.roundId || null, type: c.type || "class", title: c.title || "", description: c.desc || "", signup: c.signup !== false, members_only: !!c.membersOnly, mode: c.mode || "first",
+      to: c => ({ id: c.id, round_id: c.roundId || null, type: c.type || "class", title: c.title || "", description: c.desc || "", members_only: !!c.membersOnly, mode: c.mode || "first",
         member_open: tz(c.memberOpen), single_open: tz(c.singleOpen), public_open: tz(c.publicOpen), fee: +c.fee || 0, member_pays: !!c.memberPays, single_pays: c.singlePays !== false, general_pays: c.generalPays !== false,
         media: c.media || [], art: c.art || null, tone: c.tone || null }) },
     sessions: { table: "sessions",
@@ -182,7 +182,7 @@ const Backend = (function () {
   const LIST_COLS = {   // 列表頁要的欄位（照片欄位另外只拿第一張）
     news: "id,date,type,title,body", blog: "id,date,author,title,body,art,tone", recipes: "id,title,art,tone",
     albums: "id,title,date,art,tone,link,members_only,class_id,photo_count",
-    classes: "id,round_id,type,title,description,signup,members_only,mode,member_open,single_open,public_open,fee,member_pays,single_pays,general_pays,art,tone",
+    classes: "id,round_id,type,title,description,members_only,mode,member_open,single_open,public_open,fee,member_pays,single_pays,general_pays,art,tone",
   };
   const partial = new WeakSet();   // 列表頁讀到的資料只有封面：存檔時不能把照片欄位送回去（會蓋掉其他照片）
   const loaded = new Set();        // 這一頁讀過的表（重新讀取時只讀這些）

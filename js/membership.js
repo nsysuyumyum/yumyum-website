@@ -8,6 +8,26 @@ const FEE_STATUS = { unpaid: ["待繳費", "soon"], reviewing: ["已匯款・待
 const RESULT_LABEL = { member: "學期社員", single: "單堂社員", none: "未錄取" };
 const roundPeriod = r => `${fmtDate(r.openAt)} – ${fmtDate(r.closeAt)}`;
 
+const profileQuestion = label => /^(姓名|學號|系級|e-?mail|電子郵件|電子信箱)$/i.test(label.replace(/[\s:：*＊]/g,""));
+function applicationQuestions(r) {
+  return (r.questions || []).map((q,i) => typeof q === "string"
+    ? {id:"q"+i, label:q, type:"long", required:false, options:[]} : q)
+    .filter(q=>!profileQuestion(q.label));
+}
+function questionHTML(q) {
+  const id=esc(q.id), label=esc(q.label)+(q.required ? ' <span class="req">*</span>' : "");
+  const required=q.required ? "required" : "";
+  if (q.type==="single" || q.type==="multi") {
+    const radio=q.type==="single";
+    return `<div class="form-row" role="group" aria-labelledby="${id}-label">
+      <label id="${id}-label">${label}（${radio?"單選":"可複選"}）</label>
+      <div class="question-options">${q.options.map(option=>`<label><input type="${radio?"radio":"checkbox"}" name="${id}" value="${esc(option)}" ${radio?required:""}>${esc(option)}</label>`).join("")}</div></div>`;
+  }
+  return `<div class="form-row"><label for="${id}">${label}</label>${q.type==="short"
+    ? `<input id="${id}" name="${id}" type="text" ${required}>`
+    : `<textarea id="${id}" name="${id}" rows="3" ${required}></textarea>`}</div>`;
+}
+
 function membershipStatusHTML(r, user, app) {
   const st = roundState(r);
   const explore = !user || user.role === "general"
@@ -32,9 +52,7 @@ function membershipStatusHTML(r, user, app) {
       <p>申請期間：<b>${roundPeriod(r)}</b>　結果公布：<b>${fmtDate(r.publishAt) || "截止後公布"}</b>　學期社費：<b>NT$${r.semesterFee}</b></p>
       ${!user ? `<a class="btn next-step" href="${loginLink()}">用 Google 登入後申請 →</a>`
         : !app && user.savedRole !== "staff" ? '<a class="btn next-step" href="#apply-form">前往申請 ↓</a>' : ""}`;
-    const intro = `<p class="next-step"><a class="view-more" href="#system">比較社員權益 ↑</a></p>
-      ${r.intro ? `<div style="margin-top:12px">${articleHTML(r.intro)}</div>` : ""}
-      <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p>`;
+    const intro = r.intro ? `<div style="margin-top:12px">${articleHTML(r.intro)}</div>` : "";
     if (!user) return `<div class="apply-status">${head}${intro}</div>`;
     if (user.savedRole === "staff") return `<div class="apply-status">${head}${intro}<p style="margin-top:12px" class="form-hint">你是幹部，不需要申請。</p></div>`;
     if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ ${siteCopy("member","receipt")}，請等候結果。</h3><p>送出時間 ${new Date(app.created_at).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}。結果會在 ${fmtDate(r.publishAt) || "截止後"} 公布在這裡。${siteCopy("member","results")}</p></div></div>`;
@@ -49,7 +67,7 @@ function membershipStatusHTML(r, user, app) {
           <div><label for="a-email">Email</label><input id="a-email" value="${esc(user.email)}" readonly></div>
         </div>
         <p class="form-hint" style="margin:-8px 0 14px">姓名、學號、系級和 Email 由帳號資料自動帶入。</p>
-        ${(r.questions || []).map((q, i) => `<div class="form-row"><label for="q${i}">${esc(q)}</label><textarea id="q${i}" name="q${i}" rows="2"></textarea></div>`).join("")}
+        ${applicationQuestions(r).map(questionHTML).join("")}
         <div class="form-row"><div class="checks"><label><input type="checkbox" required>我已閱讀並同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></label></div></div>
         <button class="btn" type="submit" id="apply-submit" style="width:100%;justify-content:center">送出申請 →</button>
         <div class="reg-msg" id="apply-msg" role="status" aria-live="polite"></div>
@@ -60,7 +78,7 @@ function membershipStatusHTML(r, user, app) {
     return `<div class="apply-status"><span class="event-status soon">已截止・待公布</span><h2>${esc(r.semester)} 學期社員申請已截止</h2>
       <p>結果將於 <b>${fmtDate(r.publishAt) || "近期"}</b> 公布在這裡。${siteCopy("member","results")}</p>
       ${app ? `<p style="margin-top:8px">✅ ${siteCopy("member","receipt")}，請等候結果。</p>` : ""}
-      <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p>${explore}</div>`;
+      </div>`;
   }
 
   // published
@@ -95,7 +113,7 @@ function membershipStatusHTML(r, user, app) {
     return `<div class="apply-status"><span class="event-status soon">${app.demoted ? "未完成繳費" : "等待候補中"}</span>
       <h2>${app.demoted ? "你已移出這次的中選名單" : "你目前在候補名單"}</h2>
       <p>${app.demoted ? "超過期限沒有完成繳費。" : siteCopy("member","waiting")}最終名單公布後${app.demoted ? "" : "，沒有遞補到就"}成為單堂社員。</p>
-      <p class="form-hint" style="margin-top:8px">${siteCopy("member","pending")}</p></div>`;
+      </div>`;
   }
   if (res === "single") {
     return `<div class="apply-status"><span class="event-status open">申請結果</span>
@@ -142,21 +160,31 @@ PAGES.membership = async function () {
   }
 
   const form = $("#apply-form");
-  form?.querySelectorAll("textarea").forEach(addRichEditor);
+
   const draft=form && formDraft(form,["application",r.id,r.questions]);
   if (form) form.addEventListener("submit", async e => {
     e.preventDefault();
     if (!form.reportValidity()) return;
+    const answers = {};
+    const data = new FormData(form);
+    for (const q of applicationQuestions(r)) {
+      const values = data.getAll(q.id).map(v=>v.trim()).filter(Boolean);
+      if (q.required && !values.length) {
+        const field = form.elements.namedItem(q.id);
+        (field?.[0] || field)?.focus();
+        return toast("請回答「" + q.label + "」");
+      }
+      answers[q.id] = q.type === "multi" ? values : (values[0] || "");
+    }
     const btn = $("#apply-submit");
     btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> 送出中…`;
-    const answers = {};
-    (r.questions || []).forEach((q, i) => { answers[`q${i}`] = form[`q${i}`].value; });
+
     let res;
     try { res = await callWithRetry(() => Api.submitApplication(r.id, answers)); }
     catch { btn.disabled = false; btn.textContent = "送出申請 →"; $("#apply-msg").textContent = "網路不穩，沒有送出，請再試一次"; return; }
     if (res.ok || res.code === "already_applied") {draft?.clear(); return PAGES.membership();}
     btn.disabled = false; btn.textContent = "送出申請 →";
-    $("#apply-msg").innerHTML = `<b>${{ staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
+    $("#apply-msg").innerHTML = `<b>${{ invalid_answer: "表單問題已更新或答案不完整，請重新整理後確認", staff_no_signup: "幹部不需要申請社員", closed: "申請已截止", not_open: "還沒開放申請", profile_incomplete: "請先到 Profile 補上學號" }[res.code] || "送出失敗，請再試一次"}</b>`;
   });
 
   const fee = $("#fee-form");
@@ -179,7 +207,7 @@ PAGES.membership = async function () {
     const fresh = staffBox.cloneNode(false); staffBox.replaceWith(fresh);
     fresh.innerHTML = `<div class="staff-panel">
       <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>學期社員申請</h3></div>
-      <p class="form-hint">還沒有建立任何一輪申請。建立後可以設定開放／截止時間、學期社費、申請表問題，以及非申請期間顯示的「下次申請開放」。</p>
+      <p class="form-hint">還沒有建立任何一輪申請。建立後可以設定開放／截止時間、學期社費、表單問題，以及非申請期間顯示的「下次申請開放」。</p>
       <p style="margin-top:12px"><button class="btn-sm dark" data-new-round type="button">＋ 建立第一輪申請</button></p>
     </div>`;
     bindMembershipStaff(fresh, null, () => PAGES.membership());

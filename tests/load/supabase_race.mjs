@@ -46,7 +46,7 @@ async function setup() {
   await req("/rest/v1/profiles", { method: "POST", headers: { ...admin, Prefer: "resolution=merge-duplicates" },
     body: JSON.stringify(ids.map((id, i) => ({ id, email: `${tag}-${i}@example.com`, name: `測試${i}`, sid: `${tag}-${i}`, dept: "測試", role: "general" }))) });
   const past = new Date(Date.now() - 3600e3).toISOString(), future = new Date(Date.now() + 86400e3).toISOString();
-  await req("/rest/v1/classes", { method: "POST", headers: admin, body: JSON.stringify({ id: tag, type: "event", title: "壓力測試（會自動刪除）", signup: true,
+  await req("/rest/v1/classes", { method: "POST", headers: admin, body: JSON.stringify({ id: tag, type: "event", title: "壓力測試（會自動刪除）",
     member_open: past, single_open: past, public_open: past, fee: 300 }) });
   await req("/rest/v1/sessions", { method: "POST", headers: admin, body: JSON.stringify({ id: `${tag}-s`, class_id: tag, date: future.slice(0, 10), capacity: CAP }) });
   return ids;

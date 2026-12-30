@@ -86,7 +86,7 @@ begin
       if exists(select from club_private.mail_jobs where state='sending') then return jsonb_build_object('ok',false,'code','sending'); end if;
       if p_action='test' and not exists(select from jsonb_array_elements(choices) e where e->>'id'=p_id::text)
         then return jsonb_build_object('ok',false,'code','recipient'); end if;
-      update club_private.delivery_mode set recipient=case when p_action='test' then p_id end;
+      update club_private.delivery_mode set recipient=case when p_action='test' then p_id end where singleton=true;
       -- 收件人於入列時決定，切換模式不得改寫既有工作。
     end if;
     select recipient into target from club_private.delivery_mode;
