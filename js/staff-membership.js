@@ -440,8 +440,7 @@ function setupSemesterTools(box, current) {
 }
 
 function questionTools(root, round) {
-  root.innerHTML = `<p class="form-hint">姓名、學號、系級、Email 由帳號帶入，申請人只能查看。以下可新增其他問題。</p>
-    <button type="button" class="btn-sm caramel">＋ 新增問題</button>`;
+  root.innerHTML = `<button type="button" class="btn-sm caramel">＋ 新增問題</button>`;
   const add = root.querySelector("button");
   function append(q) {
     const card=document.createElement("div");

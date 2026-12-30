@@ -62,8 +62,8 @@ snap(t,'apply')
 assert t.locator('#apply-submit').count()
 if t.locator('#apply-submit').count():
  assert not t.locator('#apply-form [type=tel], #a-phone').count()
- assert t.locator('#a-email').get_attribute('readonly') is not None
- t.fill('#q0 + .rich-box .rich-edit','可保留文字')
+ assert t.locator('dd#a-email').inner_text() == t.evaluate('currentUser().email')
+ t.fill('textarea#q0','可保留文字')
  assert t.input_value('#q0')=='可保留文字'
  t.check('#apply-form [type=checkbox]')
  t.click('#apply-submit')

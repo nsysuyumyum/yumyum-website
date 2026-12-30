@@ -48,7 +48,7 @@ function membershipStatusHTML(r, user, app) {
   }
 
   if (st === "open") {
-    const head = `<span class="event-status open">申請中</span><h2>${esc(r.semester)} 學期社員申請</h2>
+    const head = `<span class="event-status open">開放中</span><h2>${esc(r.semester)} 學期社員申請</h2>
       <p>申請期間：<b>${roundPeriod(r)}</b>　結果公布：<b>${fmtDate(r.publishAt) || "截止後公布"}</b>　學期社費：<b>NT$${r.semesterFee}</b></p>
       ${!user ? `<a class="btn next-step" href="${loginLink()}">用 Google 登入後申請 →</a>`
         : !app && user.savedRole !== "staff" ? '<a class="btn next-step" href="#apply-form">前往申請 ↓</a>' : ""}`;
@@ -58,15 +58,12 @@ function membershipStatusHTML(r, user, app) {
     if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ ${siteCopy("member","receipt")}，請等候結果。</h3><p>送出時間 ${new Date(app.created_at).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}。結果會在 ${fmtDate(r.publishAt) || "截止後"} 公布在這裡。${siteCopy("member","results")}</p></div></div>`;
     return `<div class="apply-status">${head}${intro}
       <form id="apply-form" tabindex="-1" class="reg-form" style="margin-top:18px">
-        <div class="form-row two">
-          <div><label for="a-name">姓名</label><input id="a-name" value="${esc(user.name)}" readonly></div>
-          <div><label for="a-sid">學號</label><input id="a-sid" value="${esc(user.sid)}" readonly></div>
-        </div>
-        <div class="form-row two">
-          <div><label for="a-dept">系級</label><input id="a-dept" value="${esc(user.dept || "")}" readonly></div>
-          <div><label for="a-email">Email</label><input id="a-email" value="${esc(user.email)}" readonly></div>
-        </div>
-        <p class="form-hint" style="margin:-8px 0 14px">姓名、學號、系級和 Email 由帳號資料自動帶入。</p>
+        <dl class="application-profile">
+          <div><dt>姓名</dt><dd id="a-name">${esc(user.name)}</dd></div>
+          <div><dt>學號</dt><dd id="a-sid">${esc(user.sid)}</dd></div>
+          <div><dt>系級</dt><dd id="a-dept">${esc(user.dept || "—")}</dd></div>
+          <div><dt>Email</dt><dd id="a-email">${esc(user.email)}</dd></div>
+        </dl>
         ${applicationQuestions(r).map(questionHTML).join("")}
         <div class="form-row"><div class="checks"><label><input type="checkbox" required>我已閱讀並同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></label></div></div>
         <button class="btn" type="submit" id="apply-submit" style="width:100%;justify-content:center">送出申請 →</button>

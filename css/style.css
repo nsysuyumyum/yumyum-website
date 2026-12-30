@@ -669,6 +669,9 @@ a.session-row:hover { background: var(--cream-2); }
 /* 成為社員 */
 .apply-status { background: var(--white); border-radius: var(--radius); padding: 28px 30px; box-shadow: var(--shadow); }
 .apply-status h2 { font-family: var(--font-hand); font-size: clamp(1.4rem, 3.4vw, 1.9rem); line-height: 1.35; margin: 10px 0 8px; }
+.application-profile { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 240px),1fr)); gap:12px 16px; margin-bottom:20px; }
+.application-profile dt { font-size:.85rem; color:var(--muted); }
+.application-profile dd { margin:0; overflow-wrap:anywhere; }
 .apply-status > p { margin-top: 4px; }
 .apply-status.result-member { border-top: 6px solid var(--caramel); }
 #membership-staff .staff-panel { margin-top: 24px; }
@@ -1342,7 +1345,15 @@ body[data-page="home"]:has(#home-gallery:empty) .site-footer::before { backgroun
 .question-card { border:1px solid var(--line); border-radius:14px; padding:14px; background:var(--cream); display:grid; gap:10px; min-width:0; }
 .question-card header, .question-card footer { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
 .question-card label, .question-card select { margin:0; }
-.question-card input[type=checkbox], .question-options input { width:auto; flex:none; accent-color:var(--choco); }
+.question-options input { width:19px; flex:none; accent-color:var(--choco); }
+.question-card footer label { min-height:44px; cursor:pointer; font-weight:600; }
+.question-card footer input[type=checkbox] { width:24px; height:24px; flex:none; margin:0; accent-color:var(--choco); }
+@media (forced-colors:none) {
+  .question-card footer input[type=checkbox] { border:2px solid var(--choco); border-radius:5px; background:var(--white); transition:none; }
+  .question-card footer input[type=checkbox]:checked { background:var(--choco); }
+  .question-card footer input[type=checkbox]:checked::after { width:7px; height:13px; border-width:0 3px 3px 0; }
+  .question-card footer input[type=checkbox]:focus-visible { outline:2px solid var(--caramel-dark); outline-offset:3px; }
+}
 .question-options label, .question-card footer label { display:flex; align-items:center; gap:8px; }
 .question-options { display:grid; gap:8px; }
 .question-options label { overflow-wrap:anywhere; }
