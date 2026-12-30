@@ -270,7 +270,7 @@ function renderClassStaff() {
 
     ${articleHTML(c.desc)}
     ${hasPayingTier(c) && !bankReady() ? bankNotice(true) : ""}
-    <p class="form-hint" style="margin-top:8px">各身分開放：${tiersFor(c).map((t, i) => `${t.label} ${fmtDate(openDate(c, i))}`).join("　→　")}　｜　名額最多保留 ${HOLD_HOURS} 小時，付費報名最晚於場次開始前 3 小時截止</p>
+    <p class="form-hint" style="margin-top:8px">各身分開放：${tiersFor(c).map((t, i) => `${t.label} ${fmtDate(openDate(c, i))}`).join("　→　")}　｜　名額最多保留 ${HOLD_HOURS} 小時，付費報名於場次開始時截止</p>
 
     <h4 class="staff-h">場次與名額</h4>
     ${editableTable("sessions", sessCols, c.sessions, { empty: "還沒有場次" })}
@@ -283,7 +283,7 @@ function renderClassStaff() {
       <span class="spacer"></span>${exportButtons("roster")}
     </div>
     <div class="stat-row"><div><b>${live.length}<small>/${cap}</small></b>已佔名額／總名額</div><div><b>${live.filter(r => r.status === "confirmed").length}</b>報名成功</div>${KIND_OPTS.map(([k, l]) => `<div><b>${n(k)}</b>${l}</div>`).join("")}<div><b>${held.length}</b>待完成</div><div><b>${pending.length}</b>待對帳</div></div>
-    <p class="form-hint" style="margin:6px 0 10px">對帳：請核對銀行入帳金額、匯款時間及末五碼，再按「確認收款」。確認後才會完成報名並排入寄信佇列。「保留名額・待完成」最長保留 ${HOLD_HOURS} 小時，付費以場次開始前 3 小時為限，免費以場次結束為限，逾期自動釋出名額，不用手動處理。</p>
+    <p class="form-hint" style="margin:6px 0 10px">對帳：請核對銀行入帳金額、匯款時間及末五碼，再按「確認收款」。確認後才會完成報名並排入寄信佇列。「保留名額・待完成」最長保留 ${HOLD_HOURS} 小時，付費以場次開始時間為限，免費以場次結束為限，逾期自動釋出名額，不用手動處理。</p>
     ${rosterState.pendingOnly ? `<div id="pending-list" tabindex="-1">${pending.map(r => `
       <div class="payment-summary">
         <strong>${esc(r.name)} · NT$${Number(r.fee)}</strong>
@@ -448,7 +448,7 @@ function renderClassStaff() {
     if (paymentClosed(c.sessions.find(s=>s.id===w.sessionId),feeFor(c,effectiveRole(u)))) return toast(REG_MSG.payment_closed);
     if (feeFor(c, effectiveRole(u)) > 0 && !bankReady()) return toast("請先完成收款設定");
     const panel = b.closest(".sub-panel");
-    if (!await confirmAction("候補遞補", "確認遞補", `確定遞補 ${u.name}（${u.sid}）至 ${panel.querySelector("b").textContent}？\n系統將自動寄送通知信。名額最多保留 ${HOLD_HOURS} 小時，付費以場次開始前 3 小時為限，免費以場次結束為限。`)) return;
+    if (!await confirmAction("候補遞補", "確認遞補", `確定遞補 ${u.name}（${u.sid}）至 ${panel.querySelector("b").textContent}？\n系統將自動寄送通知信。名額最多保留 ${HOLD_HOURS} 小時，付費以場次開始時間為限，免費以場次結束為限。`)) return;
     panel.querySelectorAll("[data-promote]").forEach(btn => btn.disabled = true);
     try {
       const r = await Api.staffPromote(w.sessionId, w.id);
@@ -501,7 +501,7 @@ function waitlistPanel(c) {
   const rows = Store.all("waitlist").filter(w => w.userId && w.classId === c.id && w.status === "waiting");
   if (!rows.length) return `<h4 class="staff-h">候補名單</h4><p class="form-hint">目前沒有人候補。額滿後報名的人可以加入候補，名額釋出後在這裡手動遞補。</p>`;
   return `<h4 class="staff-h">候補名單（${rows.length}）</h4>
-    <p class="form-hint" style="margin-bottom:8px">有候補者時，釋出的名額不開放直接報名。請選擇要遞補的成員。確認後系統會自動寄信，名額最多保留 ${HOLD_HOURS} 小時，付費以場次開始前 3 小時為限，免費以場次結束為限。</p>
+    <p class="form-hint" style="margin-bottom:8px">有候補者時，釋出的名額不開放直接報名。請選擇要遞補的成員。確認後系統會自動寄信，名額最多保留 ${HOLD_HOURS} 小時，付費以場次開始時間為限，免費以場次結束為限。</p>
     <div class="wait-grid">${c.sessions.map(s => {
       const q = rows.filter(w => w.sessionId === s.id).map(w => ({ w, u: Store.get("users", w.userId) })).filter(x => x.u)
         .sort((a, b) => a.w.createdAt.localeCompare(b.w.createdAt));

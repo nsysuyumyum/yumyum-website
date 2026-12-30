@@ -4,7 +4,7 @@ language sql immutable as $$
   select coalesce(
     case when amount > 0 then
       ((d + substring(btrim(slot) from '^((?:[01]?[0-9]|2[0-3]):[0-5][0-9])(?:$|[[:space:]]*[-–—~～至])')::time)
-        at time zone 'Asia/Taipei') - interval '3 hours'
+        at time zone 'Asia/Taipei')
     end, public.session_end_tw(d,slot))
 $$;
 

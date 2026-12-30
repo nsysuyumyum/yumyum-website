@@ -261,6 +261,8 @@ select pg_temp.check((select count(*) from registrations where session_id = 'vip
 
 begin;
 select pg_temp.check(to_regprocedure('public.lottery_enter(text,uuid)') is null and to_regprocedure('public.staff_run_lottery(text)') is null,'不提供抽籤操作');
+select pg_temp.check(public.registration_cutoff_tw('2027-01-02','9:00 – 10:05',300)='2027-01-02 09:00+08'::timestamptz,'付費場次開始時截止');
+select pg_temp.check(public.registration_cutoff_tw('2027-01-02','9:00 – 10:05',0)='2027-01-02 10:05+08'::timestamptz,'免費場次結束時截止');
 select pg_temp.check(public.session_end_tw('2027-01-02','9:00 – 10:05')='2027-01-02 10:05+08'::timestamptz,'台灣場次結束時間');
 select pg_temp.check(public.session_end_tw('2027-01-02',null)='2027-01-03 00:00+08'::timestamptz,'無時間場次跨日截止');
 insert into registrations(session_id,class_id,user_id,kind,status)

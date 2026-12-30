@@ -37,7 +37,7 @@ go(t,detail)
 t.evaluate("""()=>{const c=findClass('gingerbread');
  // At noon: one ended, one at the paid cutoff, one still bookable.
  c.sessions.push({...c.sessions[1],id:'g3'});
- c.sessions.forEach((s,i)=>{s.date=today();s.time=['10:00–12:00','15:00–16:00','15:01–16:01'][i]});
+ c.sessions.forEach((s,i)=>{s.date=today();s.time=['10:00–12:00','12:00–13:00','12:01–13:01'][i]});
  Store.save()}""")
 t.reload()
 assert t.locator('[data-pick="g1"]').count()==0

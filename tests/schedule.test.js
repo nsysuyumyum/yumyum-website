@@ -59,27 +59,30 @@ test("學期社員只能直接報名無候補且仍有空位的場次", () => {
   assert.match(ctx.regForm(c,{},"member"),/value="A"/);
 });
 
-test("匯款截止取保留後 24 小時與場次開始前 3 小時之較早者",()=>{
+test("匯款截止取保留後 24 小時與場次開始時間之較早者",()=>{
   const session={id:"s",date:"2027-01-03",time:"18:00–20:00"};
   const ctx={findClass:()=>({sessions:[session]}),serverOffset:0};
   vm.runInNewContext([
     member.slice(member.indexOf("const HOLD_HOURS"),member.indexOf("const localIso")),
     member.slice(member.indexOf("function sessionEnd"),member.indexOf("function hasQueue")),
-    "this.expired=holdExpired;"
+    "this.expired=holdExpired;this.paymentClosed=paymentClosed;"
   ].join("\n"),ctx);
   const row={sessionId:"s",status:"held",fee:300,createdAt:"2027-01-02T12:00:00+08:00"};
   const deadline=()=>ctx.holdExpiry(row).toISOString();
   assert.equal(deadline(),"2027-01-03T04:00:00.000Z");
   row.createdAt="2027-01-03T08:00:00+08:00";
-  assert.equal(deadline(),"2027-01-03T07:00:00.000Z");
+  assert.equal(deadline(),"2027-01-03T10:00:00.000Z");
   const cutoff=Date.parse(deadline());
   ctx.Date=class extends Date {static now(){return cutoff-1;}};
   assert.equal(ctx.expired(row),false);
+  assert.equal(ctx.paymentClosed(session,300),false);
   ctx.serverOffset=1;
   assert.equal(ctx.expired(row),true);
+  assert.equal(ctx.paymentClosed(session,300),true);
+  assert.equal(ctx.paymentClosed(session,0),false);
   assert.equal(ctx.expired({...row,status:"reviewing"}),false);
   row.fee=0;
   assert.equal(deadline(),"2027-01-03T12:00:00.000Z");
   session.time="01:30";
-  assert.equal(ctx.registrationCutoff(session,300),Date.parse("2027-01-02T22:30:00+08:00"));
+  assert.equal(ctx.registrationCutoff(session,300),Date.parse("2027-01-03T01:30:00+08:00"));
 });

@@ -151,10 +151,10 @@ function sessionEnd(s) {
 function sessionOpen(s) {
   return s.date === today() ? NOW() < sessionEnd(s) : s.date > today();
 }
-// 付費名額須在場次開始前三小時完成送件，未填時間的舊場次沿用當日結束。
+// 付費名額須在場次開始前完成送件，未填時間的舊場次沿用當日結束。
 function registrationCutoff(s, fee) {
   const start = (s.time || "").trim().match(/^((?:[01]?\d|2[0-3]):[0-5]\d)(?=$|\s*[-–—~～至])/);
-  if (fee > 0 && start) return Date.parse(s.date+"T"+start[1].padStart(5,"0")+":00+08:00") - 3*3600e3;
+  if (fee > 0 && start) return Date.parse(s.date+"T"+start[1].padStart(5,"0")+":00+08:00");
   return Date.parse(sessionEnd(s)+":00+08:00");
 }
 const paymentClosed = (s,fee) => fee > 0 && !!s && registrationCutoff(s,fee) <= Date.now()+serverOffset;
@@ -253,7 +253,7 @@ function regForm(c, user, role) {
   }).join("");
   return `${signupSteps(0)}<form id="reg-form" class="reg-form">
     <div class="form-row"><label>選擇場次<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
-    <p class="form-hint" style="margin-bottom:12px">${siteCopy("signup","reserve")}，${fee ? `請在保留名額後 ${HOLD_HOURS} 小時內匯款（NT$${fee}）並送出資料，最晚須在場次開始前 3 小時完成，以較早的時間為準` : `請在 ${HOLD_HOURS} 小時內且場次結束前完成報名`}，逾期自動取消。</p>
+    <p class="form-hint" style="margin-bottom:12px">${siteCopy("signup","reserve")}，${fee ? `請在保留名額後 ${HOLD_HOURS} 小時內匯款（NT$${fee}）並送出資料，最晚須在場次開始前完成，以較早的時間為準` : `請在 ${HOLD_HOURS} 小時內且場次結束前完成報名`}，逾期自動取消。</p>
     <button class="btn" type="submit" id="reg-submit" style="width:100%;justify-content:center">保留名額 →</button>
     <div class="reg-msg" id="reg-msg" role="status" aria-live="polite"></div>
   </form>`;
@@ -410,7 +410,7 @@ const REG_MSG = {
   profile_incomplete: "請先到 Profile 補上學號",
   not_open: "還沒到你的報名時間",
   expired: `已超過保留期限，名額已取消。已匯款請聯絡幹部`,
-  payment_closed: "付費報名已截止，匯款資料須在場次開始前 3 小時送出。",
+  payment_closed: "付費報名已截止，匯款資料須在場次開始前送出。",
   session_over: "這個場次已經結束了",
   members_only: "此帳號無法報名這場活動。",
   already_registered: "你已經報名過這堂了",

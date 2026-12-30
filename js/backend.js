@@ -532,7 +532,7 @@ const Backend = (function () {
     if (/profile_active_registration/.test(m)) return "此帳號有未結束的活動報名或保留名額";
     if (/profile_active_waitlist/.test(m)) return "此帳號仍有進行中的候補或抽籤";
     if (/profile_pending_application/.test(m)) return "此帳號有本期尚未定案的社員申請";
-    if (/payment_closed/.test(m)) return "已過場次開始前 3 小時的匯款截止時間";
+    if (/payment_closed/.test(m)) return "場次已開始，匯款資料已截止收件";
     if (/registration_not_cancelled/.test(m)) return "請先將報名狀態改為「已取消」";
     if (/history_in_use/.test(m)) return "已有關聯紀錄，無法刪除";
     if (/session_capacity_exceeded/.test(m)) return "場次已滿或名額不足，請重新確認人數";
