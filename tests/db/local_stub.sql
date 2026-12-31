@@ -1,6 +1,14 @@
 -- 只用在本機測試：模擬 Supabase 的 auth 與角色（正式的 Supabase 已經內建，不要執行這個檔案）
-create role anon nologin;
-create role authenticated nologin;
+-- 同一個 PostgreSQL 叢集中的測試資料庫共用角色，各自建立下方的 schema。
+do $$
+begin
+  if not exists (select from pg_roles where rolname='anon') then
+    create role anon nologin;
+  end if;
+  if not exists (select from pg_roles where rolname='authenticated') then
+    create role authenticated nologin;
+  end if;
+end $$;
 create schema auth;
 -- 僅用於驗證 Storage 的 SQL 政策，不模擬實際檔案服務。
 create schema storage;
