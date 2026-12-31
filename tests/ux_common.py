@@ -1,13 +1,29 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 from datetime import datetime
-import json, os
+import json, os, sys
 out=Path(os.getenv('UX_OUT', 'ux-results/content'))
 out.mkdir(exist_ok=True,parents=True)
 errors=[]
 p=sync_playwright().start()
 b=p.chromium.launch(channel=os.getenv('UX_CHANNEL', 'msedge') or None)
 print(b.version)
+
+def capture_failure(kind, error, traceback):
+    # A suite may already have closed its pages. Keep the original traceback.
+    try:
+        pages = [page for ctx in b.contexts for page in ctx.pages if not page.is_closed()]
+        for index, page in enumerate(pages[-3:]):
+            try:
+                page.screenshot(path=out / f"failure-{index}.png", timeout=3000)
+            except Exception as exc:
+                print(f"Screenshot unavailable: {exc}", file=sys.stderr)
+    finally:
+        sys.__excepthook__(kind, error, traceback)
+
+if __name__ == "ux_common" and "UX_OUT" in os.environ:
+    sys.excepthook = capture_failure
+
 def new(role,w=375,date='2026-12-04T12:00:00+08:00',bank=True):
  t=b.new_context(viewport=dict(width=w,height=812),timezone_id='Asia/Taipei',locale='zh-TW').new_page()
  def local(r):
