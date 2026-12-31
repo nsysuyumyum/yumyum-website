@@ -1,5 +1,7 @@
 # YUMYUM｜中山大學 甜點研究社 官方網站
 
+[網站版本與發布流程](docs/releases.md) · [更新紀錄](CHANGELOG.md) · [回歸測試](.github/workflows/regression.yml)
+
 ## 網站內容管理
 
 幹部從 Profile → 網站內容管理進入 content.html。正式版以 Google 登入後開放幹部管理功能。選擇區塊、編輯、按「預覽與發布」，確認後才會寫入。其他頁面重新整理可讀到新版本。預覽模式僅存於本機瀏覽器，不會同步到正式站。
@@ -29,6 +31,12 @@ Email 通知模板可逐封編輯。通用信件可按「前往 Gmail 撰寫」�
 執行 `python scripts/render_hint_review.py` 可從「提示文字清單.md」更新[提示文字審核頁](docs/提示文字審核.html)。根目錄的 HTML 會納入網站驗收與預覽建置，審核文件請放在 `docs/`。
 
 ## 驗收
+
+GitHub Actions 在 PR、推送到 `main` 或手動執行時，平行檢查單元測試、暫存 PostgreSQL 和瀏覽器操作。一般分支推送可在開 PR 前手動測試。失敗時可從該次執行的 Artifacts 下載紀錄，保留 7 天。瀏覽器組會附上各組輸出與仍可擷取的畫面。
+
+本機執行完整的 12 組瀏覽器測試可用 `python -m pip install -r tests/requirements.txt`，安裝 Edge 或 Playwright Chromium 後執行 `python -B tests/run_browser.py`。預設輸出到 `ux-results/regression/`。Excel 測試會下載並驗證 SheetJS，離線時可設定 `UX_XLSX` 指向相同版本的本機檔案。
+
+要保留的驗收 HTML 放在 `reports/acceptance/`，根目錄只放正式頁面。CSV 和含個資的報告留在本機。提交前確認報告可公開。
 
 - 安裝 Python Playwright 與 Edge 後，在專案根目錄分別執行 python -B tests/ux_regression.py、python -B tests/ux_content.py、python -B tests/ux_content_live.py、python -B tests/ux_round2.py、python -B tests/ux_flows.py 及 python -B tests/ux_edges.py。測試不連線到正式站，結果寫到 ux-results/content。
 - 在隔離資料庫載入 seed.sql 後可執行 tests/db/content.sql 和 tests/db/repeated_signup.sql。測試後回滾。實際多人並行仍須在獨立測試站驗證。

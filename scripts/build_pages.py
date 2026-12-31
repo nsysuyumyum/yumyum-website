@@ -9,7 +9,10 @@ import sys, pathlib, json, subprocess, hashlib
 root = pathlib.Path(__file__).resolve().parents[1]
 
 def asset(path):
-    digest = hashlib.sha256((root / path).read_bytes()).hexdigest()[:12]
+    # Git checks text out as CRLF on some Windows machines. Hash the LF form
+    # served from the repository so the same commit always gets the same URL.
+    content = (root / path).read_bytes().replace(b"\r\n", b"\n")
+    digest = hashlib.sha256(content).hexdigest()[:12]
     return f"{path}?v={digest}"
 
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")

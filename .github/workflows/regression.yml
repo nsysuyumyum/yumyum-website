@@ -1,14 +1,39 @@
 name: Regression
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
-  regression:
+  unit:
+    name: Unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.js 2>&1 | tee unit.log
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: unit-${{ github.run_attempt }}
+          path: unit.log
+          retention-days: 7
+
+  database:
+    name: Database and Storage policies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:16
@@ -19,32 +44,51 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v6
+      - name: Run SQL tests on temporary PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for sql in tests/db/local_stub supabase/schema supabase/registration_checks supabase/gmail supabase/operations supabase/media_cleanup tests/db/local_grants tests/db/seed tests/db/media_cleanup tests/db/operations tests/db/functional; do
+            echo "$sql" | tee -a database.log
+            psql -X -h localhost -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -f "$sql.sql" 2>&1 | tee -a database.log
+          done
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: database-${{ github.run_attempt }}
+          path: database.log
+          retention-days: 7
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Unit tests
-        run: node --test tests/*.test.js
-      - name: Database and Storage policies on temporary PostgreSQL
-        env:
-          PGPASSWORD: postgres
-        run: |
-          for sql in tests/db/local_stub supabase/schema supabase/registration_checks supabase/gmail supabase/operations supabase/media_cleanup tests/db/local_grants tests/db/seed tests/db/media_cleanup tests/db/operations tests/db/functional; do
-            echo "$sql"
-            psql -X -h localhost -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -f "$sql.sql"
-          done
-      - name: Build and install browser
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Check committed pages and asset versions
         run: |
           python scripts/build_pages.py .
-          python -m pip install playwright==1.63.0
+          git diff --exit-code -- ':(top,glob)*.html'
+          test -z "$(git ls-files --others --exclude-standard -- ':(top,glob)*.html')"
+      - name: Install Chromium
+        run: |
+          python -m pip install -r tests/requirements.txt
           python -m playwright install --with-deps chromium
       - name: Browser tests with local fixtures
         env:
           UX_CHANNEL: ''
-        run: |
-          for suite in quick name_columns pickers operations guards scenarios regression content content_live flows edges round2; do
-            echo "$suite"
-            python -B "tests/ux_$suite.py"
-          done
+        run: python -B tests/run_browser.py
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: browser-${{ github.run_attempt }}
+          path: ux-results/regression/
+          retention-days: 7
