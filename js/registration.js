@@ -29,7 +29,7 @@ function bindRegistration(c) {
       if (notice) notice.textContent = $("#reg-form") ? "這個場次剛好額滿了，請改選其他場次或加入候補。" : "場次已滿，請確認候補場次。";
       return;
     }
-    if (["already_registered", "duplicate_request", "not_open"].includes(res.code)) { rerender(); return; }
+    if (["already_registered", "already_waiting", "duplicate_request", "not_open"].includes(res.code)) { rerender(); return; }
     btn.disabled = false; btn.textContent = label;
     msg.innerHTML = `<b>${REG_MSG[res.code] || "報名失敗，請再試一次"}</b>`;
   });
@@ -138,7 +138,7 @@ function bindWaitlist(c) {
     let res;
     try { res = await callWithRetry(() => Api.joinWaitlist(f.session.value)); }
     catch { b.disabled = false; b.textContent = "加入候補 →"; $("#wait-msg").textContent = "網路不穩，請再試一次"; return; }
-    if (res.ok) { updateRegistration(c, true); return; }
+    if (res.ok || ["already_registered", "already_waiting"].includes(res.code)) { updateRegistration(c, true); return; }
     if (res.code === "seat_available") { await refreshSeats(c); updateRegistration(c, true); return; }
     b.disabled = false; b.textContent = "加入候補 →";
     $("#wait-msg").innerHTML = `<b>${REG_MSG[res.code] || "失敗，請再試一次"}</b>`;
@@ -209,14 +209,14 @@ function setupSignupShortcut() {
   $("#signup-shortcut")?.remove();
   if (!("IntersectionObserver" in window)) return;
   const label = $("#done-form") ? "繼續完成報名" : $("#reg-form") ? "立即報名"
-    : $("#wait-form") ? "查看候補場次" : $('#action-box a[href^="login.html"]') ? "查看登入與報名" : "";
+    : $("#wait-form") ? "查看候補場次" : $('#action-box a[href^="login.html"]') ? "立即報名" : "";
   if (!label) return;
   const btn = document.createElement("button");
   btn.id = "signup-shortcut";
   btn.className = "btn";
   btn.type = "button";
   btn.hidden = true;
-  btn.textContent = label + " ↓";
+  btn.textContent = label;
   btn.setAttribute("aria-controls", "action-box");
   btn.addEventListener("click", focusRegistration);
   $("#article").appendChild(btn);

@@ -316,7 +316,7 @@ function showComposedMail(body,key,copy,cms) {
     const job={to:"member@example.org",kind:kind==="offer"?"published":kind==="single"?"finalized":kind,
       title:"草莓生乳捲社課",date:"2027/03/18",time:"18:30–21:00",place:"學生活動中心・烘焙教室",
       classId:"sample",semester:"115-2 學期",fee:["offer","published"].includes(kind)?2000:350,
-      deadline:"2027/03/12 18:00",due:"2027/03/12",result:kind==="single"?"single":"member",
+      deadline:"2027/03/12 18:00",due:"2027/03/12 17:30",result:kind==="single"?"single":"member",
       offer:kind==="offer",feeStatus:"unpaid",copy};
     const mail=general?{subject:copy.general||defaults.general,name:"Gmail 寄件帳號",body:plainArticle(copy.generalBody||defaults.generalBody)}:renderSampleMail(job);
     card.querySelector(".sample-subject").textContent=mail.subject;
@@ -337,7 +337,7 @@ function showComposedMail(body,key,copy,cms) {
   if(key==="common") {
     const select=document.createElement("select");
     select.setAttribute("aria-label","預覽通知類型");
-    for(const kind of ["confirmed","promoted","held","published","offer","finalized","single"])
+    for(const kind of ["confirmed","promoted","held","published","offer","finalized","single","memberExpired","eventExpired"])
       select.add(new Option(cms.mailGroups[kind][0],kind));
     select.onchange=()=>draw(select.value);
     body.append(select);

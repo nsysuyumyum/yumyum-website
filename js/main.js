@@ -745,7 +745,7 @@ async function renderPage() {
       return;
     }
   } else if (page === "members") {
-    $("#members").innerHTML = '<div class="notice-box"><h3>這裡是幹部專用頁面</h3><p>只有具社務管理權限的幹部可以進入。</p></div>';
+    $("#members").innerHTML = '<div class="notice-box"><h3>這裡是幹部專用頁面</h3><p>只有幹部帳號可以進入。</p></div>';
     return;
   }
   SiteContent.apply();

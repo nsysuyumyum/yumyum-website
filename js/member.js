@@ -18,7 +18,7 @@ const TIERS = [
   { role: "general", open: "publicOpen", label: "非社員", pay: true },
 ];
 const tierIndex = role => TIERS.findIndex(t => t.role === role);
-const tiersFor = c => c.membersOnly ? TIERS.slice(0, 2) : TIERS;
+const tiersFor = () => TIERS;
 const STAFF_NO_SIGNUP = "幹部不需要報名社課和活動，也不會算進名額。";
 const PHASE = {
   soon: { label: "尚未開放", cls: "not-open" },
@@ -56,6 +56,10 @@ const holdExpired = r => r.status === "held" && holdExpiry(r).getTime() <= Date.
 const localIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 const holdUntil = r => fmtDate(taipeiTime(holdExpiry(r).getTime()));
 // 正式版由資料庫處理（register_session 等函式會先取消逾期的保留）；預覽版在讀取報名資料前先處理
+function compareWaiters(a,b) {
+  return tierIndex(effectiveRole(a.u))-tierIndex(effectiveRole(b.u)) ||
+    Date.parse(a.w.createdAt)-Date.parse(b.w.createdAt) || String(a.w.id).localeCompare(String(b.w.id));
+}
 function expireHolds() {
   let n = 0;
   const live = typeof Backend !== "undefined" && Backend.live;
@@ -64,7 +68,8 @@ function expireHolds() {
     r.status = "cancelled"; r.cancelReason = "expired"; n++;
     if (live) Backend.acceptLocal("registrations", r);   // 正式版由資料庫自己取消，這裡只更新畫面
   });
-  if (n && !live) Store.save();
+  if (!live && n) Store.save();
+  if (!live && typeof Api!=="undefined") Api.fillSessions?.();
 }
 function activeRegs() { expireHolds(); return Store.all("registrations").filter(r => r.status !== "cancelled"); }
 /* 學期社員申請輪次的狀態：none 沒有／before 還沒開放／open 申請中／closed 已截止待公布／published 已公布 */
@@ -186,10 +191,13 @@ function upcomingClasses() { return allClasses().filter(c => phaseOf(c) !== "don
 function pastClasses() { return allClasses().filter(c => phaseOf(c) === "done").sort((a, b) => firstDate(b).localeCompare(firstDate(a))); }
 
 function signupBadge(c, phase) {
+  const viewer = currentUserId();
+  if (viewer && Store.all("registrations").some(r =>
+    r.classId === c.id && r.userId === viewer && r.status === "confirmed"
+  )) return { cls: "open", label: "已報名" };
   if (tierIndex(phase) < 0) return PHASE[phase];
   // 訪客依非社員時程顯示，幹部查看活動目前的開放階段。
-  const id = currentUserId();
-  const role = (id && effectiveRole(Store.get("users", id))) || "general";
+  const role = (viewer && effectiveRole(Store.get("users", viewer))) || "general";
   if (!openSessions(c).length || tierIndex(role) > tierIndex(phase)) return PHASE.soon;
   const available = signupSessions(c,role);
   if (!available.length) return { cls:"closed", label:"付費報名已截止" };
@@ -252,9 +260,9 @@ function regForm(c, user, role) {
       <span><b>${sessionSummary(s)}</b></span><em><span data-left="${esc(s.id)}">剩 ${left} 位</span></em></label>`;
   }).join("");
   return `${signupSteps(0)}<form id="reg-form" class="reg-form">
-    <div class="form-row"><label>選擇場次<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
+    <div class="form-row"><label>選擇場次（每個活動限報一場）<span class="req">*</span></label><div class="session-picks">${opts}</div></div>
     <p class="form-hint" style="margin-bottom:12px">${siteCopy("signup","reserve")}，${fee ? `請在保留名額後 ${HOLD_HOURS} 小時內匯款（NT$${fee}）並送出資料，最晚須在場次開始前完成，以較早的時間為準` : `請在 ${HOLD_HOURS} 小時內且場次結束前完成報名`}，逾期自動取消。</p>
-    <button class="btn" type="submit" id="reg-submit" style="width:100%;justify-content:center">保留名額 →</button>
+    <button class="btn" type="submit" id="reg-submit" style="width:100%;justify-content:center">立即報名</button>
     <div class="reg-msg" id="reg-msg" role="status" aria-live="polite"></div>
   </form>`;
 }
@@ -370,7 +378,7 @@ function actionBoxInner(c, user) {
   if (user && user.role === "staff") return `<p>${STAFF_NO_SIGNUP}</p><p class="form-hint" style="margin-top:8px">參與名單、對帳和分組請用下方的幹部工具。</p>`;
   if (!c.sessions.length) return `<p>${siteCopy("signup","later")}</p>`;
   if (reg) return regResultHTML(c, reg, user);
-  if (!user) return `<p>${siteCopy("signup","guest")}</p><p style="margin-top:14px"><a class="btn" href="${loginLink()}">用 Google 登入 →</a></p>`;
+  if (!user) return `<p>${siteCopy("signup","guest")}</p><p style="margin-top:14px"><a class="btn" href="${loginLink()}">立即報名</a></p>`;
   const waiting = Store.all("waitlist").find(w => w.classId === c.id && w.userId === user.id && w.status === "waiting");
   if (waiting) {
     const s = c.sessions.find(x => x.id === waiting.sessionId) || {};
@@ -378,9 +386,6 @@ function actionBoxInner(c, user) {
     return `<p><span class="event-status soon">候補中</span></p><p style="margin-top:10px">你在 <b>${sessionSummary(s)}</b> 場次的候補名單中。${siteCopy("signup","inQueue")}</p>`;
   }
   const role = user.role, my = tierIndex(role), now = phaseIndex(c);
-  if (c.membersOnly && role === "general") {
-    return `<p>${REG_MSG.members_only}</p>`;
-  }
   if (my > now) {
     const at = openDate(c, my);
     return `<p>你是 <b>${ROLE[role].label}</b>，報名時間是 <b>${fmtDate(at?.length === 10 ? at + "T00:00" : at)}</b> 起。</p>
@@ -412,7 +417,6 @@ const REG_MSG = {
   expired: `已超過保留期限，名額已取消。已匯款請聯絡幹部`,
   payment_closed: "付費報名已截止，匯款資料須在場次開始前送出。",
   session_over: "這個場次已經結束了",
-  members_only: "此帳號無法報名這場活動。",
   already_registered: "你已經報名過這堂了",
   already_waiting: "你已經在候補名單裡了",
   not_found: "找不到這個場次，請重新整理",
@@ -544,7 +548,8 @@ Object.assign(PAGES, {
       <div class="profile-grid single">
         ${isStaff ? `<div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">幹部功能</h3>
-          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content.html">網站內容管理 →</a></p>' : Backend.canManage("operations") ? "" : '<p>尚未指派管理權限，請聯絡社團管理員。</p>'}
+          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content.html">網站內容管理 →</a></p>' : ""}
+          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="membership.html">社員申請管理 →</a></p>' : ""}
           ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members.html">會員名單 →</a></p>' : ""}
         </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">

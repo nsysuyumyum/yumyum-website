@@ -204,9 +204,9 @@ pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVE
 
 pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員") + """
 <section class="container">
+  <div id="membership-staff"></div>
   <div class="article" style="max-width:none;margin-bottom:24px" id="membership-system"></div>
   <div id="membership-status"></div>
-  <div id="membership-staff"></div>
 </section>""")
 
 pages["profile"] = (f"PROFILE｜{SITE}", "profile", page_hero("PROFILE", "我的資料") + """
@@ -260,7 +260,7 @@ pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問
       <h2>三、活動照片與相簿</h2>
       <p>公開相簿中的照片可由任何人瀏覽。活動限定相簿只開放給該活動報名已確認的參與者及具管理權限的幹部。請勿轉傳限定照片或圖片連結。如希望移除含有你肖像的照片，請提供相簿名稱及照片位置，方便我們處理。</p>
       <h2>四、資料保護與保存</h2>
-      <p>幹部依職務權限存取社務所需資料。本社使用 Google 提供登入及郵件服務，並使用 Supabase 管理帳號、資料庫和檔案。服務供應商可能在臺灣以外的地區處理資料。</p>
+      <p>幹部僅存取辦理活動及管理社員所需的資料。本社使用 Google 提供登入及郵件服務，並使用 Supabase 管理帳號、資料庫和檔案。服務供應商可能在臺灣以外的地區處理資料。</p>
       <p>本社依社員管理、活動辦理、帳務核對及處理爭議的需要保存相關紀錄。除提供上述服務、取得你的同意或依法須提供的情形外，本社不會將你的個人資料提供給其他人。</p>
       <h2>五、外部網站</h2>
       <p>從本站前往 Instagram、雲端相簿或其他外部網站後，該服務如何使用你的資料，請參閱其隱私權政策。</p>
@@ -269,7 +269,7 @@ pages["faq"] = (f"FAQ 常見問題｜{SITE}", "faq", page_hero("FAQ", "常見問
       <h2>七、查詢、更正或刪除資料</h2>
       <p>如需查詢、閱覽、取得複本、補充或更正個人資料，或希望停止蒐集、處理、利用或刪除資料，請寄信至 <a href="mailto:nsysuyumyum@gmail.com">nsysuyumyum@gmail.com</a>。請說明要處理的項目，我們會先核對身分，再回覆處理結果。</p>
       <h2>八、政策更新</h2>
-      <p>本社會依網站功能及社務需求修訂本政策，並在本頁公布最新內容。</p>
+      <p>本社會依網站功能及社團需求修訂本政策，並在本頁公布最新內容。</p>
     </div>
   </article>
 </section>""")

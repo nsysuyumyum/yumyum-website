@@ -216,19 +216,22 @@ select pg_temp.as_user(200);
 select pg_temp.check(public.register_session('cls1', gen_random_uuid()) ->> 'code' = 'not_open', '非社員還沒開放');
 reset role;
 
--- 5. 社員限定：非社員不能報、名額滿就額滿
+-- 5. 舊活動開放非社員，仍受容量限制
 select pg_temp.as_user(200); set role authenticated;
-select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'code' = 'members_only', '社員限定活動拒絕非社員');
+begin;
+select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'ok' = 'true', '非社員可於公開時段報名舊活動');
+rollback;
 select pg_temp.as_user(3);
-select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'ok' = 'true', '學期社員報名社員限定活動');
+select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'ok' = 'true', '學期社員報名活動');
 select pg_temp.as_user(4);
 select public.register_session('vip1', gen_random_uuid());
 select pg_temp.as_user(40);
-select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'code' = 'full', '社員限定活動額滿');
+select pg_temp.check(public.register_session('vip1', gen_random_uuid()) ->> 'code' = 'full', '活動額滿');
 
 -- 6. 候補：額滿可以候補；幹部釋出名額後手動遞補
 select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'waiting', '額滿後加入候補');
 select pg_temp.check(public.join_waitlist('vip1') ->> 'code' = 'already_waiting', '不能重複候補');
+select pg_temp.check(public.register_session('vip2',gen_random_uuid())->>'code'='already_waiting','已候補不能跨場報名');
 select pg_temp.check(public.staff_promote_waitlist('vip1',(select id from public.waitlist where session_id='vip1' and status='waiting' limit 1)) ->> 'code' = 'forbidden', '非幹部不能遞補');
 reset role;
 update registrations set status = 'cancelled' where session_id = 'vip1' and sid = 'B000000004';  -- 幹部手動釋出

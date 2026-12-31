@@ -45,8 +45,9 @@ test("社員初選、待對帳、繳清和定案顯示相符，避免再催繳",
 
 test("候補、未錄取及最終單堂社員無學期繳費表單",()=>{
   const single={result:"single"};
-  assert.match(render(published,student,single),/候補名單/);
-  assert.match(render(published,student,{...single,demoted:true}),/已移出/);
+  assert.match(render(published,student,single),/未中選/);
+  assert.match(render(published,student,{...single,rank:3}),/候補第 3 位/);
+  assert.match(render(published,student,{...single,expired:true}),/繳費逾期申請失敗/);
   assert.match(render(final,student,single),/單堂社員/);
   assert.match(render(final,student,{result:"none"}),/沒有錄取/);
   for(const round of [published,final]) for(const result of ["single","none"])

@@ -68,11 +68,11 @@ test("配額保留，寄出結果不明時不重寄",()=>{
     ctx.worker=(action,id,results)=>{
       calls.push(action);
       if(action==="claim") assert.equal(results,false);
-      if(calls.length===1) return {...base,kind:"held",id:"job"};
+      if(action==="claim" && calls.length===2) return {...base,kind:"held",id:"job"};
     };
     if(fail) assert.throws(()=>ctx.sendClubMail(),/結果不明/);
     else ctx.sendClubMail();
-    assert.deepEqual(calls,fail?["claim","uncertain"]:["claim","sent","claim"]);
+    assert.deepEqual(calls,fail?["tick","claim","uncertain"]:["tick","claim","sent","claim"]);
   }
 });
 
@@ -113,4 +113,14 @@ test("長文圖片、底色及行距在自動通知與純文字版本中安全�
   assert.match(html,/<img .*cake.png/);
   assert.doesNotMatch(html,/javascript:/);
   assert.match(mailArticle(rich,true),/蛋糕 \(https:\/\/example.org\/cake.png\)/);
+});
+
+test("兩種逾期通知套用自訂主旨與內文，不引導再次繳費",()=>{
+  const ctx={}; vm.runInNewContext(script,ctx);
+  for (const kind of ["memberExpired","eventExpired"]) {
+    const m=ctx.renderMail({...base,kind,semester:"115-2",date:"2027/01/01",copy:{[kind]:"自訂主旨",[kind+"Body"]:"自訂內文"}});
+    assert.match(m.subject,/自訂主旨/);
+    assert.match(m.body,/自訂內文/);
+    assert.doesNotMatch(m.body,/請完成繳費|應繳 NT/);
+  }
 });

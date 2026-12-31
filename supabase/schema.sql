@@ -41,7 +41,7 @@ create table if not exists public.classes (
   type         text not null default 'class' check (type in ('class', 'event')),
   title        text not null,
   description  text,
-  members_only boolean not null default false,    -- 社員限定（不開放非社員）
+  members_only boolean not null default false,    -- 舊欄位，活動開放依各階段時間判定
   mode         text not null default 'first',  -- 一律依開放時間先報先贏
   member_open  timestamptz,
   single_open  timestamptz,
@@ -396,7 +396,6 @@ declare t timestamptz;
 begin
   if p.role = 'staff' then return jsonb_build_object('ok', false, 'code', 'staff_no_signup'); end if;  -- 幹部不報名、不佔名額
   if p.sid is null or p.sid = '' then return jsonb_build_object('ok', false, 'code', 'profile_incomplete'); end if;
-  if c.members_only and p.role = 'general' then return jsonb_build_object('ok', false, 'code', 'members_only'); end if;
   t := public.open_at(c, p.role);
   if t is null or now() < t then return jsonb_build_object('ok', false, 'code', 'not_open', 'open_at', t); end if;
   return null;
@@ -441,6 +440,8 @@ begin
   -- 鎖住這個場次：同一時間只有一個人能幫這個場次「數人數＋寫入」（真正的判斷在這裡）
   select * into s from public.sessions where id = p_session for update;
   select * into c from public.classes where id = s.class_id;
+  -- 同一帳號跨場次同時送出報名和候補時，依活動序列化檢查。
+  perform pg_advisory_xact_lock(hashtextextended(c.id || ':' || uid::text, 0));
 
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
@@ -450,6 +451,9 @@ begin
   end if;
   perform public.expire_holds(c.id);   -- 先取消這堂課逾期的保留名額（釋出名額，也讓本人能重新報名）
 
+  if exists (select from public.waitlist w where w.class_id=c.id and w.user_id=uid and w.status='waiting') then
+    return jsonb_build_object('ok',false,'code','already_waiting');
+  end if;
   if exists (select 1 from public.registrations where class_id = c.id and user_id = uid and status <> 'cancelled') then
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end if;
@@ -477,7 +481,6 @@ begin
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end;
   -- 已經取得名額的人就不用再候補
-  update public.waitlist set status = 'left' where class_id = c.id and user_id = uid and status = 'waiting';
 
   return jsonb_build_object('ok', true, 'code', 'registered', 'status', r.status, 'fee', fee, 'id', r.id,
                             'left', s.capacity - cnt - 1);
@@ -589,6 +592,8 @@ begin
   select * into s from public.sessions where id = p_session for update;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   select * into c from public.classes where id = s.class_id;
+  -- 同一帳號跨場次同時送出報名和候補時，依活動序列化檢查。
+  perform pg_advisory_xact_lock(hashtextextended(c.id || ':' || uid::text, 0));
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
   if exists (select 1 from public.registrations r where r.class_id = c.id and r.user_id = uid and public.reg_live(r)) then

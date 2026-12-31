@@ -326,7 +326,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     if (scope && out.membersOnly) out.link = "";
     if (out.openAt && out.closeAt <= out.openAt) return toast("截止時間必須晚於開放時間");
     if (out.publishAt && out.publishAt < out.closeAt) return toast("公布時間不能早於截止時間");
-    if (out.feeDue && out.feeDue < (out.publishAt || out.closeAt).slice(0,10)) return toast("繳費期限不能早於公布或截止日期");
+    if (out.feeDue && out.feeDue <= (out.publishAt || out.closeAt)) return toast("繳費期限須晚於公布或截止時間");
     if (out.singleOpen < out.memberOpen || (out.publicOpen && out.publicOpen < out.singleOpen)) return toast("請依學期社員、單堂社員、非社員的順序開放報名");
     if (value.id && out.sessions && value.sessions) {
       const active = activeRegs().filter(x => x.classId === value.id);
@@ -335,9 +335,17 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         if (count > (out.sessions.find(x => x.id === session.id)?.capacity ?? 0)) return toast(`這個場次已有 ${count} 人，不能移除或將名額調得更低`);
       }
     }
-    if (await onSave(out) !== false) {
-      if(draft && await Store.flush()) draft.clear();
+    // 先完成寫入並移除這份表單，才執行跳頁，保留其他未送出的編輯提醒。
+    if (wrap.dataset.saving) return;
+    wrap.dataset.saving = "1";
+    try {
+      const afterSave = await onSave(out);
+      if (afterSave === false || !await Store.flush()) return;
+      draft?.clear();
       close();
+      if (typeof afterSave === "function") await afterSave();
+    } finally {
+      delete wrap.dataset.saving;
     }
   });
   document.body.appendChild(wrap);
@@ -444,7 +452,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增公告</button>`, "#news-filters");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增公告", fields: NEWS_FIELDS, value: { date: today(), type: "notice" }, saveLabel: "發布",
-      onSave: v => { const n = Store.insert("news", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; toast("已發布"); if (!storageOk()) return false; go(`news-detail.html?id=${n.id}`); },
+      onSave: v => { const n = Store.insert("news", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; return () => { toast("已發布"); return go(`news-detail.html?id=${n.id}`); }; },
     }));
   },
   "news-detail"() {
@@ -453,7 +461,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯這則公告</button>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯公告", fields: NEWS_FIELDS, value: { ...n, date: isoDate(n.date), body: bodyText(n.body), type: newsCategory(n) },
-      onSave: v => { Store.update("news", n.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
+      onSave: v => { Store.update("news", n.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; return reload; },
       onDelete: () => { Store.remove("news", n.id); go("news.html"); },
     }));
   },
@@ -462,7 +470,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增日誌</button>`, "#blog-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增幹部日誌", fields: BLOG_FIELDS, value: { date: today(), author: currentUser().staffTitle || currentUser().name, art: "cupcake", tone: "t-cream" }, saveLabel: "發布",
-      onSave: v => { const b = Store.insert("blog", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; go(`blog-detail.html?id=${b.id}`); },
+      onSave: v => { const b = Store.insert("blog", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; return () => go(`blog-detail.html?id=${b.id}`); },
     }));
   },
   "blog-detail"() {
@@ -471,7 +479,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯這篇日誌</button>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯幹部日誌", fields: BLOG_FIELDS, value: { ...b, date: isoDate(b.date), body: bodyText(b.body) },
-      onSave: v => { Store.update("blog", b.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
+      onSave: v => { Store.update("blog", b.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; return reload; },
       onDelete: () => { Store.remove("blog", b.id); go("blog.html"); },
     }));
   },
@@ -480,7 +488,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增食譜</button>`, "#recipe-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增食譜", fields: RECIPE_FIELDS, value: {}, saveLabel: "新增",
-      onSave: v => { const r = Store.insert("recipes", { title: v.title, media: v.media, art: "cupcake", tone: "t-cream" }); if (!storageOk()) return false; go(`recipe-detail.html?id=${r.id}`); },
+      onSave: v => { const r = Store.insert("recipes", { title: v.title, media: v.media, art: "cupcake", tone: "t-cream" }); if (!storageOk()) return false; return () => go(`recipe-detail.html?id=${r.id}`); },
     }));
   },
   "recipe-detail"() {
@@ -489,7 +497,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm dark" data-edit type="button">✎ 編輯這份食譜</button>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯食譜", fields: RECIPE_FIELDS, value: r,
-      onSave: v => { Store.update("recipes", r.id, { title: v.title, media: v.media }); if (!storageOk()) return false; reload(); },
+      onSave: v => { Store.update("recipes", r.id, { title: v.title, media: v.media }); if (!storageOk()) return false; return reload; },
       onDelete: () => { Store.remove("recipes", r.id); go("recipe.html"); },
     }));
   },
@@ -498,7 +506,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增相簿</button>`, "#gallery-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增相簿", fields: ALBUM_FIELDS, value: { date: today(), membersOnly: true }, saveLabel: "建立",
-      onSave: v => { const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; go(`gallery-detail.html?id=${a.id}`); },
+      onSave: v => { const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; return () => go(`gallery-detail.html?id=${a.id}`); },
     }));
   },
   "gallery-detail"() {
@@ -509,7 +517,7 @@ const STAFF_HOOKS = {
       <span class="form-hint upload-status" role="status"></span>`, "#article");
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯相簿", fields: ALBUM_FIELDS, value: { ...a, date: isoDate(a.date) },
-      onSave: v => { Store.update("albums", a.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
+      onSave: v => { Store.update("albums", a.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; return reload; },
       onDelete: () => { Store.remove("albums", a.id); go("gallery.html"); },
     }));
     const upload = async files => {
@@ -543,7 +551,7 @@ const STAFF_HOOKS = {
       title: "編輯關於我們",
       fields: [{ key: "body", label: "整頁內容", type: "textarea", rows: 20 }],
       value: { body: aboutText(Store.setting("about")) },
-      onSave: v => { Store.setSetting("about", { body: v.body }); if (!storageOk()) return false; reload(); },
+      onSave: v => { Store.setSetting("about", { body: v.body }); if (!storageOk()) return false; return reload; },
     }));
   },
 
@@ -564,7 +572,7 @@ const STAFF_HOOKS = {
         const id = `c${Date.now().toString(36)}`;
         // 類型、報名方式、插圖不再讓幹部選：新增的一律是社課、先搶先贏、預設插圖
         Store.all("classes").push({ id, type: "class", mode: "first", art: "cupcake", tone: "t-cream", ...v });
-        Store.save(); go(`event-detail.html?id=${id}`);
+        Store.save(); return () => go(`event-detail.html?id=${id}`);
       },
     }));
   },
@@ -638,10 +646,11 @@ function gridTools(root, table, cols, rows, filename, pay=null) {
     if(el?.tagName==="SELECT") return el.selectedOptions[0]?.text || "";
     return el ? el.value : cell.textContent.trim();
   }
+  let matchesRow = () => true;
   query.oninput=filter.onchange=()=>{
     const q=query.value.trim().normalize("NFKC").toLowerCase();
     for(const x of entries){
-      x.tr.hidden=!!q && !names.some((n,i)=>n && (!filter.value || +filter.value===i) && value(x.tr,i).normalize("NFKC").toLowerCase().includes(q));
+      x.tr.hidden=!matchesRow(x.row) || (!!q && !names.some((n,i)=>n && (!filter.value || +filter.value===i) && value(x.tr,i).normalize("NFKC").toLowerCase().includes(q)));
       if(x.tr.hidden && x.check) x.check.checked=false;
     }
     refresh();
@@ -700,4 +709,6 @@ function gridTools(root, table, cols, rows, filename, pay=null) {
     toast(count===chosen.length?`已確認 ${count} 筆收款`:`已確認 ${count} 筆，${unsure?"連線異常":"資料已變更"}，已停止。請重新整理核對剩餘款項。`);
   };
   refresh();
+  // 快速篩選和文字搜尋共用可見列，避免全選或對帳時包含隱藏的資料。
+  return predicate => { matchesRow = predicate; query.oninput(); };
 }

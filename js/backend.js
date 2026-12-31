@@ -68,7 +68,7 @@ const Backend = (function () {
         answers: r.answers || {}, result: r.result, createdAt: r.created_at }),
       to: r => ({ id: r.id, round_id: r.roundId, user_id: r.userId || null, name: r.name, sid: r.sid, dept: r.dept, email: r.email, answers: r.answers || {}, result: r.result || null }) },
     decisions: { table: "application_decisions", key: r => `${r.roundId}|${String(r.sid).toUpperCase()}`, match: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase() }),
-      from: r => ({ id: `${r.round_id}|${r.sid}`, roundId: r.round_id, sid: r.sid, decision: r.decision, demoted: !!r.demoted, promoted: !!r.promoted, offerRequested: !!r.offer_requested }),
+      from: r => ({ id: `${r.round_id}|${r.sid}`, roundId: r.round_id, sid: r.sid, decision: r.decision, demoted: !!r.demoted, rank:r.wait_rank, expired:!!r.expired_at, payBy:r.pay_by ? new Date(Date.parse(r.pay_by)+28800000).toISOString().slice(0,19) : "", promoted: !!r.promoted, offerRequested: !!r.offer_requested }),
       to: r => ({ round_id: r.roundId, sid: String(r.sid).toUpperCase(), decision: r.decision, demoted: !!r.demoted }) },
     news: { table: "news",
       from: r => ({ id: r.id, date: dot(r.date), type: newsCategory(r), title: r.title || "", body: r.body || "", media: r.media || [] }),
@@ -84,10 +84,10 @@ const Backend = (function () {
         ...(r.photo_count != null ? { photoCount: r.photo_count } : {}) }),   // 列表頁只拿封面，張數另外算
       to: a => ({ id: a.id, title: a.title || "", date: dash(a.date), members_only: a.membersOnly === true, class_id: a.classId || null, photos: a.photos || [], art: a.art || null, tone: a.tone || null, link: a.link || null }) },
     classes: { table: "classes",
-      from: r => ({ id: r.id, roundId: r.round_id || "", type: r.type, title: r.title, desc: r.description || "", membersOnly: r.members_only, mode: r.mode,
+      from: r => ({ id: r.id, roundId: r.round_id || "", type: r.type, title: r.title, desc: r.description || "", mode: r.mode,
         memberOpen: tw(r.member_open), singleOpen: tw(r.single_open), publicOpen: tw(r.public_open), fee: r.fee, memberPays: r.member_pays, singlePays: r.single_pays !== false, generalPays: r.general_pays !== false,
         media: r.media || [], art: r.art, tone: r.tone, sessions: [] }),
-      to: c => ({ id: c.id, round_id: c.roundId || null, type: c.type || "class", title: c.title || "", description: c.desc || "", members_only: !!c.membersOnly, mode: c.mode || "first",
+      to: c => ({ id: c.id, round_id: c.roundId || null, type: c.type || "class", title: c.title || "", description: c.desc || "", members_only: false, mode: c.mode || "first",
         member_open: tz(c.memberOpen), single_open: tz(c.singleOpen), public_open: tz(c.publicOpen), fee: +c.fee || 0, member_pays: !!c.memberPays, single_pays: c.singlePays !== false, general_pays: c.generalPays !== false,
         media: c.media || [], art: c.art || null, tone: c.tone || null }) },
     sessions: { table: "sessions",
@@ -96,9 +96,9 @@ const Backend = (function () {
   };
   const ROUND = {
     from: r => ({ id: r.id, semester: r.semester, openAt: tw(r.open_at), closeAt: tw(r.close_at), publishAt: tw(r.publish_at), published: r.published, publishedAt: r.published_at,
-      semesterFee: r.semester_fee, intro: r.intro || "", questions: r.questions || [], nextOpen: r.next_open || "", feeDue: r.fee_due || "", finalized: r.finalized, finalizedAt: r.finalized_at }),
+      semesterFee: r.semester_fee, intro: r.intro || "", questions: r.questions || [], feeDue: r.fee_due_at ? new Date(Date.parse(r.fee_due_at)+28800000).toISOString().slice(0,16) : r.fee_due ? r.fee_due+"T23:59" : "", finalized: r.finalized, finalizedAt: r.finalized_at }),
     to: r => ({ id: r.id, semester: r.semester || "", open_at: tz(r.openAt), close_at: tz(r.closeAt, true), publish_at: tz(r.publishAt), published: !!r.published,
-      semester_fee: +r.semesterFee || 0, intro: r.intro || "", questions: r.questions || [], next_open: r.nextOpen || "", fee_due: r.feeDue || null }),
+      semester_fee: +r.semesterFee || 0, intro: r.intro || "", questions: r.questions || [], fee_due: r.feeDue?.slice(0,10) || null, fee_due_at: tz(r.feeDue,true) }),
   };
   const keyOf = (t, row) => (MAP[t].key ? MAP[t].key(row) : String(row.id));
 
@@ -171,6 +171,8 @@ const Backend = (function () {
   const CONTENT = ["classes", "news", "blog", "recipes", "albums"];
   const PRIVATE = ["users", "registrations", "waitlist", "applications", "decisions"];
   const PRIVATE_PLAN = {
+    home: ["users", "registrations"],
+    event: ["users", "registrations"],
     profile: ["users", "registrations"],
     "event-detail": ["users", "registrations", "waitlist"],
     membership: ["users", "applications", "decisions"],
@@ -707,17 +709,12 @@ const Backend = (function () {
       if (prefetchedApp && prefetchedApp.round === roundId) { const v = prefetchedApp.value; prefetchedApp = null; return v; }
       await ready(); try { return await q(client.rpc("my_application", { p_round: roundId })); } catch (e) { reportError(e); return null; } },
     submitSemesterFee: (last5, transferAt) => rpc("submit_semester_fee", { p_last5: last5, p_transfer_at: transferAt || "" }, ["users"]),
-    saveDecisions: (roundId, members, previous, publish) => rpc("save_club_decisions", {
+    saveDecisions: (roundId, members, previous, publish, wait, oldWait) => rpc("save_ranked_decisions", {
+      p_wait:wait, p_old_wait:oldWait,
       p_round: roundId, p_members: members, p_previous: previous, p_publish: publish
     }, publish ? ["users", "settings", "decisions", "applications"] : ["decisions"]),
     staffPublish: roundId => rpc("staff_publish_results", { p_round: roundId }, ["users", "settings", "decisions", "applications"]),
-    staffSetDecision: (roundId, sid, decision) => rpc("staff_set_decision", { p_round: roundId, p_sid: sid, p_decision: decision }, ["users", "decisions"]),
     staffFinalize: roundId => rpc("staff_finalize_round", { p_round: roundId }, ["users", "settings", "applications", "decisions"]),
-    async staffPromote(sessionId, waitlistId) {
-      const res = await rpc("staff_promote_waitlist", { p_session: sessionId, p_waitlist: waitlistId }, ["registrations", "waitlist"]);
-      if (res && res.ok && !res.name) { const u = db.users.find(x => x.id === res.user_id); if (u) res.name = u.name; }
-      return res;
-    },
   };
 
   if (live && document.body) start();

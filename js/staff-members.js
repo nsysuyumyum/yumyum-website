@@ -7,13 +7,13 @@ function editStaffJob(user) {
   const staff = user.role === "staff";
   const editor = openEditor({
     title: "幹部任免 · " + user.name + "（" + (user.sid || user.email) + "）",
-    fields: [{ key: "title", label: "幹部職稱", hint: "限 40 字。所有幹部皆可管理社務與網站內容。" }],
+    fields: [{ key: "title", label: "幹部職稱" }],
     value: { title: user.staffTitle || "" },
-    saveLabel: staff ? "儲存職稱" : "任命為幹部",
+    saveLabel: staff ? "儲存職稱" : "任免",
     onSave: async ({ title }) => {
       if ([...title].length > 40) { toast("職稱最多 40 字"); return false; }
-      if (!staff && !await confirmAction("任命幹部", "確認任命", `確認授予 ${user.name} 社務與內容管理權限？`)) return false;
-      await submitStaffJob(user, "both", title);
+      if (!staff && !await confirmAction("任免幹部", "確認任免", `確認將 ${user.name} 設為幹部？`)) return false;
+      return await submitStaffJob(user, "both", title) ? reload : false;
     },
   });
   if (staff) {
@@ -22,8 +22,8 @@ function editStaffJob(user) {
     button.className = "btn-sm danger-btn";
     button.textContent = "卸任";
     button.onclick = async () => {
-      if (await confirmAction("卸任幹部", "確認卸任", `${user.name} 將轉為非社員，清空職稱並保留繳費紀錄。之後可在會員名單調整身分。`,true))
-        await submitStaffJob(user, "general", "");
+      if (!await confirmAction("卸任幹部", "確認卸任", `${user.name} 將轉為非社員，清空職稱並保留繳費紀錄。之後可在會員名單調整身分。`,true)) return;
+      if (await submitStaffJob(user, "general", "")) { editor.remove(); reload(); }
     };
     editor.querySelector(".modal-actions").prepend(button);
   }
@@ -32,8 +32,8 @@ async function submitStaffJob(user, action, title) {
   try {
     if (!await Store.flush()) return toast("名單尚未同步，請重新整理後再試");
     const result = await Api.setStaff(user, action, title);
-    if (result.ok) return location.reload();
-    toast(({ forbidden: "請使用有任免權的社團帳號", stale: "身分已變更，請重新整理名單", invalid: "請檢查職務與職稱" })[result.code] || "任免失敗，請重新整理確認");
+    if (result.ok) return true;
+    toast(({ forbidden: "請使用有任免權的社團帳號", stale: "身分已變更，請重新整理名單", invalid: "請檢查幹部職稱" })[result.code] || "任免失敗，請重新整理確認");
   } catch { toast("無法確認任免結果，請重新整理名單"); }
 }
 function renderMembers() {
@@ -57,7 +57,7 @@ function renderMembers() {
         if (u.id === currentUser().id) return esc(u.staffTitle || "社團帳號");
         const staff = u.role === "staff";
         const label = staff ? u.staffTitle || "幹部" : "任免";
-        return `<button type="button" class="btn-sm" data-job="${esc(u.id)}" title="${staff ? "修改職稱或卸任" : "任命為幹部"}">${esc(label)}</button>`;
+        return `<button type="button" class="btn-sm" data-job="${esc(u.id)}" title="${staff ? "修改職稱或卸任" : "任免"}">${esc(label)}</button>`;
       } },
   ];
   const urows = users.filter(u => (memberState.role === "all" || u.role === memberState.role) &&
@@ -67,8 +67,8 @@ function renderMembers() {
   root.innerHTML = `
     <div class="stat-row">${ROLE_OPTS.map(([r, l]) => `<div><b>${count(r)}</b>${l}</div>`).join("")}</div>
     ${inRound ? `<div class="notice-box" style="max-width:none;text-align:left">學期社員名單還沒定案：下面顯示的是「上次定案的身分組」，但幹部以外的人報名時一律算非社員，定案後才更新。</div>` : ""}
-    <p class="form-hint" style="margin:10px 0">學期社員申請、匯回抽選結果、公布結果和學期社費對帳，都在 <a href="membership.html" style="text-decoration:underline">成為社員</a> 頁。這裡可以個別修改某個人的身分組或資料。</p>
-    <p class="form-hint" style="margin:0 0 10px">Email 由 Google 登入帳號自動帶入，無法手動修改。${directory ? "按「任免」任命幹部，點選現任幹部的職稱可修改職稱或卸任。" : "僅限社團帳號任免幹部及修改幹部職稱。"}只能刪除非社員帳號。</p>
+    <div class="admin-toolbar"><a class="btn-sm dark" href="membership.html">社員申請管理 →</a><span class="form-hint">查看申請名單、公布抽選結果與核對社費。</span></div>
+    <p class="form-hint" style="margin:0 0 10px">Email 由 Google 登入帳號自動帶入，無法手動修改。${directory ? "按「任免」設定幹部，點選現任幹部的職稱可修改職稱或卸任。" : "僅限社團帳號任免幹部及修改幹部職稱。"}只能刪除非社員帳號。</p>
     <div class="admin-toolbar">
       <input class="search" aria-label="搜尋姓名、學號、系級" placeholder="搜尋姓名、學號、系級" value="${esc(memberState.q)}" data-f="q">
       <select data-f="role"><option value="all">全部身分</option>${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${memberState.role === v ? "selected" : ""}>${l}</option>`).join("")}</select>

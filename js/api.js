@@ -37,7 +37,6 @@ const Api = (function () {
   function eligible(c, p) {
     if (p.role === "staff") return { ok: false, code: "staff_no_signup" };  // 幹部不報名、不佔名額
     if (!p.sid) return { ok: false, code: "profile_incomplete" };
-    if (c.membersOnly && p.role === "general") return { ok: false, code: "members_only" };
     const at = openDate(c, tierIndex(p.role));
     if (!at || nowStr() < at) return { ok: false, code: "not_open", open_at: at };
     return null;
@@ -47,6 +46,42 @@ const Api = (function () {
   const findSession = id => { for (const c of allClasses()) { const s = c.sessions.find(x => x.id === id); if (s) return [c, s]; } return []; };
 
   return {
+    // 本機預覽以讀取名單模擬正式站的每分鐘排程。
+    fillSessions() {
+      if (Store.live) return;
+      const regs = Store.all("registrations");
+      const candidates = Store.all("waitlist").filter(w=>w.status==="waiting")
+        .map(w=>({w,u:Store.get("users",w.userId)})).filter(x=>x.u && x.u.role!=="staff").sort(compareWaiters);
+      for (const {w,u} of candidates) {
+        const [c,s] = findSession(w.sessionId);
+        if (!s || !sessionOpen(s) || c.id!==w.classId) continue;
+        const role=effectiveRole(u), fee=feeFor(c,role);
+        if (paymentClosed(s,fee) || regs.some(x=>x.classId===c.id && x.status!=="cancelled" && (x.userId===u.id || x.sid===u.sid))) continue;
+        if (regs.filter(x=>x.sessionId===s.id && x.status!=="cancelled").length>=s.capacity) continue;
+        w.status="promoted";
+        Store.insert("registrations",{classId:c.id,sessionId:s.id,userId:u.id,name:u.name,sid:u.sid,dept:u.dept,email:u.email,
+          kind:kindOf(role),friends:"",last5:"",status:"held",fee,group:""});
+      }
+    },
+    processRound() {
+      if (Store.live) return;
+      const r=currentRound();
+      if (!isReconciling(r) || !r.semesterFee) return;
+      const rows=Store.all("decisions").filter(d=>d.roundId===r.id);
+      const owner=d=>Store.all("users").find(u=>u.role!=="staff" && u.sid && u.sid.toUpperCase()===d.sid.toUpperCase());
+      const queue=rows.filter(d=>d.rank && d.decision==="single" && !d.expired && !d.demoted && owner(d)?.feeStatus==="unpaid")
+        .sort((a,b)=>a.rank-b.rank);
+      let changed=false;
+      for (const d of rows.filter(x=>x.decision==="member").sort((a,b)=>a.sid.localeCompare(b.sid))) {
+        const due=d.payBy || r.feeDue, user=owner(d);
+        if (!due || NOW()<endOfDay(due) || user?.feeStatus!=="unpaid" || user.feePaid) continue;
+        Object.assign(d,{expired:true,decision:"single",demoted:true});
+        changed=true;
+        const next=queue.shift();
+        if(next) Object.assign(next,{decision:"member",promoted:true,payBy:taipeiTime(Date.now()+serverOffset+48*3600e3)});
+      }
+      if(changed) Store.save();
+    },
     // 正式版：supabase.rpc("server_now")，用來校正倒數計時
     async serverNow() { return new Date(); },
 
@@ -70,6 +105,7 @@ const Api = (function () {
       if (!sessionOpen(s)) return { ok: false, code: "session_over" };
       if (paymentClosed(s,feeFor(c,p.role))) return {ok:false,code:"payment_closed"};
       if (active().some(r => r.classId === c.id && r.userId === p.id)) return { ok: false, code: "already_registered" };
+      if (Store.all("waitlist").some(w => w.classId === c.id && w.userId === p.id && w.status === "waiting")) return { ok: false, code: "already_waiting" };
       if (queued(s.id)) return { ok: false, code: "waitlist_only" };
       const cnt = active().filter(r => r.sessionId === s.id).length;
       if (cnt >= s.capacity) {
@@ -78,7 +114,6 @@ const Api = (function () {
       const fee = feeFor(c, p.role);
       const r = Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: p.id, name: p.name, sid: p.sid, dept: p.dept, email: p.email,
         kind: kindOf(p.role), friends: "", last5: "", status: "held", fee, group: "", requestId });
-      Store.all("waitlist").filter(w => w.classId === c.id && w.userId === p.id && w.status === "waiting").forEach(w => { w.status = "left"; });
       Store.save();
       return { ok: true, code: "registered", status: r.status, fee, left: s.capacity - cnt - 1 };
     },
@@ -92,6 +127,7 @@ const Api = (function () {
       if (r.status !== "held") return { ok: false, code: "changed" };
       const code = holdExpired(r) ? "expired" : "user_cancelled";
       Store.update("registrations", r.id, { status: "cancelled", cancelReason: code });
+      expireHolds();
       return { ok: true, code };
     },
 
@@ -158,11 +194,11 @@ const Api = (function () {
     async myApplication(roundId) {
       const p = meRaw(), r = currentRound();
       const a = p && Store.all("applications").find(x => x.roundId === roundId && x.userId === p.id);
-      // 公布後、定案前：結果看目前的名單（幹部手動遞補或移出會立刻反映）
-      const d = p && isReconciling(r) && r.id === roundId && Store.all("decisions").find(x => x.roundId === roundId && x.sid.toUpperCase() === String(p.sid || "").toUpperCase());
+      // 公布後、定案前：結果看目前的名單（依繳費及自動遞補結果更新）
+      const d = p && r?.id === roundId && Store.all("decisions").find(x => x.roundId === roundId && x.sid.toUpperCase() === String(p.sid || "").toUpperCase());
       if (!a && !d) return null;
       const result = r && r.published ? (isReconciling(r) ? (d ? d.decision : "none") : (a.result || "none")) : null;
-      return { id: a ? a.id : null, created_at: a ? a.createdAt : null, result, demoted: !!(d && d.demoted) };
+      return { id: a ? a.id : null, created_at: a ? a.createdAt : null, result, rank:d?.rank, expired:d?.expired, payBy:d?.payBy, demoted: !!(d && d.demoted) };
     },
     // 正式版：supabase.rpc("submit_semester_fee", { p_last5, p_transfer_at })
     async submitSemesterFee(last5, transferAt) {
@@ -170,6 +206,8 @@ const Api = (function () {
       const p = meRaw();
       if (!p) return { ok: false, code: "login_required" };
       const r = currentRound();
+      Api.processRound();
+      if (Store.all("decisions").some(d=>d.roundId===r?.id && d.expired && d.sid===p.sid)) return {ok:false,code:"overdue"};
       const chosen = isReconciling(r) && Store.all("decisions").some(d => d.roundId === r.id && d.decision === "member" && d.sid.toUpperCase() === String(p.sid || "").toUpperCase());
       if (!chosen && effectiveRole(p) !== "member") return { ok: false, code: "not_member" };
       if (!/^[0-9]{5}$/.test(last5 || "")) return { ok: false, code: "last5_required" };
@@ -197,26 +235,11 @@ const Api = (function () {
       }
       Store.all("users").filter(u => u.role !== "staff" && listed.has(String(u.sid || "").toUpperCase()))
         .forEach(u => { u.feePaid = false; u.feeStatus = "unpaid"; u.feeLast5 = ""; u.feeTransferAt = ""; });
+      if (!r.semesterFee) for (const u of Store.all("users")) {
+        if (d.some(x=>x.sid===u.sid && x.decision==="member")) Object.assign(u,{feePaid:true,feeStatus:"paid"});
+      }
       Store.setSetting("apply", { ...r, published: true, finalized: false, publishedAt: new Date().toISOString() });
       return { ok: true, member: d.filter(x => x.decision === "member").length, single: d.filter(x => x.decision === "single").length };
-    },
-    // 幹部：對帳期間手動移出中選名單（single）或從候補遞補（member）
-    async staffSetDecision(roundId, sid, decision) {
-      const r = currentRound();
-      if (!isReconciling(r) || r.id !== roundId) return { ok: false, code: "not_reconciling" };
-      const d = Store.all("decisions").find(x => x.roundId === roundId && x.sid === sid);
-      const u = Store.all("users").find(x => String(x.sid || "").toUpperCase() === sid);
-      if (!d || !u) return { ok: false, code: "not_found" };
-      if (decision === "single" && u.feeStatus === "paid") return { ok: false, code: "already_paid" };
-      if (decision === "member" && r.feeDue && r.feeDue < today()) return { ok:false, code:"overdue" };
-      if (decision === "member" && d.decision !== "single") return { ok:false, code:"not_waiting" };
-      d.promoted = decision === "member" && d.decision === "single";
-      d.offerRequested = d.promoted;
-      d.demoted = decision === "single";
-      d.decision = decision;
-      if (decision === "member") { u.feePaid = false; u.feeStatus = "unpaid"; u.feeLast5 = ""; u.feeTransferAt = ""; }
-      Store.save();
-      return { ok: true };
     },
     // 幹部：結束對帳 → 儲存本學期最終學期社員名單、更新身分組。正式版：supabase.rpc("staff_finalize_round", { p_round })
     async staffFinalize(roundId) {
@@ -224,9 +247,12 @@ const Api = (function () {
       const r = currentRound();
       if (!isReconciling(r) || r.id !== roundId) return { ok: false, code: "not_reconciling" };
       const d = Store.all("decisions").filter(x => x.roundId === roundId);
-      const dec = sid => (d.find(x => x.sid.toUpperCase() === String(sid || "").toUpperCase()) || {}).decision;
+      const dec = sid => {
+        const entry=d.find(x=>x.sid.toUpperCase()===String(sid || "").toUpperCase());
+        return entry?.expired ? null : entry?.decision;
+      };
       const chosen = Store.all("users").filter(u => u.role !== "staff" && dec(u.sid) === "member");
-      if (!chosen.length) return { ok: false, code: "empty" };
+      if (!chosen.length && !d.some(x=>x.expired)) return { ok: false, code: "empty" };
       if (chosen.some(u => u.feeStatus !== "paid")) return { ok: false, code: "unpaid" };
       Store.all("applications").filter(a => a.roundId === roundId).forEach(a => { a.result = dec(a.sid) || "none"; });
       Store.all("users").filter(u => u.role !== "staff").forEach(u => {
@@ -245,19 +271,7 @@ const Api = (function () {
       const [c, s] = findSession(sessionId);
       if (!s) return { ok:false, code:"not_found" };
       if (!sessionOpen(s)) return { ok:false, code:"session_over" };
-      if (active().filter(r => r.sessionId === s.id).length >= s.capacity) return { ok: false, code: "full" };
-      if (me()?.role !== "staff") return { ok:false, code:"forbidden" };
-      const w = Store.all("waitlist").find(x => x.id === waitlistId && x.sessionId === s.id && x.classId === c.id && x.status === "waiting");
-      const person = w && Store.get("users", w.userId);
-      if (!person) return { ok: false, code: "not_waiting" };
-      if (active().some(r => r.classId === c.id && r.userId === person.id)) return { ok:false, code:"already_registered" };
-      const u = { ...person, role: effectiveRole(person) };
-      const fee = feeFor(c, u.role);
-      if (paymentClosed(s,fee)) return {ok:false,code:"payment_closed"};
-      Store.insert("registrations", { classId: c.id, sessionId: s.id, userId: u.id, name: u.name, sid: u.sid, dept: u.dept, email: u.email,
-        kind: kindOf(u.role), friends: "", last5: "", status: "held", fee, group: "" });
-      w.status = "promoted"; Store.save();
-      return { ok: true, code: "promoted", name: u.name };
+      return {ok:false,code:"automatic_only"};
     },
 
   };

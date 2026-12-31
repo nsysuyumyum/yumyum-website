@@ -18,10 +18,10 @@ insert into public.classes (id, type, title, member_open, single_open, public_op
 values ('cls', 'class', '社課測試', now() - interval '1 hour', now() + interval '1 day', now() + interval '2 day', 300);
 insert into public.sessions (id, class_id, date, capacity) values ('cls1', 'cls', current_date + 7, 24), ('cls2', 'cls', current_date + 8, 24);
 
--- 社員限定活動
+-- 舊版活動相容性測試
 insert into public.classes (id, type, title, members_only, member_open, single_open, fee)
-values ('vip', 'event', '社員限定', true, now() - interval '2 hour', now() - interval '1 hour', 150);
-insert into public.sessions (id, class_id, date, capacity) values ('vip1', 'vip', current_date + 9, 2);
+values ('vip', 'event', '多場活動', true, now() - interval '2 hour', now() - interval '1 hour', 150);
+insert into public.sessions (id, class_id, date, capacity) values ('vip1', 'vip', current_date + 9, 2), ('vip2', 'vip', current_date + 10, 2);
 
 -- 場次截止測試
 insert into public.classes (id, type, title, mode, member_open, single_open, public_open, fee)

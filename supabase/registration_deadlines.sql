@@ -49,6 +49,8 @@ begin
   -- 鎖住這個場次：同一時間只有一個人能幫這個場次「數人數＋寫入」（真正的判斷在這裡）
   select * into s from public.sessions where id = p_session for update;
   select * into c from public.classes where id = s.class_id;
+  -- 同一帳號跨場次同時送出報名和候補時，依活動序列化檢查。
+  perform pg_advisory_xact_lock(hashtextextended(c.id || ':' || uid::text, 0));
 
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
@@ -58,6 +60,9 @@ begin
   end if;
   perform public.expire_holds(c.id);   -- 先取消這堂課逾期的保留名額（釋出名額，也讓本人能重新報名）
 
+  if exists (select from public.waitlist w where w.class_id=c.id and w.user_id=uid and w.status='waiting') then
+    return jsonb_build_object('ok',false,'code','already_waiting');
+  end if;
   if exists (select 1 from public.registrations where class_id = c.id and user_id = uid and status <> 'cancelled') then
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end if;
@@ -85,7 +90,6 @@ begin
     return jsonb_build_object('ok', false, 'code', 'already_registered');
   end;
   -- 已經取得名額的人就不用再候補
-  update public.waitlist set status = 'left' where class_id = c.id and user_id = uid and status = 'waiting';
 
   return jsonb_build_object('ok', true, 'code', 'registered', 'status', r.status, 'fee', fee, 'id', r.id,
                             'left', s.capacity - cnt - 1);
@@ -102,6 +106,8 @@ begin
   select * into s from public.sessions where id = p_session for update;
   if not found then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
   select * into c from public.classes where id = s.class_id;
+  -- 同一帳號跨場次同時送出報名和候補時，依活動序列化檢查。
+  perform pg_advisory_xact_lock(hashtextextended(c.id || ':' || uid::text, 0));
   err := public.check_eligible(c, p);
   if err is not null then return err; end if;
   if exists (select 1 from public.registrations r where r.class_id = c.id and r.user_id = uid and public.reg_live(r)) then

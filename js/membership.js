@@ -1,7 +1,7 @@
 /* =========================================================
    成為社員（membership.html）
    一般人：社員制度與權益、申請學期社員、看自己的結果、學期社員繳費（填末五碼）
-   幹部：編輯／開新一輪申請、匯出申請名單、匯回學期社員名單並自動計算候補、公布結果、社費對帳與手動遞補、定案最終名單
+   幹部：編輯／開新一輪申請、匯出申請名單、匯回學期社員名單並自動計算候補、公布結果、社費對帳與自動遞補、定案最終名單
    ========================================================= */
 
 const FEE_STATUS = { unpaid: ["待繳費", "soon"], reviewing: ["已匯款・待對帳", "soon"], paid: ["已繳清", "open"] };
@@ -33,13 +33,11 @@ function membershipStatusHTML(r, user, app) {
   const explore = !user || user.role === "general"
     ? '<a class="btn next-step" href="event.html?audience=general">查看開放非社員的活動 →</a>'
     : '<a class="btn next-step" href="event.html">查看近期活動 →</a>';
-  const next = r && r.nextOpen ? esc(r.nextOpen) : "請留意公告與 IG";
 
   if (st === "none" || st === "before") {
     return `<div class="apply-status">
       <span class="event-status closed">非申請期間</span>
       <h2>目前不是學期社員申請期間</h2>
-      <p><b>下次申請開放：</b>${st === "before" ? esc(r.openAt.slice(0,4)) + "/" + fmtDate(r.openAt) : next}</p>
       ${st === "before" && r.semesterFee != null ? `<p>學期社費：NT$${r.semesterFee}</p>` : ""}
       ${explore}
       ${st === "before" ? `<div class="countdown" data-target="${r.openAt}"><span>距離開放還有</span><b class="cd-time">--:--:--</b></div>` : ""}
@@ -80,10 +78,14 @@ function membershipStatusHTML(r, user, app) {
 
   // published
   const pendingFinal = isReconciling(r);
-  const due = r.feeDue ? `<p>繳費期限：<b>${fmtDate(r.feeDue)}</b>，${siteCopy("member","overdue")}</p>` : "";
+  const deadline = app?.payBy || r.feeDue;
+  const due = deadline ? `<p>繳費期限：<b>${fmtDate(deadline)}</b>，${siteCopy("member","overdue")}</p>` : "";
   if (!app) {
     return `<div class="apply-status"><span class="event-status closed">非申請期間</span><h2>${esc(r.semester)} 學期社員申請已結束</h2>
-      <p>結果已經公布。<b>下次申請開放：</b>${next}</p>${explore}</div>`;
+      <p>結果已經公布。</p>${explore}</div>`;
+  }
+  if (app.expired || (pendingFinal && app.result==="member" && r.semesterFee>0 && user.feeStatus==="unpaid" && deadline && NOW()>=endOfDay(deadline))) {
+    return '<div class="apply-status"><h2>繳費逾期申請失敗</h2><p>名額已釋出，本期為非社員，無法成為單堂社員。若已匯款請聯絡幹部。</p></div>';
   }
   const res = app.result || "none";
   if (res === "member") {
@@ -107,10 +109,8 @@ function membershipStatusHTML(r, user, app) {
       <div style="margin-top:14px">${benefitsHTML("member")}</div></div>`;
   }
   if (res === "single" && pendingFinal) {
-    return `<div class="apply-status"><span class="event-status soon">${app.demoted ? "未完成繳費" : "等待候補中"}</span>
-      <h2>${app.demoted ? "你已移出這次的中選名單" : "你目前在候補名單"}</h2>
-      <p>${app.demoted ? "超過期限沒有完成繳費。" : siteCopy("member","waiting")}最終名單公布後${app.demoted ? "" : "，沒有遞補到就"}成為單堂社員。</p>
-      </div>`;
+    return `<div class="apply-status"><h2>${app.rank ? "候補第 "+Number(app.rank)+" 位" : "未中選"}</h2>
+      <p>${app.rank ? siteCopy("member","waiting") : ""}未遞補者於定案後成為單堂社員。</p></div>`;
   }
   if (res === "single") {
     return `<div class="apply-status"><span class="event-status open">申請結果</span>
@@ -120,7 +120,7 @@ function membershipStatusHTML(r, user, app) {
   }
   return `<div class="apply-status"><span class="event-status closed">申請結果</span>
     <h2>很可惜，這次沒有錄取</h2>
-    <p>${siteCopy("member","notChosen")}<b>下次申請開放：</b>${next}</p></div>`;
+    <p>${siteCopy("member","notChosen")}</p></div>`;
 }
 
 function membershipSystemHTML() {
@@ -139,9 +139,11 @@ function membershipSystemHTML() {
 let applicationTimer;
 PAGES.membership = async function () {
   clearInterval(applicationTimer);
+  if (!Store.live) Api.processRound?.();
   const r = currentRound();
   const user = currentUser();
-  const app = r && user ? await Api.myApplication(r.id) : null;   // 沒登入就沒有自己的申請，不用查
+  const staff = isStaff();
+  const app = r && user && !staff ? await Api.myApplication(r.id) : null;
   $("#membership-status").innerHTML = membershipStatusHTML(r, user, app);
   $("#membership-system").innerHTML = membershipSystemHTML();
 
@@ -195,25 +197,13 @@ PAGES.membership = async function () {
     catch { btn.disabled = false; btn.textContent = "我已匯款，送出 →"; $("#fee-msg").textContent = "網路不穩，沒有送出，請再試一次"; return; }
     if (res.ok) return PAGES.membership();
     btn.disabled = false; btn.textContent = "我已匯款，送出 →";
-    $("#fee-msg").innerHTML = `<b>${REG_MSG[res.code] || "送出失敗，請再試一次"}</b>`;
+    $("#fee-msg").innerHTML = `<b>${res.code==="overdue" ? "繳費期限已過，請重新整理查看申請結果。" : REG_MSG[res.code] || "送出失敗，請再試一次"}</b>`;
   });
 
-  const staffBox = $("#membership-staff");
-  if (isStaff() && !r) {
-    // 資料庫還沒有任何一輪申請（正式版剛開始時）：只顯示建立第一輪的按鈕
-    const fresh = staffBox.cloneNode(false); staffBox.replaceWith(fresh);
-    fresh.innerHTML = `<div class="staff-panel">
-      <div class="staff-panel-head"><span class="staff-tag">✎ 幹部編輯</span><h3>學期社員申請</h3></div>
-      <p class="form-hint">還沒有建立任何一輪申請。建立後可以設定開放／截止時間、學期社費、表單問題，以及非申請期間顯示的「下次申請開放」。</p>
-      <p style="margin-top:12px"><button class="btn-sm dark" data-new-round type="button">＋ 建立第一輪申請</button></p>
-    </div>`;
-    bindMembershipStaff(fresh, null, () => PAGES.membership());
-  } else if (isStaff() && r) {
-    const fresh = staffBox.cloneNode(false); staffBox.replaceWith(fresh);   // 重新綁定事件
-    const rerender = () => PAGES.membership();
-    const opened = [...staffBox.querySelectorAll("details[open]")].map(d => d.dataset.stage);   // 重畫後保持展開
-    fresh.innerHTML = (r.semesterFee && !bankReady() ? bankNotice(true) : "") + membershipStaffHTML(r);
-    opened.forEach(k => { const d = fresh.querySelector(`details[data-stage="${k}"]`); if (d) d.open = true; });
-    bindMembershipStaff(fresh, r, rerender);
-  }
+  const old = $("#membership-staff");
+  const fresh = old.cloneNode(false);
+  old.replaceWith(fresh);
+  $(".page-hero").hidden = staff;
+  $("#membership-system").hidden = $("#membership-status").hidden = staff;
+  if (staff) renderMembershipStaff(fresh, old, r);
 };

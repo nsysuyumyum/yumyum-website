@@ -34,7 +34,15 @@ function renderMail(j) {
   if (!/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(j.to)) throw Error("收件地址格式錯誤");
   const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
   let heading, title, lines, url, button, intro="";
-  if (["published","finalized"].includes(j.kind)) {
+  if (j.kind==="memberExpired" || j.kind==="eventExpired") {
+    const member = j.kind==="memberExpired";
+    heading = member ? "繳費逾期申請失敗" : "繳費逾期報名取消";
+    title = member ? j.semester : j.title;
+    intro = member ? "社費繳費逾期，申請已取消並釋出名額。本期為非社員，無法成為單堂社員。" : "繳費逾期，活動報名已取消並釋出名額。";
+    lines = member ? [] : [j.date+"　"+(j.time || "")];
+    url = SITE + (member ? "membership.html" : "event-detail.html?id="+encodeURIComponent(j.classId));
+    button = member ? "查看申請結果" : "查看活動";
+  } else if (["published","finalized"].includes(j.kind)) {
     const final = j.kind === "finalized";
     heading = final ? "社員最終結果" : j.offer ? "學期社員遞補成功・繳費通知" : "學期社員中選通知";
     title = j.semester;
@@ -76,17 +84,17 @@ function renderMail(j) {
   const copy = j.copy || {};
   const field = (key, fallback) => typeof copy[key] === "string" && copy[key].trim() ? copy[key].trim() : fallback;
   const kind = j.offer ? "offer" : j.kind === "finalized" && j.result === "single" ? "single" : j.kind;
-  if (["confirmed","promoted","held","published","offer","finalized","single"].includes(kind)) {
+  if (["confirmed","promoted","held","published","offer","finalized","single","memberExpired","eventExpired"].includes(kind)) {
     if (!(kind === "published" && j.result !== "member")) {
       heading = field(kind, heading);
-      intro = field(kind + "Body", "");
+      intro = field(kind + "Body", intro);
       if (intro) {
         if (kind === "confirmed") lines.pop();
         if (kind === "single") lines.shift();
       }
     }
   }
-  button = field(["published","finalized"].includes(j.kind) ? "resultButton" : j.kind === "confirmed" ? "doneButton" : "actionButton",button);
+  if (!kind.endsWith("Expired")) button = field(["published","finalized"].includes(j.kind) ? "resultButton" : j.kind === "confirmed" ? "doneButton" : "actionButton",button);
   const subject = (field("prefix","【YUMYUM】") + heading + "｜" + title).replace(/[\r\n]+/g," ").slice(0,200);
   const foot = field("footer","中山大學甜點研究社｜最新狀態以登入後的網站紀錄為準。");
   return {to:j.to, name:field("sender","YUMYUM 甜點研究社").replace(/[\r\n]+/g," "), subject,
