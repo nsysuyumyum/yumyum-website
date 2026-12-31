@@ -48,10 +48,19 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          for sql in tests/db/local_stub supabase/schema supabase/registration_checks supabase/gmail supabase/operations supabase/media_cleanup tests/db/local_grants tests/db/seed tests/db/media_cleanup tests/db/operations tests/db/functional; do
-            echo "$sql" | tee -a database.log
-            psql -X -h localhost -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -f "$sql.sql" 2>&1 | tee -a database.log
-          done
+          run_sql() {
+            for sql in "$@"; do
+              echo "$PGDATABASE $sql" | tee -a database.log
+              psql -X -h localhost -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -f "$sql.sql" 2>&1 | tee -a database.log
+            done
+          }
+          base=(tests/db/local_stub supabase/schema supabase/registration_checks supabase/gmail supabase/operations supabase/media_cleanup tests/db/local_grants supabase/registration_deadlines supabase/event_signup)
+          # Legacy functional checks exercise manual promotion before it is retired.
+          export PGDATABASE=postgres
+          run_sql "${base[@]}" tests/db/seed tests/db/media_cleanup tests/db/operations tests/db/functional
+          createdb -h localhost -U postgres ranked_signup
+          export PGDATABASE=ranked_signup
+          run_sql "${base[@]}" supabase/automatic_signup tests/db/seed tests/db/deadlines_and_ranks
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

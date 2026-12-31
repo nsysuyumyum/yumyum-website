@@ -71,7 +71,10 @@ def event(case):
           const c=findClass('gingerbread');
           Object.assign(c,changes,{title:name});
           if(expect==='past') c.sessions.forEach(s=>s.date='2026-12-01');
-          if(expect==='queue') Store.insert('waitlist',{classId:c.id,sessionId:'g1',userId:'u-m0',status:'waiting'});
+          if(expect==='queue') {
+            c.sessions[0].capacity=1;
+            Store.insert('waitlist',{classId:c.id,sessionId:'g1',userId:'u-m0',status:'waiting'});
+          }
           if(['mixed','full'].includes(expect)){
             for(const s of c.sessions.slice(0,expect==='mixed'?1:2)){
               s.capacity=1;
@@ -102,6 +105,9 @@ def event(case):
             t.wait_for_selector("#done-submit",state="detached")
             assert ("等待幹部對帳" if kind=="pay" else "報名成功") in box.inner_text()
         elif kind in ("mixed","queue","full"):
+            if kind=="queue":
+                assert t.evaluate("""Store.all('waitlist').some(w=>w.userId==='u-m0' && w.sessionId==='g1' && w.status==='promoted')
+                  && Store.all('registrations').some(r=>r.userId==='u-m0' && r.sessionId==='g1' && r.status==='held')""")
             assert t.locator("#wait-form").count()==1
             assert t.locator(".session-pick").count()==(0 if kind=="full" else 1)
             if kind=="full":

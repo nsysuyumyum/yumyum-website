@@ -53,7 +53,7 @@ function footer() {
         <a href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}" aria-label="Email" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
       </div>
     </div>
-    <div class="copyright"><span class="copyright-name">© ${new Date().getFullYear()} ${SITE.fullName} ${SITE.enName}.</span> <span class="rights">All rights reserved.</span></div>
+    <div class="copyright"><span class="copyright-name">© ${new Intl.DateTimeFormat("en", {year:"numeric",timeZone:"Asia/Taipei"}).format(new Date())} ${SITE.fullName} ${SITE.enName}.</span> <span class="rights">All rights reserved.</span></div>
   </footer>`;
 }
 

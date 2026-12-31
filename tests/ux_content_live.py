@@ -47,7 +47,8 @@ for scope,count in [('unassigned',0),('content',0),('operations',0),('both',3)]:
  if scope=='unassigned':
   go(t,'index.html?live=1&code=mock')
   t.wait_for_function('document.querySelector("#hero-primary").textContent === "My Profile"')
-  assert not t.evaluate("window.registrationQuery")
+  # The home page badge needs registrations scoped to this account.
+  assert t.evaluate("new URLSearchParams(window.registrationQuery).get('user_id')") == "eq.test-user"
   assert t.get_attribute("#hero-primary","href")=="profile.html"
  go(t,'content.html?live=1&code=mock')
  t.wait_for_function('Store.live && document.querySelector("#cms").textContent.length>0')
