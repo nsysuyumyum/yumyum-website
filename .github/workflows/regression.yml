@@ -73,9 +73,13 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: tests/requirements.txt
-      - name: Build pages and install Chromium
+      - name: Check committed pages and asset versions
         run: |
           python scripts/build_pages.py .
+          git diff --exit-code -- ':(top,glob)*.html'
+          test -z "$(git ls-files --others --exclude-standard -- ':(top,glob)*.html')"
+      - name: Install Chromium
+        run: |
           python -m pip install -r tests/requirements.txt
           python -m playwright install --with-deps chromium
       - name: Browser tests with local fixtures
