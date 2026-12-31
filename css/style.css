@@ -304,6 +304,7 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
   display: flex; flex-wrap: wrap; justify-content: center; gap: 24px;
 }
 .container:has(> #home-events) { container-type: inline-size; }
+.container:has(> .news-list) { container-type: inline-size; }
 #home-events:has(> .event-card) {
   justify-content: center; gap: 24px;
   grid-template-columns: min(100%, 320px);
@@ -329,6 +330,8 @@ button { font: inherit; cursor: pointer; border: 0; background: none; }
   :is(#home-gallery, #gallery-grid, #recipe-grid) .card { width: min(250px, (100% - 48px) / 3); }
 }
 @container (min-width: 840px) {
+  /* Align news with the centers of the outer gallery cards. */
+  #home-news, #news-list { padding-inline: calc((100% - 72px) / 8); }
   #home-events:has(> .event-card + .event-card + .event-card) { grid-template-columns: repeat(3, minmax(0, 320px)); }
   :is(#home-gallery, #gallery-grid, #recipe-grid) .card { width: min(234px, (100% - 72px) / 4); }
 }
