@@ -6,7 +6,6 @@
 
 const FEE_STATUS = { unpaid: ["待繳費", "soon"], reviewing: ["已匯款・待對帳", "soon"], paid: ["已繳清", "open"] };
 const RESULT_LABEL = { member: "學期社員", single: "單堂社員", none: "未錄取" };
-const roundPeriod = r => `${fmtDate(r.openAt)} – ${fmtDate(r.closeAt)}`;
 
 const profileQuestion = label => /^(姓名|學號|系級|e-?mail|電子郵件|電子信箱)$/i.test(label.replace(/[\s:：*＊]/g,""));
 function applicationQuestions(r) {
@@ -28,18 +27,30 @@ function questionHTML(q) {
     : `<textarea id="${id}" name="${id}" rows="3" ${required}></textarea>`}</div>`;
 }
 
+function membershipDate(value, withYear = false) {
+  if (!value) return "";
+  const prefix = withYear ? value.slice(0,4) + "/" : "";
+  return prefix + fmtDate(value).replace("（","(").replace("）",")");
+}
+
+function roundTime(value) {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? membershipDate(taipeiTime(ms), true) : "未設定";
+}
+
+function applicationPeriodHTML(r) {
+  const date = value => esc(membershipDate(value) || "未設定");
+  return `<span class="application-period"><span>${date(r.openAt)}</span><span><span>~</span><span>${date(r.closeAt)}</span></span></span>`;
+}
+
 function membershipStatusHTML(r, user, app) {
   const st = roundState(r);
-  const explore = !user || user.role === "general"
-    ? '<a class="btn next-step" href="event.html?audience=general">查看開放非社員的活動 →</a>'
-    : '<a class="btn next-step" href="event.html">查看近期活動 →</a>';
 
   if (st === "none" || st === "before") {
     return `<div class="apply-status">
       <span class="event-status closed">非申請期間</span>
       <h2>目前不是學期社員申請期間</h2>
       ${st === "before" && r.semesterFee != null ? `<p>學期社費：NT$${r.semesterFee}</p>` : ""}
-      ${explore}
       ${st === "before" ? `<div class="countdown" data-target="${r.openAt}"><span>距離開放還有</span><b class="cd-time">--:--:--</b></div>` : ""}
       <p class="form-hint" style="margin-top:10px">${siteCopy("member","before")}</p>
     </div>`;
@@ -47,16 +58,27 @@ function membershipStatusHTML(r, user, app) {
 
   if (st === "open") {
     const head = `<span class="event-status open">開放中</span><h2>${esc(r.semester)} 學期社員申請</h2>
-      <p>申請期間：<b>${roundPeriod(r)}</b>　結果公布：<b>${fmtDate(r.publishAt) || "截止後公布"}</b>　學期社費：<b>NT$${r.semesterFee}</b></p>
-      ${!user ? `<a class="btn next-step" href="${loginLink()}">用 Google 登入後申請 →</a>`
-        : !app && user.savedRole !== "staff" ? '<a class="btn next-step" href="#apply-form">前往申請 ↓</a>' : ""}`;
-    const intro = r.intro ? `<div style="margin-top:12px">${articleHTML(r.intro)}</div>` : "";
-    if (!user) return `<div class="apply-status">${head}${intro}</div>`;
-    if (user.savedRole === "staff") return `<div class="apply-status">${head}${intro}<p style="margin-top:12px" class="form-hint">你是幹部，不需要申請。</p></div>`;
-    if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ ${siteCopy("member","receipt")}，請等候結果。</h3><p>送出時間 ${new Date(app.created_at).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}。結果會在 ${fmtDate(r.publishAt) || "截止後"} 公布在這裡。${siteCopy("member","results")}</p></div></div>`;
-    return `<div class="apply-status">${head}${intro}
-      <form id="apply-form" tabindex="-1" class="reg-form" style="margin-top:18px">
-        <dl class="application-profile">
+      <dl class="application-info">
+        <div><dt>申請期間</dt><dd>${applicationPeriodHTML(r)}</dd></div>
+        <div><dt>結果公布</dt><dd>${membershipDate(r.publishAt) || "截止後公布"}</dd></div>
+        <div><dt>學期社費</dt><dd>NT$${r.semesterFee}</dd></div>
+      </dl>
+      ${!app && r.intro?.trim() ? `<div class="application-intro">
+        ${articleHTML(r.intro)}
+      </div>` : ""}
+      <section class="application-rules" aria-labelledby="rules-title">
+        <h3 id="rules-title">社員規則</h3>
+        ${membershipRulesHTML()}
+      </section>
+      ${!user ? `<a class="btn next-step" href="${loginLink()}">用 Google 登入後申請 →</a>` : ""}`;
+    if (!user) return `<div class="apply-status">${head}</div>`;
+    if (user.savedRole === "staff") return `<div class="apply-status">${head}<p style="margin-top:12px" class="form-hint">你是幹部，不需要申請。</p></div>`;
+    if (app) return `<div class="apply-status">${head}<div class="notice-box" style="margin:16px 0 0;text-align:left"><h3>✅ ${siteCopy("member","receipt")}，請等候結果。</h3><p>送出時間 ${roundTime(app.created_at)}。結果會在 ${membershipDate(r.publishAt) || "截止後"} 公布在這裡。${siteCopy("member","results")}</p></div></div>`;
+    return `<div class="apply-status">${head}
+      <button type="button" id="apply-toggle" class="btn next-step" aria-controls="apply-form" aria-expanded="false">立即申請</button>
+      <form id="apply-form" hidden tabindex="-1" aria-label="社員申請表" class="reg-form" style="margin-top:18px">
+        <h3>申請人資料</h3>
+        <dl class="application-info application-profile">
           <div><dt>姓名</dt><dd id="a-name">${esc(user.name)}</dd></div>
           <div><dt>學號</dt><dd id="a-sid">${esc(user.sid)}</dd></div>
           <div><dt>系級</dt><dd id="a-dept">${esc(user.dept || "—")}</dd></div>
@@ -71,7 +93,7 @@ function membershipStatusHTML(r, user, app) {
 
   if (st === "closed") {
     return `<div class="apply-status"><span class="event-status soon">已截止・待公布</span><h2>${esc(r.semester)} 學期社員申請已截止</h2>
-      <p>結果將於 <b>${fmtDate(r.publishAt) || "近期"}</b> 公布在這裡。${siteCopy("member","results")}</p>
+      <p>結果將於 <b>${membershipDate(r.publishAt) || "近期"}</b> 公布在這裡。${siteCopy("member","results")}</p>
       ${app ? `<p style="margin-top:8px">✅ ${siteCopy("member","receipt")}，請等候結果。</p>` : ""}
       </div>`;
   }
@@ -79,10 +101,10 @@ function membershipStatusHTML(r, user, app) {
   // published
   const pendingFinal = isReconciling(r);
   const deadline = app?.payBy || r.feeDue;
-  const due = deadline ? `<p>繳費期限：<b>${fmtDate(deadline)}</b>，${siteCopy("member","overdue")}</p>` : "";
+  const due = deadline ? `<p>繳費期限：<b>${membershipDate(deadline)}</b>，${siteCopy("member","overdue")}</p>` : "";
   if (!app) {
     return `<div class="apply-status"><span class="event-status closed">非申請期間</span><h2>${esc(r.semester)} 學期社員申請已結束</h2>
-      <p>結果已經公布。</p>${explore}</div>`;
+      <p>結果已經公布。</p></div>`;
   }
   if (app.expired || (pendingFinal && app.result==="member" && r.semesterFee>0 && user.feeStatus==="unpaid" && deadline && NOW()>=endOfDay(deadline))) {
     return '<div class="apply-status"><h2>繳費逾期申請失敗</h2><p>名額已釋出，本期為非社員，無法成為單堂社員。若已匯款請聯絡幹部。</p></div>';
@@ -123,16 +145,19 @@ function membershipStatusHTML(r, user, app) {
     <p>${siteCopy("member","notChosen")}</p></div>`;
 }
 
-function membershipSystemHTML() {
-  return `
-    <h2 class="sub-h" id="system" style="margin-top:0">${siteCopy("member","title")}</h2>
-    ${benefitsHTML()}
-    <ul class="membership-rules">${SiteContent.text("member","system").split("\n").map(line => {
+function membershipRulesHTML() {
+  return `<ul class="membership-rules">${SiteContent.text("member","system").split("\n").map(line => {
       const colon = line.indexOf("：");
       return colon > 0
         ? `<li><strong>${esc(line.slice(0,colon))}</strong>${esc(line.slice(colon))}</li>`
         : `<li>${esc(line)}</li>`;
     }).join("")}</ul>`;
+}
+
+function membershipSystemHTML() {
+  return `
+    <h2 class="sub-h" id="system" style="margin-top:0">${siteCopy("member","title")}</h2>
+    ${benefitsHTML()}`;
 }
 
 /* ---------- 頁面 ---------- */
@@ -159,6 +184,18 @@ PAGES.membership = async function () {
   }
 
   const form = $("#apply-form");
+  if (form) {
+    const toggle = $("#apply-toggle");
+    toggle.onclick = () => {
+      form.hidden = !form.hidden;
+      toggle.setAttribute("aria-expanded", String(!form.hidden));
+      toggle.textContent = form.hidden ? "立即申請" : "收合申請表";
+      if (!form.hidden) {
+        form.focus({preventScroll:true});
+        toggle.scrollIntoView({block:"start"});
+      }
+    };
+  }
 
   const draft=form && formDraft(form,["application",r.id,r.questions]);
   if (form) form.addEventListener("submit", async e => {

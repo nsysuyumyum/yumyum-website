@@ -1,6 +1,7 @@
 -- Apply last, after schema, Gmail, operations and the registration deadline updates.
 begin;
 alter table public.application_rounds add column if not exists fee_due_at timestamptz;
+alter table public.application_rounds add column if not exists member_limit int check (member_limit > 0);
 -- Old date-only deadlines include the entire final day in Taiwan.
 update public.application_rounds set fee_due_at=(fee_due+1)::timestamp at time zone 'Asia/Taipei'
   where fee_due_at is null and fee_due is not null;
@@ -8,9 +9,11 @@ alter table public.application_rounds drop constraint if exists fee_time_valid;
 alter table public.application_rounds add constraint fee_time_valid
   check (fee_due_at is null or fee_due_at > coalesce(publish_at,close_at)) not valid;
 alter table public.application_decisions
-  add column if not exists wait_rank int check(wait_rank between 1 and 10),
+  add column if not exists wait_rank int,
   add column if not exists pay_by timestamptz,
   add column if not exists expired_at timestamptz;
+alter table public.application_decisions drop constraint if exists application_decisions_wait_rank_check;
+alter table public.application_decisions add constraint application_decisions_wait_rank_check check (wait_rank > 0);
 create unique index if not exists unique_round_rank on public.application_decisions(round_id,wait_rank);
 alter table club_private.mail_jobs drop constraint if exists mail_jobs_kind_check;
 alter table club_private.mail_jobs add constraint mail_jobs_kind_check check
@@ -113,19 +116,19 @@ begin
     return jsonb_build_object('ok',false,'code','changed');
   end if;
   if p_members is null or (p_publish and cardinality(p_members)=0) then return jsonb_build_object('ok',false,'code','empty'); end if;
+  if p_publish and exists(select from public.application_rounds where id=p_round
+      and member_limit < (select count(distinct sid) from unnest(p_members) sid))
+    then return jsonb_build_object('ok',false,'code','over_limit'); end if;
   if exists(select from unnest(p_members) m where not exists(
     select from public.applications a join public.profiles p on p.id=a.user_id
     where a.round_id=p_round and upper(a.sid)=m and upper(p.sid)=m and p.role <> 'staff'
   )) then return jsonb_build_object('ok',false,'code','not_applied'); end if;
   if array(select upper(sid) from public.application_decisions where round_id=p_round and wait_rank is not null order by wait_rank)
      is distinct from p_old_wait then return jsonb_build_object('ok',false,'code','changed'); end if;
-  if p_wait is null or cardinality(p_wait)>10 or cardinality(p_wait)<>(select count(distinct x) from unnest(p_wait) x)
+  if p_wait is null or cardinality(p_wait)<>(select count(distinct x) from unnest(p_wait) x)
     or p_wait && p_members or exists(select from unnest(p_wait) x where not exists(
       select from public.applications a join public.profiles p on a.user_id=p.id
       where a.round_id=p_round and upper(a.sid)=x and upper(p.sid)=x and p.role<>'staff'))
-    or (p_publish and cardinality(p_wait)<>least(10,(select count(distinct upper(a.sid)) from public.applications a
-      join public.profiles p on p.id=a.user_id where a.round_id=p_round and upper(a.sid)=upper(p.sid)
-      and p.role<>'staff' and not upper(a.sid)=any(p_members))))
     then return jsonb_build_object('ok',false,'code','bad_rank'); end if;
   if p_publish and exists(select from public.application_rounds where id=p_round and semester_fee>0
     and (fee_due_at is null or fee_due_at<=now())) then return jsonb_build_object('ok',false,'code','overdue'); end if;

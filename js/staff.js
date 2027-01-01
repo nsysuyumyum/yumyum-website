@@ -8,7 +8,7 @@
    ========================================================= */
 
 // 活動與社員申請共用學期選單，篩選值仍由原本的 select 管理。
-function styleTermMenu(select) {
+function styleTermMenu(select, caption = "") {
   if (!("showPopover" in HTMLElement.prototype)) return;
   const toggle = document.createElement("button");
   toggle.type="button";
@@ -40,8 +40,9 @@ function styleTermMenu(select) {
   });
   if (!items.length) return;
   const sync=()=>{
-    toggle.textContent=select.selectedOptions[0]?.textContent || "選擇學期";
-    toggle.setAttribute("aria-label",select.getAttribute("aria-label")+"，"+toggle.textContent);
+    const selected = select.selectedOptions[0]?.textContent || "選擇學期";
+    toggle.textContent=caption || selected;
+    toggle.setAttribute("aria-label",(caption || select.getAttribute("aria-label"))+"，"+selected);
     items.forEach((btn,i)=>btn.setAttribute("aria-selected",String(i===select.selectedIndex)));
   };
   select.addEventListener("change",sync);
@@ -221,11 +222,11 @@ function bindTables(root, { onEdit, onDelete, after } = {}) {
 
 /* ---------- 編輯視窗 ---------- */
 // fields: [{ key, label, type: text|textarea|date|number|select|check, options, hint, rows, required }]
-function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "儲存" }) {
+function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "儲存", inlineHost, onCancel }) {
   value = { ...value };
   fields.forEach(f => { if (f.type === "datetime-local" && value[f.key] && value[f.key].length === 10) value[f.key] += "T00:00"; });
-  const wrap = document.createElement("div");
-  wrap.className = "modal";
+  const wrap = inlineHost || document.createElement("div");
+  if (!inlineHost) wrap.className = "modal";
   const input = f => {
     const v = value[f.key] ?? "";
     if (f.type === "questions") return '<div class="question-tools"></div>';
@@ -249,9 +250,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
     if (f.type === "media") return `<div class="media-field" data-media="${f.key}"></div>`;
     return `<input type="${f.type || "text"}" name="${f.key}" value="${esc(v)}" ${f.required ? "required" : ""} ${f.type==="number" ? 'min="0" max="2147483647" step="1"' : ""}>`;
   };
-  wrap.innerHTML = `<div class="modal-box" role="dialog" aria-label="${esc(title)}">
-    <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close type="button" aria-label="關閉">✕</button></div>
-    <form>
+  const formHTML = `<form aria-label="${esc(title)}">
       ${fields.map(f => `<div class="form-row"><label>${esc(f.label)}${f.required ? '<span class="req">*</span>' : ""}</label>${input(f)}${f.hint ? `<span class="form-hint">${esc(f.hint)}</span>` : ""}</div>`).join("")}
       <div class="modal-actions">
         ${onDelete ? `<button class="btn-sm danger-btn" data-delete type="button">刪除</button>` : ""}
@@ -259,15 +258,23 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
         <button class="btn-sm" data-close type="button">取消</button>
         <button class="btn-sm dark" type="submit">${esc(saveLabel)}</button>
       </div>
-    </form></div>`;
+    </form>`;
+  if (inlineHost) wrap.insertAdjacentHTML("beforeend", formHTML);
+  else wrap.innerHTML = `<div class="modal-box" role="dialog" aria-label="${esc(title)}">
+    <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close type="button" aria-label="關閉">✕</button></div>
+    ${formHTML}</div>`;
   wrap.querySelectorAll('textarea').forEach(addRichEditor);
   const tools = wrap.querySelector(".question-tools");
   const readQuestions = tools && questionTools(tools, value);
   const draft=formDraft(wrap.querySelector("form"),["editor",location.pathname,title,value.id || "new"]);
   const close = () => wrap.remove();
   wrap.addEventListener("click", async e => {
-    if (e.target === wrap || e.target.closest("[data-close]")) {
-      if (!wrap.querySelector("[data-dirty]") || await confirmAction("放棄未儲存的修改", "放棄修改", "變更尚未儲存，確定放棄修改？", true)) close();
+    if ((!inlineHost && e.target === wrap) || e.target.closest("[data-close]")) {
+      if (wrap.dataset.saving) return;
+      if (!wrap.querySelector("[data-dirty]") || await confirmAction("放棄未儲存的修改", "放棄修改", "變更尚未儲存，確定放棄修改？", true)) {
+        close();
+        onCancel?.();
+      }
     }
     const d = e.target.closest("[data-delete]");
     if (d) {
@@ -348,6 +355,7 @@ function openEditor({ title, fields, value = {}, onSave, onDelete, saveLabel = "
       delete wrap.dataset.saving;
     }
   });
+  if (inlineHost) return wrap;
   document.body.appendChild(wrap);
   const first = wrap.querySelector("input:not([type=checkbox]),textarea:not(.rich-source),.rich-edit");
   first && first.focus();
@@ -630,10 +638,10 @@ function gridTools(root, table, cols, rows, filename, pay=null) {
   const visible=()=>entries.filter(x=>!x.tr.hidden);
   const selection=()=>visible().filter(x=>x.check?.checked).map(x=>x.row);
   function refresh(){
-    const total=visible().length, chosen=selection();
-    all.checked=!!total && chosen.length===total;
+    const shown=visible(), total=shown.length, selectable=shown.filter(x=>x.check).length, chosen=selection();
+    all.checked=!!selectable && chosen.length===selectable;
     all.indeterminate=chosen.length>0 && !all.checked;
-    all.disabled=!total;
+    all.disabled=!selectable;
     if(picked) picked.disabled=!chosen.length;
     if(batch) {
       batch.disabled=!chosen.length || chosen.some(r=>!pay.eligible(r));
@@ -674,6 +682,7 @@ function gridTools(root, table, cols, rows, filename, pay=null) {
   if(filename){
     headers[0].prepend(all);
     entries.forEach((x,i)=>{
+      if (pay?.selectable && !pay.selectable(x.row)) return;
       const check=document.createElement("input");
       check.type="checkbox"; check.className="grid-pick";
       check.setAttribute("aria-label","選取 "+(x.row.name || x.row.sid || (i+1)));
@@ -681,7 +690,7 @@ function gridTools(root, table, cols, rows, filename, pay=null) {
       x.tr.cells[0].prepend(check);
       check.onchange=refresh;
     });
-    all.onchange=()=>{ for(const x of visible()) x.check.checked=all.checked; refresh(); };
+    all.onchange=()=>{ for(const x of visible()) if (x.check) x.check.checked=all.checked; refresh(); };
     picked.onclick=()=>downloadSheet(filename+"_已選",cols.filter(c=>c.key && (!c.html || c.text)),selection());
   }
   if(batch) batch.onclick=async()=>{

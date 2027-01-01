@@ -139,6 +139,7 @@ create table if not exists public.application_rounds (
   published    boolean not null default false,
   published_at timestamptz,
   semester_fee int not null default 0,
+  member_limit int check (member_limit > 0),
   intro        text,
   questions    jsonb not null default '[]', -- 幹部自訂的問題
   next_open    text,                        -- 非申請期間顯示的「下次開放時間」說明

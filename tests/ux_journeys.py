@@ -38,7 +38,8 @@ for width in (320, 360, 1366):
     capture(t, f"before{width}")
     system = t.locator("#membership-system").bounding_box()
     assert t.locator("#membership-status").bounding_box()["y"] >= system["y"] + system["height"]
-    t.click("#membership-status .next-step")
+    assert not t.locator("#membership-status .next-step").count()
+    go(t,"event.html?audience=general")
     t.wait_for_selector("#event-upcoming .event-card")
     assert "聖誕薑餅屋" in t.inner_text("#event-upcoming")
     assert "交換禮物" not in t.inner_text("#event-upcoming")
@@ -97,8 +98,44 @@ t.close()
 t = new("general", 360, "2027-02-17T12:00:00+08:00")
 go(t, "membership")
 capture(t, "open")
-t.click(".apply-status .next-step")
+assert "2/16(二) 12:00" in t.inner_text(".application-period")
+assert "2/23(二) 23:59" in t.inner_text(".application-period")
+assert "2/26(五)" in t.inner_text(".application-info:not(.application-profile)")
+assert t.locator("#apply-form").is_hidden()
+assert t.locator(".apply-status > .application-intro + .application-rules").is_visible()
+assert t.locator(".application-intro .article-body").inner_text().strip()
+assert not t.locator(".application-intro > h3").count()
+card_style = """el => {
+    const s = getComputedStyle(el);
+    return [s.backgroundColor, s.border, s.borderLeft, s.padding, s.borderRadius, s.marginBottom];
+}"""
+assert t.locator(".application-intro").evaluate(card_style) == t.locator(".application-rules").evaluate(card_style)
+t.locator(".application-intro").evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+capture(t, "application-intro")
+assert not t.locator("#membership-system .membership-rules").count()
+assert t.locator(".apply-status > .application-rules li:visible").count() == 6
+button = t.get_by_role("button", name="立即申請", exact=True)
+for width in [320, 390, 1366]:
+    t.set_viewport_size(dict(width=width, height=960))
+    card = t.locator(".apply-status").bounding_box()
+    bounds = button.bounding_box()
+    assert bounds["height"] >= 60 and bounds["width"] >= min(400, card["width"] - 40)
+    assert abs(bounds["x"] + bounds["width"]/2 - card["x"] - card["width"]/2) < 1
+button.click()
+assert t.get_attribute("#apply-toggle", "aria-expanded") == "true"
 assert t.evaluate("document.activeElement.id") == "apply-form"
+assert not t.locator("#apply-form .membership-rules").count()
+assert t.locator(".membership-rules li:visible").count() == 6
+for width in [320, 360, 390, 430, 540, 541, 1366]:
+    t.set_viewport_size(dict(width=width, height=960))
+    assert t.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert t.locator(".application-info .application-period > span").count() == 2
+    assert t.locator(".application-info .application-period").evaluate(
+        "p => p.firstElementChild.offsetTop === p.lastElementChild.offsetTop && p.scrollWidth <= p.parentElement.clientWidth + 1"), width
+    for info, count in zip(t.locator(".application-info").all(), [3, 4], strict=True):
+        rows = info.evaluate("dl => Array.from(dl.children, row => row.getBoundingClientRect().toJSON())")
+        assert len(rows) == count and all(a["bottom"] <= b["top"] for a,b in zip(rows,rows[1:])), rows
+    capture(t, f"application{width}")
 t.close()
 
 t = new("staff", 360)

@@ -25,18 +25,14 @@ t.evaluate("""()=>{
   for(let i=0;i<13;i++){
     const u=Store.get("users","u-m"+i);
     Store.insert("applications",{roundId:r.id,userId:u.id,sid:u.sid,name:u.name,email:u.email,answers:{}});
-    Store.insert("decisions",{roundId:r.id,sid:u.sid,decision:i<2?"member":"single"});
+    Store.insert("decisions",{roundId:r.id,sid:u.sid,decision:i<2?"member":"single",rank:i>=2?i-1:null});
   }
 }""")
 t.reload()
-t.wait_for_selector("[data-rank]")
-assert t.locator("[data-rank]").count()==10
-for i in range(10):
-    t.select_option(f"[data-rank='{i}']",index=i+1)
-t.click("[data-save-decisions]")
-t.wait_for_function("Store.all('decisions').filter(d=>d.rank).length===10")
-t.reload()
-assert t.locator("[data-rank='9']").input_value()
+t.click(".rank-table summary")
+t.wait_for_selector(".rank-table tbody tr")
+assert t.locator(".rank-table tbody tr").count()==11
+assert "B124000112" in t.inner_text(".rank-table tbody tr:last-child")
 t.click("[data-publish]")
 t.click(".action-dialog [data-accept]")
 t.wait_for_selector("[data-finalize]")

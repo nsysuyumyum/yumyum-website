@@ -24,9 +24,13 @@ begin
   insert into application_rounds(semester,open_at,close_at,semester_fee,fee_due_at)
     values('auto',now()-interval '3 days',now()-interval '2 days',500,now()+interval '1 hour') returning id into rid;
   insert into applications(round_id,user_id,sid,created_at) select rid,id,sid,now()-interval '60 hours' from profiles where sid between sid1 and 'B000000112';
-  select array_agg(sid order by sid desc) into ordered from profiles where sid between 'B000000102' and 'B000000111';
+  select array_agg(sid order by sid desc) into ordered from profiles where sid between 'B000000102' and 'B000000112';
   ans:=save_ranked_decisions(rid,array[sid1,sid2],'{}',true,array[sid1],'{}');
   if ans->>'code'<>'bad_rank' then raise exception 'invalid rank %',ans; end if;
+  update application_rounds set member_limit=1 where id=rid;
+  ans:=save_ranked_decisions(rid,array[sid1,sid2],'{}',true,ordered,'{}');
+  if ans->>'code' is distinct from 'over_limit' then raise exception 'limit %',ans; end if;
+  update application_rounds set member_limit=3 where id=rid;
   ans:=save_ranked_decisions(rid,array[sid1,sid2],'{}',true,ordered,'{}');
   if ans->>'ok'<>'true' then raise exception 'publish %',ans; end if;
   update profiles set fee_status='reviewing' where sid=sid2;
@@ -51,7 +55,7 @@ begin
   update profiles set fee_status='paid',fee_paid=true where sid in (sid2,ordered[2]);
   ans:=staff_finalize_round(rid);
   if ans->>'ok'<>'true' or (select role from profiles where sid=sid1)<>'general'
-    or (select role from profiles where sid='B000000112')<>'single'
+    or (select role from profiles where sid='B000000102')<>'single'
     or (select role from profiles where sid=ordered[2])<>'member' then raise exception 'finalization %',ans; end if;
 end $$;
 rollback;

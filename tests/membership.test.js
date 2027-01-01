@@ -5,6 +5,7 @@ const vm = require("node:vm");
 const member = fs.readFileSync("js/member.js","utf8");
 const page = fs.readFileSync("js/membership.js","utf8");
 const render = vm.runInNewContext([
+  member.match(/^const taipeiTime = .*$/m)[0],
   member.match(/^const endOfDay = .*$/m)[0],
   member.slice(member.indexOf("function roundState"),member.indexOf("function effectiveRole")),
   member.slice(member.indexOf("function bankReady"),member.indexOf('document.addEventListener("click", async e =>')),
@@ -13,7 +14,7 @@ const render = vm.runInNewContext([
 ].join("\n"),{
   siteCopy:(_,k)=>({receipt:"已收到你的申請",pending:"定案",chosen:"繳清",waiting:"候補",overdue:"逾期"}[k]||k),
   NOW:()=>"2027-03-10T12:00:00", esc:String, fmtDate:s=>s||"", BANK:{bank:"000",account:"00000000",name:"測試用"}, loginLink:()=>"login.html?next=membership.html",
-  benefitsHTML:()=>"", transferTimeField:()=>"", paras:String
+  SiteContent:{text:()=>"申請期間：僅開放學期社員申請。"}, benefitsHTML:()=>"", transferTimeField:()=>"", paras:String
 });
 const open = {semester:"春季",openAt:"2027-03-10T12:00:00",closeAt:"2027-03-11",semesterFee:2000};
 const published = {...open,published:true};
@@ -22,6 +23,8 @@ const student = {name:"測試",sid:"B123456789",email:"demo@example.org",savedRo
 
 test("社員申請時段、訪客、幹部與重複申請的畫面",()=>{
   assert.match(render(null),/非申請期間/);
+  for (const round of [null, {...open,openAt:"2027-03-11"}, published])
+    assert.doesNotMatch(render(round,student),/href="event\.html/);
   assert.match(render({...open,openAt:"2027-03-11"}),/距離開放/);
   assert.match(render(open,null),/登入後申請/);
   assert.match(render(open,{savedRole:"staff"}),/不需要申請/);

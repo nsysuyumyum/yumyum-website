@@ -96,9 +96,9 @@ const Backend = (function () {
   };
   const ROUND = {
     from: r => ({ id: r.id, semester: r.semester, openAt: tw(r.open_at), closeAt: tw(r.close_at), publishAt: tw(r.publish_at), published: r.published, publishedAt: r.published_at,
-      semesterFee: r.semester_fee, intro: r.intro || "", questions: r.questions || [], feeDue: r.fee_due_at ? new Date(Date.parse(r.fee_due_at)+28800000).toISOString().slice(0,16) : r.fee_due ? r.fee_due+"T23:59" : "", finalized: r.finalized, finalizedAt: r.finalized_at }),
+      memberLimit:r.member_limit ?? null, semesterFee: r.semester_fee, intro: r.intro || "", questions: r.questions || [], feeDue: r.fee_due_at ? new Date(Date.parse(r.fee_due_at)+28800000).toISOString().slice(0,16) : r.fee_due ? r.fee_due+"T23:59" : "", finalized: r.finalized, finalizedAt: r.finalized_at }),
     to: r => ({ id: r.id, semester: r.semester || "", open_at: tz(r.openAt), close_at: tz(r.closeAt, true), publish_at: tz(r.publishAt), published: !!r.published,
-      semester_fee: +r.semesterFee || 0, intro: r.intro || "", questions: r.questions || [], fee_due: r.feeDue?.slice(0,10) || null, fee_due_at: tz(r.feeDue,true) }),
+      member_limit:r.memberLimit ?? null, semester_fee: +r.semesterFee || 0, intro: r.intro || "", questions: r.questions || [], fee_due: r.feeDue?.slice(0,10) || null, fee_due_at: tz(r.feeDue,true) }),
   };
   const keyOf = (t, row) => (MAP[t].key ? MAP[t].key(row) : String(row.id));
 

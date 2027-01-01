@@ -224,6 +224,8 @@ const Api = (function () {
       if (!r || r.id !== roundId || r.published) return { ok:false, code:"already_published" };
       if (roundState(r) !== "closed") return { ok:false, code:"still_open" };
       if (!d.some(x => x.decision === "member")) return { ok:false, code:"empty" };
+      if (r.memberLimit && d.filter(x => x.decision === "member").length > r.memberLimit)
+        return { ok:false, code:"over_limit" };
       if (invalidApplicants(roundId,d.map(x=>x.sid)).length) return { ok:false, code:"not_applied" };
       const listed = new Set(d.map(x => x.sid.toUpperCase()));
       for (const sid of eligibleApplicants(roundId)) {

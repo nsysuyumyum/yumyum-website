@@ -48,17 +48,23 @@ def workbook(mode):
       if(mode==="single") sample.splice(0,2,["學號"],[record[2].toLowerCase()]);
       if(mode==="bare") sample.splice(0,2,[record[2]],[other[2]]);
       if(mode==="legacy") sample.splice(0,2,["申請時間","姓名","學號","匯入的結果"],
-        [record[1],record[0],record[2],"—"],[other[1],other[0],other[2],"候補"]);
+        [record[1],record[0],record[2],"學期社員"],[other[1],other[0],other[2],"候補"]);
+      if(mode==="conflict") sample.splice(0,2,["學號","結果"],[record[2],"中選"],[record[2],"候補"]);
+      if(mode==="typo") sample.splice(0,2,["學號","結果"],[record[2],"中選"],[other[2],"後補"]);
+      if(mode==="ranked") sample.splice(0,2,["學號","申請狀態"],[other[2],"候補第 3 位"],[record[2],"中選"]);
       wb.Sheets[wb.SheetNames[0]]=XLSX.utils.aoa_to_sheet(sample);
       return XLSX.write(wb,{type:"base64",bookType:"xlsx"});
     }""",[base64.b64encode(exported).decode(),mode]))
-def upload(mode):
+def upload(mode, rejected=False):
     t.set_input_files('[data-winner-file]',{"name":"selection.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":workbook(mode)})
-    t.wait_for_selector('[data-import-winners]:enabled') if mode not in ('duplicate','single','blank','bare','legacy') else t.wait_for_selector('.action-dialog [data-accept]')
+    if rejected:
+        t.wait_for_selector('[data-import-winners]:enabled')
+    else:
+        t.wait_for_selector('.action-dialog [data-accept]')
 for mode in ['header','unknown','missing','empty']:
-    upload(mode)
+    upload(mode, rejected=True)
     assert '原名單未變更' in t.inner_text('[data-import-msg]')
-for mode,n in [('blank',1),('bare',2),('legacy',2)]:
+for mode,n in [('blank',1),('bare',2),('legacy',1)]:
     upload(mode)
     assert f'中選 {n} 人' in t.inner_text('.action-dialog')
     t.click('.action-dialog [value=cancel]')
@@ -66,7 +72,7 @@ for mode,n in [('blank',1),('bare',2),('legacy',2)]:
 upload('duplicate')
 assert '合併 1' in t.inner_text('.action-dialog')
 t.click('.action-dialog [data-accept]')
-t.wait_for_selector('#dec-member[data-dirty]')
+t.wait_for_selector('#dec-member summary')
 assert sid in t.text_content('#dec-member')
 upload("single")
 assert "中選 1 人" in t.inner_text(".action-dialog")
@@ -75,12 +81,26 @@ assert sid in t.text_content('#dec-member')
 assert t.locator('#dec-member tbody tr').count()==1
 assert t.locator('#dec-member th').first.text_content().strip()=='姓名'
 assert t.locator('[data-table="applications"] th').first.text_content().strip()=='姓名'
-assert not t.evaluate("Store.all('decisions').some(d=>d.roundId===currentRound().id && d.decision==='member')")
-t.click('[data-save-decisions]')
-t.wait_for_selector("#dec-member[data-dirty]",state="detached")
+t.set_input_files('[data-waiting-file]',{"name":"waiting.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":workbook("ranked")})
+t.wait_for_selector('.action-dialog [data-accept]')
+assert "候補 1 人" in t.inner_text(".action-dialog")
+t.click('.action-dialog [data-accept]')
+t.click('.rank-table summary')
+t.wait_for_selector('.rank-table tbody tr')
+rank=t.evaluate('Store.get("users","u-member").sid')
+assert rank in t.inner_text('.rank-table')
+assert not t.locator('.rank-table :is(button,select)').count()
+for mode in ['conflict','typo','bare']:
+    upload(mode, rejected=True)
+    assert '原名單未變更' in t.inner_text('[data-import-msg]')
+    assert rank in t.inner_text('.rank-table')
+    assert sid in t.text_content('#dec-member tbody')
+assert t.evaluate("Store.all('decisions').some(d=>d.roundId===currentRound().id && d.decision==='member')")
+assert not t.locator('[data-save-decisions],[data-discard-draft]').count()
 t.reload()
 assert sid in t.text_content('#dec-member') and not t.evaluate('currentRound().published')
-t.select_option('[data-rank="0"]',index=1)
+t.click('.rank-table summary')
+assert rank in t.inner_text('.rank-table')
 t.click('[data-publish]')
 assert not t.evaluate('currentRound().published')
 t.click(".action-dialog [data-accept]")
@@ -91,14 +111,14 @@ print('Excel export/import, invalid rows, duplicates, draft and confirmation OK'
 t=page('staff','membership')
 t.locator('[data-edit-round]').first.evaluate('e=>e.click()')
 for k,v in [('openAt','2027-02-18T12:00'),('closeAt','2027-02-17T12:00')]:
-    t.fill('.modal-box [name='+k+']',v)
-t.click('.modal-box [type=submit]')
-assert t.locator('.modal-box').count() and t.evaluate('currentRound().openAt < currentRound().closeAt')
-t.click('.modal-box [data-close]')
+    t.fill('.round-editor [name='+k+']',v)
+t.click('.round-editor [type=submit]')
+assert t.locator('.round-editor').count() and t.evaluate('currentRound().openAt < currentRound().closeAt')
+t.click('.round-editor .staff-panel-head [data-close]')
 assert t.locator('.action-dialog [autofocus]').evaluate('e=>document.activeElement===e')
 t.keyboard.press("Escape")
 t.wait_for_selector(".action-dialog",state="detached")
-assert t.locator('.modal-box').count()
+assert t.locator('.round-editor').count()
 print('date ordering and discard prompt OK')
 
 t=page('guest','login')

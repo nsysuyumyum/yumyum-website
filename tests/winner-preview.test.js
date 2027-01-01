@@ -11,7 +11,7 @@ test("中選草稿沿用申請匯出欄位、答案及草稿結果", () => {
   const ctx = {r:{id:"r",questions:["問題"]}, winners:["B123456789","B000000000"], preview,
     upper:v=>String(v||"").toUpperCase(), eligibleApplicants:()=>new Set(["B123456789"]),
     apps:()=>applications, Store:{all:()=>[]}, RESULT_LABEL:{member:"學期社員"}, esc:String,
-    ranks:[],box:{querySelector:()=>({textContent:"",querySelector:()=>({innerHTML:""})})},
+    ranks:[],box:{querySelector:()=>({textContent:"",querySelector:()=>({innerHTML:"",querySelector:()=>null})})},
     editableTable:(id,cols,rows)=>{captured={id,cols,rows};return "table";}};
   vm.runInNewContext(source.slice(source.indexOf("function appCols("),source.indexOf("function feeCols(")) +
     source.slice(source.indexOf("  function refreshCandidates()"),source.indexOf("  if (preview)")) + "\nrefreshCandidates();",ctx);
