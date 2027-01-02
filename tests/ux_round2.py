@@ -10,7 +10,7 @@ for role in ['guest','general','single','member','staff']:
    if url.endswith('-detail'):
     if url=="recipe-detail":seed_recipe(t)
     go(t,url[:-7])
-    url=t.locator('a[href*="'+url+'.html?"]').first.get_attribute('href')
+    url=t.locator(f'a[href^="{url}?id="]').first.get_attribute('href')
    go(t,url)
    if url=="login" and role!="guest":t.wait_for_url("**/profile")
    t.wait_for_timeout(130)
