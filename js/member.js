@@ -541,15 +541,21 @@ Object.assign(PAGES, {
         <div class="member-card-top"><span class="logo-text"><strong>${esc(SITE.name)}</strong><small>${esc(SITE.enName)}</small></span><span>${art("whisk").replace("<svg", '<svg width="34" height="34"')}</span></div>
         <div class="member-name">${esc(user.name)}</div>
         <div class="member-roles">${roleBadges(user)}</div>
-        <div class="member-meta"><span>${esc(user.dept)}</span><span>學號 ${esc(user.sid)}</span><span>加入 ${esc(user.joined)}</span></div>
+        <dl class="member-meta member-details">
+          <dt>系級</dt><dd>${esc(user.dept)}</dd>
+          <dt>學號</dt><dd>${esc(user.sid)}</dd>
+          <dt>加入</dt><dd>${esc(user.joined)}</dd>
+        </dl>
         ${isMember ? `<p class="member-meta">學期社費：${{paid:"已繳清",reviewing:"已匯款・待對帳"}[user.feeStatus] || "待繳費"}
           ${user.feeStatus==="paid" ? "" : '<a class="view-more" href="membership">查看繳費資訊 →</a>'}</p>` : ""}
       </div>
       <div class="profile-grid single">
         ${isStaff ? `<div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">幹部功能</h3>
-          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content">網站內容管理 →</a></p>' : ""}
-          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members">會員名單 →</a></p>' : ""}
+          <div class="staff-links">
+            ${!Store.live || Backend.canManage("content") ? '<a class="btn" href="content">網站內容管理 →</a>' : ""}
+            ${!Store.live || Backend.canManage("operations") ? '<a class="btn outline" href="members">會員名單 →</a>' : ""}
+          </div>
         </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">
           <h3 class="sub-h" id="my-classes" style="margin-top:0">我的活動</h3>
