@@ -167,7 +167,7 @@ const SiteContent = (() => {
     }
     if (key==="event") document.querySelectorAll(".section-title .zh").forEach((el,i)=>el.textContent=text("home",i?"archive":"upcoming"));
     if(key==="faq") {
-      const link=$('main a[href="membership.html"]');
+      const link=$('main a[href="membership"]');
       link.textContent=text("nav","membership");
       link.parentNode.replaceChildren(text("member","faqIntro")+" ",link,"。");
     }
@@ -180,7 +180,7 @@ const SiteContent = (() => {
       put("#profile-step > p",text("login","info"));
       put("#onboard-form p:last-child",text("login","note"));
     }
-    put('.site-footer a[href="faq.html"]',text("nav","faq"));
+    put('.site-footer a[href="faq"]',text("nav","faq"));
   }
   return { sections:editable, mailGroups, normalize, defaults, text, faq, apply, allowed, read, localKey, instagram, email };
 })();

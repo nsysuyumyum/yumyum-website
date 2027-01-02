@@ -57,7 +57,7 @@ function renderMembers() {
   root.innerHTML = `
     <div class="stat-row">${ROLE_OPTS.map(([r, l]) => `<div><b>${count(r)}</b>${l}</div>`).join("")}</div>
     ${inRound ? `<div class="notice-box" style="max-width:none;text-align:left">學期社員名單還沒定案：下面顯示的是「上次定案的身分組」，但幹部以外的人報名時一律算非社員，定案後才更新。</div>` : ""}
-    <p class="form-hint" style="margin:10px 0">學期社員申請、匯回抽選結果、公布結果和學期社費對帳，都在 <a href="membership.html" style="text-decoration:underline">成為社員</a> 頁。這裡可以個別修改某個人的身分組或資料。</p>
+    <p class="form-hint" style="margin:10px 0">學期社員申請、匯回抽選結果、公布結果和學期社費對帳，都在 <a href="membership" style="text-decoration:underline">成為社員</a> 頁。這裡可以個別修改某個人的身分組或資料。</p>
     <p class="form-hint" style="margin:0 0 10px">Email 由 Google 登入帳號自動帶入，無法手動修改。僅限社團帳號任免幹部及修改幹部職稱。${directory ? "請使用「任命」或「調整／卸任」。" : ""}只能刪除非社員帳號。</p>
     <div class="admin-toolbar">
       <input class="search" aria-label="搜尋姓名、學號、系級" placeholder="搜尋姓名、學號、系級" value="${esc(memberState.q)}" data-f="q">

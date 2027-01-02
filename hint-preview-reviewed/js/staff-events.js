@@ -186,7 +186,7 @@ function copyEvent(source) {
     Store.insert("classes", {id, type:source.type, mode:source.mode,
       membersOnly:!!source.membersOnly, art:source.art, tone:source.tone, ...out});
     if (!storageOk()) return false;
-    go(`event-detail.html?id=${encodeURIComponent(id)}`);
+    go(`event-detail?id=${encodeURIComponent(id)}`);
   }});
   const first = editor.querySelector("[data-date]");
   first.closest("fieldset").parentElement.before(Object.assign(document.createElement("p"), {className:"form-hint copy-hint",
@@ -346,7 +346,7 @@ function renderClassStaff() {
     onDelete: () => {
       if (all.some(r => r.status !== "cancelled")) { toast("已經有人報名，請先取消所有報名再刪除"); return; }
       if (all.length || ["waitlist","lottery"].some(t => Store.all(t).some(x => x.classId === c.id))) return toast("已有報名、候補或抽籤紀錄，無法刪除");
-      Store.remove("classes",c.id); go("event.html");
+      Store.remove("classes",c.id); go("event");
     },
   }));
   box.querySelectorAll("[data-reconcile]").forEach(button => button.addEventListener("click", async () => {

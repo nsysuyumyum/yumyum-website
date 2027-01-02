@@ -4,7 +4,7 @@
 
 ## 網站內容管理
 
-幹部從 Profile → 網站內容管理進入 content.html。正式版以 Google 登入後開放幹部管理功能。選擇區塊、編輯、按「預覽與發布」，確認後才會寫入。其他頁面重新整理可讀到新版本。預覽模式僅存於本機瀏覽器，不會同步到正式站。
+幹部從 Profile → 網站內容管理進入 `/content`。正式版以 Google 登入後開放幹部管理功能。選擇區塊、編輯、按「預覽與發布」，確認後才會寫入。其他頁面重新整理可讀到新版本。預覽模式僅存於本機瀏覽器，不會同步到正式站。
 
 所有幹部皆可管理社團資料、FAQ、匯款與繳費設定、Email 通知模板和社務。只有社團帳號可任免他人。卸任後一律轉為非社員。
 
@@ -43,7 +43,7 @@ Email 通知模板可逐封編輯。通用信件可按「前往 Gmail 撰寫」�
 
 GitHub Actions 在 PR、推送到 `main` 或手動執行時，平行檢查單元測試、暫存 PostgreSQL 和瀏覽器操作。一般分支推送可在開 PR 前手動測試。失敗時可從該次執行的 Artifacts 下載紀錄，保留 7 天。瀏覽器組會附上各組輸出與仍可擷取的畫面。
 
-本機執行完整的 14 組瀏覽器測試可用 `python -m pip install -r tests/requirements.txt`，安裝 Edge 或 Playwright Chromium 後執行 `python -B tests/run_browser.py`。預設輸出到 `ux-results/regression/`。Excel 測試會下載並驗證 SheetJS，離線時可設定 `UX_XLSX` 指向相同版本的本機檔案。
+本機執行完整的 15 組瀏覽器測試可用 `python -m pip install -r tests/requirements.txt`，安裝 Edge 或 Playwright Chromium 後執行 `python -B tests/run_browser.py`。預設輸出到 `ux-results/regression/`。Excel 測試會下載並驗證 SheetJS，離線時可設定 `UX_XLSX` 指向相同版本的本機檔案。
 
 要保留的驗收 HTML 放在 `reports/acceptance/`，根目錄只放正式頁面。CSV 和含個資的報告留在本機。提交前確認報告可公開。
 
@@ -64,15 +64,17 @@ GitHub Actions 在 PR、推送到 `main` 或手動執行時，平行檢查單元
 
 ## 網站入口
 
+[正式網站](https://nsysuyumyum.github.io/home) 的根網址為 `https://nsysuyumyum.github.io/`。Supabase Auth 的 Site URL 使用此根網址，Redirect URLs 允許 `https://nsysuyumyum.github.io/login`。舊連結由建置程式產生的轉址頁處理。更新寄信連結時，須同步修改社團 Google Apps Script 和網站信件預覽。
+
 | 功能 | 頁面 |
 |---|---|
-| 首頁、關於我們、常見問題與隱私權 | index.html、about.html、faq.html |
-| 公告、活動、相簿、食譜 | news.html、event.html、gallery.html、recipe.html 及各自的 -detail.html |
-| Google 登入、我的社課 | login.html、profile.html |
-| 成為社員、學期社費、歷屆申請 | membership.html |
-| 會員名單、任免 | members.html |
-| 網站內容、寄信與收費設定 | content.html |
-| 獨立分組工具 | grouping.html |
+| 首頁、關於我們、常見問題與隱私權 | `/home`、`/about`、`/faq` |
+| 公告、活動、相簿、食譜 | `/news`、`/event`、`/gallery`、`/recipe` 及各自的 `-detail?id=…` 詳細頁 |
+| Google 登入、我的社課 | `/login`、`/profile` |
+| 成為社員、學期社費、歷屆申請 | `/membership` |
+| 會員名單、任免 | `/members` |
+| 網站內容、寄信與收費設定 | `/content` |
+| 獨立分組工具 | `/grouping` |
 
 正式站以 Google 登入，第一次填寫姓名、學號和系級。預覽版可切換身分，資料只存在該瀏覽器。權限設定見 [幹部權限](supabase/STAFF.md)。
 

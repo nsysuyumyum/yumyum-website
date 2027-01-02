@@ -6,6 +6,21 @@ const script = fs.readFileSync("supabase/ClubMail.gs","utf8");
 const base = {to:"demo@example.org",title:"<蛋糕>",classId:"a&b",fee:200,deadline:"2027/01/01 12:00"};
 const {renderMail} = vm.runInNewContext(script+"\n;({renderMail})");
 
+test("正式信和後台預覽的按鈕與純文字皆使用主站短網址",()=>{
+  const preview = vm.runInNewContext(fs.readFileSync("js/mail-preview.js","utf8")+"\n;renderSampleMail", {
+    renderRich: () => null,
+  });
+  for (const kind of ["held","promoted","confirmed","eventExpired","memberExpired","published","finalized"]) {
+    const path = ["memberExpired","published","finalized"].includes(kind) ? "membership" : "event-detail?id=a%26b";
+    const url = "https://nsysuyumyum.github.io/" + path;
+    for (const render of [renderMail,preview]) {
+      const mail = render({...base,kind,result:kind==="finalized"?"single":"member"});
+      assert.ok(mail.body.split("\n").includes(url),kind);
+      assert.ok(mail.htmlBody.includes('href="'+url+'"'),kind);
+    }
+  }
+});
+
 test("手動執行 worker 和 checkSetup 都只檢查連線",()=>{
   const calls=[];
   const ctx={

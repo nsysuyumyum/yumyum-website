@@ -1,6 +1,6 @@
 # YUMYUM 網站版本與發布
 
-以 `main` 的 `e7cedaf` 為導入版本管理前的比較基準，**v1.0.0** 為首版。後續變更先記在[更新紀錄](../CHANGELOG.md) 的「尚未發布」，實際發布狀態以 [GitHub Releases](https://github.com/nsysuyumyum/yumyum-website/releases) 為準。
+以 `main` 的 `e7cedaf` 為導入版本管理前的比較基準，**v1.0.0** 為首版。後續變更先記在[更新紀錄](../CHANGELOG.md) 的「尚未發布」，實際發布狀態以 [GitHub Releases](https://github.com/nsysuyumyum/nsysuyumyum.github.io/releases) 為準。
 
 ## 何時升版
 

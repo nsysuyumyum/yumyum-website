@@ -3,7 +3,7 @@
    以幹部身分瀏覽時，每一頁都會出現編輯按鈕，直接在該頁修改：
      公告 NEWS／社課 EVENT（含場次、參與名單、匯款、分組）／活動相簿 GALLERY
      食譜 RECIPE／關於我們 ABOUT（成為社員 MEMBERSHIP 的幹部功能在 js/membership.js）
-   社員名單、社員申請、學期社費在「社員管理」頁（members.html，從 Profile 進入）。
+   社員名單、社員申請、學期社費在「社員管理」頁（members，從 Profile 進入）。
    每個名單都能匯出 Excel 或複製貼到 Google 試算表。
    ========================================================= */
 
@@ -436,7 +436,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增公告</button>`, "#news-filters");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增公告", fields: NEWS_FIELDS, value: { date: today(), type: "notice" }, saveLabel: "發布",
-      onSave: v => { const n = Store.insert("news", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; toast("已發布"); if (!storageOk()) return false; go(`news-detail.html?id=${n.id}`); },
+      onSave: v => { const n = Store.insert("news", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; toast("已發布"); if (!storageOk()) return false; go(`news-detail?id=${n.id}`); },
     }));
   },
   "news-detail"() {
@@ -446,7 +446,7 @@ const STAFF_HOOKS = {
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯公告", fields: NEWS_FIELDS, value: { ...n, date: isoDate(n.date), body: bodyText(n.body), type: newsCategory(n) },
       onSave: v => { Store.update("news", n.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
-      onDelete: () => { Store.remove("news", n.id); go("news.html"); },
+      onDelete: () => { Store.remove("news", n.id); go("news"); },
     }));
   },
 
@@ -454,7 +454,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增日誌</button>`, "#blog-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增幹部日誌", fields: BLOG_FIELDS, value: { date: today(), author: currentUser().staffTitle || currentUser().name, art: "cupcake", tone: "t-cream" }, saveLabel: "發布",
-      onSave: v => { const b = Store.insert("blog", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; go(`blog-detail.html?id=${b.id}`); },
+      onSave: v => { const b = Store.insert("blog", { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; go(`blog-detail?id=${b.id}`); },
     }));
   },
   "blog-detail"() {
@@ -464,7 +464,7 @@ const STAFF_HOOKS = {
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯幹部日誌", fields: BLOG_FIELDS, value: { ...b, date: isoDate(b.date), body: bodyText(b.body) },
       onSave: v => { Store.update("blog", b.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
-      onDelete: () => { Store.remove("blog", b.id); go("blog.html"); },
+      onDelete: () => { Store.remove("blog", b.id); go("blog"); },
     }));
   },
 
@@ -472,7 +472,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增食譜</button>`, "#recipe-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增食譜", fields: RECIPE_FIELDS, value: {}, saveLabel: "新增",
-      onSave: v => { const r = Store.insert("recipes", { title: v.title, media: v.media, art: "cupcake", tone: "t-cream" }); if (!storageOk()) return false; go(`recipe-detail.html?id=${r.id}`); },
+      onSave: v => { const r = Store.insert("recipes", { title: v.title, media: v.media, art: "cupcake", tone: "t-cream" }); if (!storageOk()) return false; go(`recipe-detail?id=${r.id}`); },
     }));
   },
   "recipe-detail"() {
@@ -482,7 +482,7 @@ const STAFF_HOOKS = {
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯食譜", fields: RECIPE_FIELDS, value: r,
       onSave: v => { Store.update("recipes", r.id, { title: v.title, media: v.media }); if (!storageOk()) return false; reload(); },
-      onDelete: () => { Store.remove("recipes", r.id); go("recipe.html"); },
+      onDelete: () => { Store.remove("recipes", r.id); go("recipe"); },
     }));
   },
 
@@ -490,7 +490,7 @@ const STAFF_HOOKS = {
     staffBar(`<button class="btn-sm caramel" data-new type="button">＋ 新增相簿</button>`, "#gallery-grid");
     $("[data-new]").addEventListener("click", () => openEditor({
       title: "新增相簿", fields: ALBUM_FIELDS, value: { date: today(), membersOnly: true }, saveLabel: "建立",
-      onSave: v => { const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; go(`gallery-detail.html?id=${a.id}`); },
+      onSave: v => { const a = Store.insert("albums", { ...v, date: dotDate(v.date), art: "cupcake", tone: "t-cream", photos: [] }); if (!storageOk()) return false; go(`gallery-detail?id=${a.id}`); },
     }));
   },
   "gallery-detail"() {
@@ -502,7 +502,7 @@ const STAFF_HOOKS = {
     $("[data-edit]").addEventListener("click", () => openEditor({
       title: "編輯相簿", fields: ALBUM_FIELDS, value: { ...a, date: isoDate(a.date) },
       onSave: v => { Store.update("albums", a.id, { ...v, date: dotDate(v.date) }); if (!storageOk()) return false; reload(); },
-      onDelete: () => { Store.remove("albums", a.id); go("gallery.html"); },
+      onDelete: () => { Store.remove("albums", a.id); go("gallery"); },
     }));
     const upload = async files => {
       const { items, errors } = await Media.fromFiles(files, msg => { $(".upload-status").textContent = msg; });
@@ -556,7 +556,7 @@ const STAFF_HOOKS = {
         const id = `c${Date.now().toString(36)}`;
         // 類型、報名方式、插圖不再讓幹部選：新增的一律是社課、先搶先贏、預設插圖
         Store.all("classes").push({ id, type: "class", mode: "first", art: "cupcake", tone: "t-cream", ...v });
-        Store.save(); go(`event-detail.html?id=${id}`);
+        Store.save(); go(`event-detail?id=${id}`);
       },
     }));
   },

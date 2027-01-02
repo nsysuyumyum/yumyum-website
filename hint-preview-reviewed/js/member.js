@@ -180,7 +180,7 @@ function classCard(c) {
   const p0 = phaseOf(c);
   const ph = signupBadge(c, p0);   // 開放中但所有場次都滿了就顯示「額滿」
 
-  return `<a class="event-card" href="event-detail.html?id=${encodeURIComponent(c.id)}">
+  return `<a class="event-card" href="event-detail?id=${encodeURIComponent(c.id)}">
     ${f === NO_DATE ? `<div class="event-date"><div class="m">TBA</div><div class="d" style="font-size:1.1rem">未定</div></div>`
       : `<div class="event-date"><div class="m">${MONTH[d.getMonth()]}</div><div class="d">${d.getDate()}</div><div class="w">週${WEEK[d.getDay()]}</div></div>`}
     <div class="event-info">${c.type === "class" ? "" : `<span class="badge ${esc(c.type)}">活動</span>`}${c.sessions.length > 1 ? ` <span class="badge">${c.sessions.length} 個場次</span>` : ""}
@@ -500,7 +500,7 @@ Object.assign(PAGES, {
       const s = c && c.sessions.find(x => x.id === r.sessionId);
       if (!c || !s) return "";
       const st = REG_STATUS[r.status];
-      return `<a class="session-row" href="event-detail.html?id=${encodeURIComponent(c.id)}">
+      return `<a class="session-row" href="event-detail?id=${encodeURIComponent(c.id)}">
         <div class="session-date">${profileSchedule(s)}</div>
         <div class="session-meta"><b>${esc(c.title)}</b>${r.group ? `　第 ${r.group} 組` : ""}</div>
         <span class="event-status ${st.cls}">${st.label}</span></a>`;
@@ -512,17 +512,17 @@ Object.assign(PAGES, {
         <div class="member-roles">${roleBadges(user)}</div>
         <div class="member-meta"><span>${esc(user.dept)}</span><span>學號 ${esc(user.sid)}</span><span>加入 ${esc(user.joined)}</span></div>
         ${isMember ? `<p class="member-meta">學期社費：${{paid:"已繳清",reviewing:"已匯款・待對帳"}[user.feeStatus] || "待繳費"}
-          ${user.feeStatus==="paid" ? "" : '<a class="view-more" href="membership.html">查看繳費資訊 →</a>'}</p>` : ""}
+          ${user.feeStatus==="paid" ? "" : '<a class="view-more" href="membership">查看繳費資訊 →</a>'}</p>` : ""}
       </div>
       <div class="profile-grid single">
         ${isStaff ? `<div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">幹部功能</h3>
-          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content.html">網站內容管理 →</a></p>' : Backend.canManage("operations") ? "" : '<p>尚未指派管理權限，請聯絡社團管理員。</p>'}
-          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members.html">會員名單 →</a></p>' : ""}
+          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content">網站內容管理 →</a></p>' : Backend.canManage("operations") ? "" : '<p>尚未指派管理權限，請聯絡社團管理員。</p>'}
+          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members">會員名單 →</a></p>' : ""}
         </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">我的社課</h3>
-          ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">${siteCopy("member","noRecords")}<a href="event.html" style="color:var(--caramel-dark)">${siteCopy("member","goEvents")}</a></p>`}
+          ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">${siteCopy("member","noRecords")}<a href="event" style="color:var(--caramel-dark)">${siteCopy("member","goEvents")}</a></p>`}
         </div>`}
       </div>
       <p class="form-hint" style="text-align:center;margin-top:20px"><button class="view-more" id="logout" type="button">登出</button></p>`;
@@ -534,7 +534,7 @@ Object.assign(PAGES, {
         return; // SIGNED_OUT 統一導頁，包含其他分頁登出的情況
       }
       setRoleKey("guest");
-      location.replace("index.html");
+      location.replace("./");
     });
   },
 

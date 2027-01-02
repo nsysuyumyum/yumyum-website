@@ -11,7 +11,7 @@ t.add_init_script("""(() => {
       return {data:{session}};
     },
     onAuthStateChange(){},
-    signInWithOAuth:async()=>{window.clicked=true;return {error:null}}
+    signInWithOAuth:async request=>{window.oauthRequest=request;return {error:null}}
   }})};
   window.fetch=async url=>{
     const key=String(url).split("/rest/v1/")[1].split("?")[0];
@@ -27,7 +27,8 @@ go(t,"login?live=1&next=membership")
 t.wait_for_function("Store.live && Backend.auth.profileMissing")
 assert t.is_visible("#google-login") and t.is_hidden("#profile-step")
 t.click("#google-login")
-t.wait_for_function("window.clicked")
+t.wait_for_function("window.oauthRequest")
+assert t.evaluate("oauthRequest.provider === 'google' && oauthRequest.options.redirectTo === location.origin + '/login'")
 go(t,"login?live=1&code=second")
 t.wait_for_selector("#profile-step")
 t.evaluate("sessionStorage.registered='yes'")

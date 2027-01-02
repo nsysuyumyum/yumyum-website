@@ -7,7 +7,7 @@ import sys
 SUITES = (
     "quick", "name_columns", "pickers", "operations", "guards", "scenarios",
     "regression", "content", "content_live", "flows", "edges", "round2",
-    "membership_admin", "deadlines",
+    "membership_admin", "deadlines", "login_return",
 )
 
 
