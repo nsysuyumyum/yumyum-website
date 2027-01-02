@@ -141,7 +141,7 @@ function publishPanel(r, total) {
       <button type="button" class="btn-sm dark" aria-label="匯入候補名單" data-import-waiting>${roundIcon("import")}匯入<span>候補名單</span></button>
       <input hidden type="file" accept=".xlsx" aria-label="匯入候補名單 Excel" data-waiting-file>
     </div>
-    <div class="publish-actions"><button class="btn" data-publish type="button">公布結果</button></div>
+    <div class="publish-actions"><button class="btn-sm caramel" data-publish type="button">公布結果</button></div>
     <p id="publish-msg" role="status"></p>
   </div>`;
 }

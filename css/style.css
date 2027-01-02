@@ -1491,12 +1491,12 @@ body[data-page="home"]:has(#home-gallery:empty) .site-footer::before { backgroun
 .resume-row .btn { padding: 10px 18px; }
 .next-step, .apply-status > p.next-step, .payment-summary .btn-sm { margin-top: 12px; }
 .apply-status .countdown { flex-wrap: wrap; }
-#apply-toggle, .publish-actions [data-publish] {
+#apply-toggle {
   display:flex; justify-content:center; width:min(100%, 400px); min-height:60px;
   margin:26px auto 0; padding:14px 24px; border-radius:16px;
   font-size:1.25rem; letter-spacing:.08em; scroll-margin-top:100px;
 }
-#apply-toggle[aria-expanded="false"], #apply-submit, .publish-actions [data-publish] { background:var(--caramel); color:var(--choco); }
+#apply-toggle[aria-expanded="false"], #apply-submit { background:var(--caramel); color:var(--choco); }
 #apply-toggle[aria-expanded="false"], .publish-actions [data-publish] { box-shadow:0 5px 14px rgba(63,40,32,.2); }
 #apply-toggle[aria-expanded="true"] { background:var(--cream); color:var(--choco); }
 .collection-art { width: 88px; color: var(--choco); margin: 0 auto 8px; }
@@ -1755,11 +1755,12 @@ body:has(.application-dialog[open]) { overflow:hidden; }
 .import-list .stage-more[open] > summary { border:0; margin-bottom:0; }
 .round-apps.import-list { margin-bottom:14px; border-top:0; }
 .round-publish > .import-list:has(#dec-member) { margin-top:14px; }
-.publish-actions { border-top:1px solid var(--cream-2); }
+.publish-actions { display:flex; justify-content:center; border-top:1px solid var(--cream-2); padding-top:16px; }
 @media (max-width:540px) {
   .import-list { --action-width:76px; }
   .import-list > .btn-sm span { display:none; }
   .import-list .stage-more > summary, .empty-list-title { font-size:.9rem; gap:4px; margin-right:calc(var(--action-width) + 8px); }
+  .publish-actions .btn-sm { width:100%; justify-content:center; }
 }
 .rank-table .admin-table.name-first td:first-child { min-width:6.5em; }
 .rank-number { display:inline-block; min-width:1.8em; margin-right:8px; text-align:center; border-radius:8px; background:var(--cream); color:var(--caramel-dark); font-weight:700; }
