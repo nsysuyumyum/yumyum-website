@@ -57,7 +57,7 @@ def profiles():
         if width in (390,1366):
             t.locator(".session-list").screenshot(path=out/f"profile-{width}.png")
     for item in expected:
-        go(t,"event-detail.html?id="+item["id"])
+        go(t,"event-detail?id="+item["id"])
         assert t.locator("#article h1").inner_text()==item["title"]
         fits(t)
     t.context.close()
@@ -83,7 +83,7 @@ def event(case):
           }
           Store.save();
         }""",case)
-        go(t,"event-detail.html?id=gingerbread")
+        go(t,"event-detail?id=gingerbread")
         fits(t)
         box = t.locator("#action-box")
         if kind in ("pay","free"):

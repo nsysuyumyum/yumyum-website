@@ -4,7 +4,7 @@ t=new("staff",1366,bank=False)
 t.on("dialog",lambda d:d.accept())
 t.set_default_timeout(20000)
 go(t,"profile")
-t.click('a[href="content.html"]')
+t.click('a[href="content"]')
 t.wait_for_selector('#cms-form')
 assert t.locator('[data-section]').count()==3
 t.screenshot(path=out/'editor.png',full_page=True)

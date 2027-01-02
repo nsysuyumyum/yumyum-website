@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const BASE_URL = "https://nsysuyumyum.github.io/yumyum-website/"; // 換網域時改這裡（和 build_pages.py 一致）
+const BASE_URL = "https://nsysuyumyum.github.io/"; // 換網域時改這裡（和 build_pages.py 一致）
 const root = path.join(__dirname, "..");
 
 // 讀取 data.js 裡的資料
@@ -22,18 +22,18 @@ const today = new Date().toISOString().slice(0, 10);
 const toISO = d => d.replace(/\./g, "-"); // 2026.11.20 → 2026-11-20
 
 const urls = [
-  { loc: "", priority: "1.0", changefreq: "weekly" },
-  { loc: "news.html", priority: "0.8", changefreq: "weekly" },
-  { loc: "event.html", priority: "0.8", changefreq: "weekly" },
-  { loc: "gallery.html", priority: "0.7", changefreq: "monthly" },
-  { loc: "recipe.html", priority: "0.7", changefreq: "monthly" },
-  { loc: "membership.html", priority: "0.8", changefreq: "monthly" },
-  { loc: "about.html", priority: "0.6", changefreq: "yearly" },
-  { loc: "faq.html", priority: "0.5", changefreq: "yearly" },
-  ...ctx.NEWS.map(n => ({ loc: `news-detail.html?id=${n.id}`, lastmod: toISO(n.date), priority: "0.5" })),
-  ...ctx.CLASSES.map(c => ({ loc: `event-detail.html?id=${c.id}`, priority: "0.6" })),
-  ...ctx.ALBUMS.map(a => ({ loc: `gallery-detail.html?id=${a.id}`, priority: "0.5" })),
-  ...ctx.RECIPES.map(r => ({ loc: `recipe-detail.html?id=${r.id}`, priority: "0.5" })),
+  { loc: "home", priority: "1.0", changefreq: "weekly" },
+  { loc: "news", priority: "0.8", changefreq: "weekly" },
+  { loc: "event", priority: "0.8", changefreq: "weekly" },
+  { loc: "gallery", priority: "0.7", changefreq: "monthly" },
+  { loc: "recipe", priority: "0.7", changefreq: "monthly" },
+  { loc: "membership", priority: "0.8", changefreq: "monthly" },
+  { loc: "about", priority: "0.6", changefreq: "yearly" },
+  { loc: "faq", priority: "0.5", changefreq: "yearly" },
+  ...ctx.NEWS.map(n => ({ loc: `news-detail?id=${n.id}`, lastmod: toISO(n.date), priority: "0.5" })),
+  ...ctx.CLASSES.map(c => ({ loc: `event-detail?id=${c.id}`, priority: "0.6" })),
+  ...ctx.ALBUMS.map(a => ({ loc: `gallery-detail?id=${a.id}`, priority: "0.5" })),
+  ...ctx.RECIPES.map(r => ({ loc: `recipe-detail?id=${r.id}`, priority: "0.5" })),
 ];
 
 const esc = s => s.replace(/&/g, "&amp;");

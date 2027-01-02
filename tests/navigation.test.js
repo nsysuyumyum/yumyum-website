@@ -69,3 +69,17 @@ test("幹部一般瀏覽只查本人，管理頁仍載入對應的權限與名�
   assert.ok(!activity.some(p=>p.startsWith("lottery_entries")));
   for (const t of ["registrations", "waitlist"]) assert.ok(activity.includes(t + "?select=*"));
 });
+
+test("舊網址轉到主站時保留查詢參數與頁內定位", () => {
+  const legacy = path.join(root, "yumyum-website");
+  const files = fs.readdirSync(legacy).filter(f => f.endsWith(".html"));
+  assert.equal(files.length, 17);
+  for (const file of files) {
+    const target = file === "index.html" ? "home" : path.basename(file, ".html");
+    const script = read("yumyum-website/" + file).match(/<script>(.*?)<\/script>/)[1];
+    const location = { search: "?id=a%26b", hash: "#action-box", replace(url) { this.url = url; } };
+    vm.runInNewContext(script, { location });
+    assert.equal(location.url, "/" + target + location.search + location.hash);
+    assert.ok(read(target + ".html").includes('content="https://nsysuyumyum.github.io/' + target + '"'));
+  }
+});

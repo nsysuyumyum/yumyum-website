@@ -1,5 +1,5 @@
 /* =========================================================
-   成為社員（membership.html）
+   成為社員（membership）
    一般人：社員制度與權益、申請學期社員、看自己的結果、學期社員繳費（填末五碼）
    幹部：編輯／開新一輪申請、匯出申請名單、匯回學期社員名單並自動計算候補、公布結果、社費對帳與自動遞補、定案最終名單
    ========================================================= */
@@ -85,7 +85,7 @@ function membershipStatusHTML(r, user, app) {
           <div><dt>Email</dt><dd id="a-email">${esc(user.email)}</dd></div>
         </dl>
         ${applicationQuestions(r).map(questionHTML).join("")}
-        <div class="form-row"><div class="checks"><label><input type="checkbox" required>我已閱讀並同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></label></div></div>
+        <div class="form-row"><div class="checks"><label><input type="checkbox" required>我已閱讀並同意 <a href="faq#privacy" style="text-decoration:underline">隱私權政策</a></label></div></div>
         <button class="btn" type="submit" id="apply-submit" style="width:100%;justify-content:center">送出申請 →</button>
         <div class="reg-msg" id="apply-msg" role="status" aria-live="polite"></div>
       </form></div>`;

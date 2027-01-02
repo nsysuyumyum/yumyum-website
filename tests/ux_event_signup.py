@@ -57,7 +57,7 @@ t.click("[data-new]")
 t.fill('.modal [name="title"]', "測試公告")
 assert t.locator('.modal form[data-dirty]').count()
 t.click('.modal button[type="submit"]')
-t.wait_for_url("**/news-detail.html?**")
+t.wait_for_url("**/news-detail?**")
 assert not dialogs, dialogs
 assert not errors, errors
 b.close()

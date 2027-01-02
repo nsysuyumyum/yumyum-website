@@ -573,7 +573,7 @@ const Backend = (function () {
           scope = "none";
           staffDirectory = null;
           clearCache();
-          location.replace("index.html");
+          location.replace("home");
         } else if (next) session = next;
       });
       return s;
@@ -635,7 +635,7 @@ const Backend = (function () {
     get profileMissing() { return profileMissing; },
     async signIn() {
       await ready();
-      const { error } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: new URL("login.html", location.href).href } });
+      const { error } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: new URL("login", location.href).href } });
       if (error) throw error;
     },
     async signOut() { await ready(); clearCache(); const { error } = await client.auth.signOut(); if (error) throw error; },

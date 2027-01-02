@@ -8,24 +8,24 @@ const { SITE, art } = vm.runInNewContext(read("data") + "\n" + read("main") + "\
   document: { addEventListener() {} }
 });
 const NAV = [
-  { href: "index.html", en: "HOME", zh: "首頁", key: "home" },
-  { href: "news.html", en: "NEWS", zh: "最新公告", key: "news" },
-  { href: "event.html", en: "EVENT", zh: "活動報名", key: "event" },
-  { href: "gallery.html", en: "GALLERY", zh: "活動相簿", key: "gallery" },
-  { href: "recipe.html", en: "RECIPE", zh: "食譜", key: "recipe" },
-  { href: "membership.html", en: "MEMBERSHIP", zh: "成為社員", key: "membership" },
-  { href: "about.html", en: "ABOUT", zh: "關於我們", key: "about" },
+  { href: "home", en: "HOME", zh: "首頁", key: "home" },
+  { href: "news", en: "NEWS", zh: "最新公告", key: "news" },
+  { href: "event", en: "EVENT", zh: "活動報名", key: "event" },
+  { href: "gallery", en: "GALLERY", zh: "活動相簿", key: "gallery" },
+  { href: "recipe", en: "RECIPE", zh: "食譜", key: "recipe" },
+  { href: "membership", en: "MEMBERSHIP", zh: "成為社員", key: "membership" },
+  { href: "about", en: "ABOUT", zh: "關於我們", key: "about" },
 ];
 
 function header(page) {
   return `
   <header class="site-header">
     <div class="header-bar"><div class="container header-top">
-      <a href="index.html" class="logo" aria-label="回到首頁">
+      <a href="home" class="logo" aria-label="回到首頁">
         <span class="logo-text"><strong>${SITE.name}</strong><small>${SITE.fullName}</small></span>
       </a>
       <div class="account-links">
-        <a href="login.html" class="btn-pill solid">Login</a>
+        <a href="login" class="btn-pill solid">Login</a>
         <button class="menu-toggle" aria-label="開啟選單" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
@@ -44,8 +44,8 @@ function footer() {
     <svg class="drip" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h1200v8c-30 0-30 14-50 14s-18-14-46-14-24 10-52 10-30-10-60-10-26 18-50 18-26-18-56-18-30 8-60 8-28-8-58-8-24 16-48 16-26-16-56-16-30 10-58 10-26-10-54-10-28 14-52 14-24-14-56-14-30 9-60 9-26-9-54-9-26 17-50 17-26-17-58-17-28 10-56 10-28-10-58-10-24 12-48 12S48 8 24 8 0 12 0 12z"/></svg>
     <div class="container footer-inner">
       <ul>
-        <li><a href="faq.html">常見問題</a></li>
-        <li><a href="faq.html#privacy">隱私權政策</a></li>
+        <li><a href="faq">常見問題</a></li>
+        <li><a href="faq#privacy">隱私權政策</a></li>
         <li><a data-contact href="${SITE.email ? "mailto:" + SITE.email : SITE.instagram}">聯絡我們</a></li>
       </ul>
       <div class="social">

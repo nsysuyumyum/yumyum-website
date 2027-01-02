@@ -1,6 +1,6 @@
 // 與 ClubMail.gs 共用信件排版，無寄送功能。
 const renderSampleMail = (()=>{
-const SITE = "https://nsysuyumyum.github.io/yumyum-website/";
+const SITE = "https://nsysuyumyum.github.io/";
 function mailArticle(value, plain) {
   const formatted = renderRich(String(value),plain,SITE);
   if (formatted !== null) return formatted;
@@ -8,9 +8,9 @@ function mailArticle(value, plain) {
   const bold = text => safe(text).replace(/\*\*(.+?)\*\*/g,plain ? "$1" : "<strong>$1</strong>");
   function inline(line) {
     let out="", last=0;
-    const links=/\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+\.html(?:[?#][^\s<>"'()]*)?)\)/gi;
+    const links=/\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+(?:\.html)?(?:[?#][^\s<>"'()]*)?)\)/gi;
     for (const m of line.matchAll(links)) {
-      const url=/^https?:\/\//i.test(m[2]) ? m[2] : SITE+m[2];
+      const url=/^https?:\/\//i.test(m[2]) ? m[2] : SITE+m[2].replace(/\.html(?=[?#]|$)/, "");
       out+=bold(line.slice(last,m.index));
       out+=plain ? bold(m[1])+" ("+url+")" : '<a style="color:#89512d" href="'+safe(url)+'">'+bold(m[1])+'</a>';
       last=m.index+m[0].length;
@@ -40,13 +40,13 @@ function renderMail(j) {
     title = member ? j.semester : j.title;
     intro = member ? "社費繳費逾期，申請已取消並釋出名額。本期為非社員，無法成為單堂社員。" : "繳費逾期，活動報名已取消並釋出名額。";
     lines = member ? [] : [j.date+"　"+(j.time || "")];
-    url = SITE + (member ? "membership.html" : "event-detail.html?id="+encodeURIComponent(j.classId));
+    url = SITE + (member ? "membership" : "event-detail?id="+encodeURIComponent(j.classId));
     button = member ? "查看申請結果" : "查看活動";
   } else if (["published","finalized"].includes(j.kind)) {
     const final = j.kind === "finalized";
     heading = final ? "社員最終結果" : j.offer ? "學期社員遞補成功・繳費通知" : "學期社員中選通知";
     title = j.semester;
-    url = SITE + "membership.html";
+    url = SITE + "membership";
     button = "查看錄取結果";
     if (j.result === "single") {
       if (final) {
@@ -71,7 +71,7 @@ function renderMail(j) {
     heading = done ? "報名成功" : j.kind === "promoted" ? "候補遞補成功" : "社課繳費截止提醒";
     title = j.title;
     lines = [j.date + "　" + (j.time || "時間待定"), j.place || "地點待定"];
-    url = SITE + "event-detail.html?id=" + encodeURIComponent(j.classId);
+    url = SITE + "event-detail?id=" + encodeURIComponent(j.classId);
     button = done ? "查看報名紀錄" : "完成報名";
     if (done) lines.push("報名已確認，期待與你見面！");
     else {

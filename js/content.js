@@ -167,7 +167,7 @@ const SiteContent = (() => {
       put("#google-login > span",text("login","button"));
       put("#profile-step h3",text("login","first"));
     }
-    put('.site-footer a[href="faq.html"]',text("nav","faq"));
+    put('.site-footer a[href="faq"]',text("nav","faq"));
   }
   return { sections:editable, mailGroups, normalize, defaults, text, faq, apply, allowed, read, localKey, instagram, email };
 })();

@@ -1,5 +1,5 @@
 // Standalone Google Apps Script. Only the club Gmail owner should have edit access.
-const SITE = "https://nsysuyumyum.github.io/yumyum-website/";
+const SITE = "https://nsysuyumyum.github.io/";
 const RPC = "https://atmnhnndhzpeseapbkxc.supabase.co/rest/v1/rpc/club_mail_worker";
 const PUBLIC_KEY = "sb_publishable_83XZ7qPl6ttUPTjMCbgFiw_QrhK8Bpa";
 const RESERVE = 20;
@@ -35,7 +35,7 @@ function worker(action, id, results) {
 // 僅將幹部編輯的信件內文和信尾套用網站長文格式。動態資料一律當作純文字。
 // 儲存文字和格式，不直接使用貼上或資料庫提供的 HTML。
 function richURL(value) {
-  return typeof value==="string" && /^(?:https?:\/\/[^\s<>"']+|[\w-]+\.html(?:[?#][^\s<>"']*)?)$/i.test(value);
+  return typeof value==="string" && /^(?:https?:\/\/[^\s<>"']+|[\w-]+(?:\.html)?(?:[?#][^\s<>"']*)?)$/i.test(value);
 }
 function renderRich(value, plain, base="") {
   if (!value.startsWith("YY1:[")) return null;
@@ -55,7 +55,7 @@ function renderRich(value, plain, base="") {
     if (!["p","div","h2","h3","b","strong","i","em","u","ol","ul","li","a","span","font","s","strike","blockquote"].includes(tag)) throw new Error();
     const body = children.map(child=>node(child,depth+1)).join("");
     if (tag==="a" && richURL(attr)) {
-      const url = /^https?:/i.test(attr) ? attr : base+attr;
+      const url = /^https?:/i.test(attr) ? attr : base+attr.replace(/\.html(?=[?#]|$)/, "");
       return plain ? body+" ("+url+")" : '<a href="'+escape(url)+'" rel="noopener noreferrer">'+body+'</a>';
     }
     if (plain) return (tag==="li"?"• ":"")+body+(/^(div|p|h2|h3|li|blockquote)$/.test(tag)?"\n":"");
@@ -88,9 +88,9 @@ function mailArticle(value, plain) {
   const bold = text => safe(text).replace(/\*\*(.+?)\*\*/g,plain ? "$1" : "<strong>$1</strong>");
   function inline(line) {
     let out="", last=0;
-    const links=/\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+\.html(?:[?#][^\s<>"'()]*)?)\)/gi;
+    const links=/\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+(?:\.html)?(?:[?#][^\s<>"'()]*)?)\)/gi;
     for (const m of line.matchAll(links)) {
-      const url=/^https?:\/\//i.test(m[2]) ? m[2] : SITE+m[2];
+      const url=/^https?:\/\//i.test(m[2]) ? m[2] : SITE+m[2].replace(/\.html(?=[?#]|$)/, "");
       out+=bold(line.slice(last,m.index));
       out+=plain ? bold(m[1])+" ("+url+")" : '<a style="color:#89512d" href="'+safe(url)+'">'+bold(m[1])+'</a>';
       last=m.index+m[0].length;
@@ -120,13 +120,13 @@ function renderMail(j) {
     title = member ? j.semester : j.title;
     intro = member ? "社費繳費逾期，申請已取消並釋出名額。本期為非社員，無法成為單堂社員。" : "繳費逾期，活動報名已取消並釋出名額。";
     lines = member ? [] : [j.date+"　"+(j.time || "")];
-    url = SITE + (member ? "membership.html" : "event-detail.html?id="+encodeURIComponent(j.classId));
+    url = SITE + (member ? "membership" : "event-detail?id="+encodeURIComponent(j.classId));
     button = member ? "查看申請結果" : "查看活動";
   } else if (["published","finalized"].includes(j.kind)) {
     const final = j.kind === "finalized";
     heading = final ? "社員最終結果" : j.offer ? "學期社員遞補成功・繳費通知" : "學期社員中選通知";
     title = j.semester;
-    url = SITE + "membership.html";
+    url = SITE + "membership";
     button = "查看錄取結果";
     if (j.result === "single") {
       if (final) {
@@ -151,7 +151,7 @@ function renderMail(j) {
     heading = done ? "報名成功" : j.kind === "promoted" ? "候補遞補成功" : "社課繳費截止提醒";
     title = j.title;
     lines = [j.date + "　" + (j.time || "時間待定"), j.place || "地點待定"];
-    url = SITE + "event-detail.html?id=" + encodeURIComponent(j.classId);
+    url = SITE + "event-detail?id=" + encodeURIComponent(j.classId);
     button = done ? "查看報名紀錄" : "完成報名";
     if (done) lines.push("報名已確認，期待與你見面！");
     else {

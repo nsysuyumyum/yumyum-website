@@ -205,13 +205,13 @@ function signupBadge(c, phase) {
   if (!bankReady() && feeFor(c, role)) return { cls: "closed", label: "付費報名暫停" };
   return PHASE[phase];
 }
-const resumeLink = id => "event-detail.html?id=" + encodeURIComponent(id) + "#action-box";
+const resumeLink = id => "event-detail?id=" + encodeURIComponent(id) + "#action-box";
 function emptyEvents() {
   return `<div class="empty">${siteCopy("home","noEvents")}</div>`;
 }
 function classCard(c) {
   const phase = phaseOf(c), badge = signupBadge(c, phase);
-  return `<a class="event-card" href="event-detail.html?id=${encodeURIComponent(c.id)}">
+  return `<a class="event-card" href="event-detail?id=${encodeURIComponent(c.id)}">
     <div class="event-info">
       <div class="event-heading">
         <h3>${esc(c.title)}</h3>
@@ -354,7 +354,7 @@ function regResultHTML(c, reg, user) {
     return `${head}<p style="margin-top:10px"><b>尚未完成報名。</b>已保留 ${when} 的名額，${siteCopy("signup","review")}</p>
       <div class="recipe-note" style="margin-top:12px">匯款帳號末五碼：<b>${esc(reg.last5)}</b>${reg.transferAt ? `　匯款時間：<b>${fmtTransfer(reg.transferAt)}</b>` : ""}　金額：NT$${fee}${reg.friends ? `<br>共同參與人：${esc(reg.friends)}` : ""}</div>
       <p class="form-hint" style="margin-top:10px">${siteCopy("signup","change")}<a style="text-decoration:underline" href="${esc(SITE.email ? "mailto:" + SITE.email : SITE.instagram)}" target="_blank" rel="noopener">聯絡幹部</a>。</p>
-      <a class="btn next-step" href="profile.html#my-classes">查看我的報名 →</a>`;
+      <a class="btn next-step" href="profile#my-classes">查看我的報名 →</a>`;
   }
   return `${head}<p style="margin-top:10px">你報名的場次：${when}${reg.group ? `，分在第 <b>${esc(reg.group)}</b> 組` : ""}</p>
     ${reg.friends ? `<p class="form-hint" style="margin-top:6px">共同參與人：${esc(reg.friends)}</p>` : ""}
@@ -509,7 +509,7 @@ Object.assign(PAGES, {
     const visible = general ? upcoming.filter(c => phaseOf(c) === "general" &&
       signupSessions(c,"general").length && (!feeFor(c, "general") || bankReady())) : upcoming;
     const filter = general ? `<div class="empty-links">已篩選開放非社員的活動
-      <a class="view-more" href="event.html">查看全部活動 →</a></div>` : "";
+      <a class="view-more" href="event">查看全部活動 →</a></div>` : "";
     $("#event-upcoming").innerHTML = filter + (visible.map(classCard).join("") ||
       (general && upcoming.length ? '<p class="empty">目前沒有開放非社員報名的活動</p>' : emptyEvents()));
     $("#event-past").innerHTML = pastClasses().map(classCard).join("");
@@ -529,7 +529,7 @@ Object.assign(PAGES, {
       const s = c && c.sessions.find(x => x.id === r.sessionId);
       if (!c || !s) return "";
       const st = REG_STATUS[r.status];
-      return `<a class="session-row" href="event-detail.html?id=${encodeURIComponent(c.id)}">
+      return `<a class="session-row" href="event-detail?id=${encodeURIComponent(c.id)}">
         <div class="session-date">${profileSchedule(s)}</div>
         <div class="session-meta"><b>${esc(c.title)}</b>${r.group ? `　第 ${r.group} 組` : ""}</div>
         <span class="event-status ${st.cls}">${st.label}</span></a>
@@ -543,17 +543,17 @@ Object.assign(PAGES, {
         <div class="member-roles">${roleBadges(user)}</div>
         <div class="member-meta"><span>${esc(user.dept)}</span><span>學號 ${esc(user.sid)}</span><span>加入 ${esc(user.joined)}</span></div>
         ${isMember ? `<p class="member-meta">學期社費：${{paid:"已繳清",reviewing:"已匯款・待對帳"}[user.feeStatus] || "待繳費"}
-          ${user.feeStatus==="paid" ? "" : '<a class="view-more" href="membership.html">查看繳費資訊 →</a>'}</p>` : ""}
+          ${user.feeStatus==="paid" ? "" : '<a class="view-more" href="membership">查看繳費資訊 →</a>'}</p>` : ""}
       </div>
       <div class="profile-grid single">
         ${isStaff ? `<div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">幹部功能</h3>
-          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content.html">網站內容管理 →</a></p>' : ""}
-          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members.html">會員名單 →</a></p>' : ""}
+          ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content">網站內容管理 →</a></p>' : ""}
+          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members">會員名單 →</a></p>' : ""}
         </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">
           <h3 class="sub-h" id="my-classes" style="margin-top:0">我的活動</h3>
-          ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">${siteCopy("member","noRecords")}<a href="event.html" style="color:var(--caramel-dark)">${siteCopy("member","goEvents")}</a></p>`}
+          ${regs ? `<div class="session-list">${regs}</div>` : `<p class="empty" style="padding:20px">${siteCopy("member","noRecords")}<a href="event" style="color:var(--caramel-dark)">${siteCopy("member","goEvents")}</a></p>`}
         </div>`}
       </div>
       <p class="form-hint" style="text-align:center;margin-top:20px"><button class="view-more" id="logout" type="button">登出</button></p>`;
@@ -566,7 +566,7 @@ Object.assign(PAGES, {
         return; // SIGNED_OUT 統一導頁，包含其他分頁登出的情況
       }
       setRoleKey("guest");
-      location.replace("index.html");
+      location.replace("home");
     });
   },
 

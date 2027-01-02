@@ -7,7 +7,7 @@ t.add_init_script("""(() => {
   const session={user,access_token:"test",expires_at:9999999999};
   window.supabase={createClient:()=>({auth:{
     getSession:async()=>{
-      if(location.search.includes("code=")) history.replaceState(null,"","login.html?live=1");
+      if(location.search.includes("code=")) history.replaceState(null,"","login?live=1");
       return {data:{session}};
     },
     onAuthStateChange(){},
@@ -19,19 +19,19 @@ t.add_init_script("""(() => {
     return new Response(JSON.stringify(payload[key]||[]),{status:200});
   };
 })()""")
-go(t,"login.html?live=1&code=first")
+go(t,"login?live=1&code=first")
 t.wait_for_selector("#profile-step")
 assert t.input_value("#o-email")=="demo@example.org"
 go(t,"index")
-go(t,"login.html?live=1&next=membership.html")
+go(t,"login?live=1&next=membership")
 t.wait_for_function("Store.live && Backend.auth.profileMissing")
 assert t.is_visible("#google-login") and t.is_hidden("#profile-step")
 t.click("#google-login")
 t.wait_for_function("window.clicked")
-go(t,"login.html?live=1&code=second")
+go(t,"login?live=1&code=second")
 t.wait_for_selector("#profile-step")
 t.evaluate("sessionStorage.registered='yes'")
-go(t,"login.html?live=1&next=membership.html")
-t.wait_for_url("**/membership.html")
+go(t,"login?live=1&next=membership")
+t.wait_for_url("**/membership")
 assert not errors, errors
 b.close()

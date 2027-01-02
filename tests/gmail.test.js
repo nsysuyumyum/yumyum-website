@@ -44,8 +44,8 @@ test("同一單堂社員結果依初選與定案顯示不同資格",()=>{
   assert.match(final.body,/免繳學期社費/);
   for(const mail of [initial,final]){
     assert.equal(mail.to,job.to);
-    assert.match(mail.htmlBody,/href="https:\/\/nsysuyumyum\.github\.io\/yumyum-website\/membership\.html">查看錄取結果<\/a>/);
-    assert.match(mail.body,/查看錄取結果\nhttps:.*membership\.html/);
+    assert.match(mail.htmlBody,/href="https:\/\/nsysuyumyum\.github\.io\/membership">查看錄取結果<\/a>/);
+    assert.match(mail.body,/查看錄取結果\nhttps:.*membership/);
     assert.doesNotMatch(mail.htmlBody + mail.body,/NT\$|繳費期限|2027-01-10|匯款資訊/);
   }
   const offer=renderMail({...job,kind:"published",result:"member",offer:true,feeStatus:"unpaid"});

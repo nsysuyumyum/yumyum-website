@@ -18,7 +18,7 @@ dates.last.fill("2026-12-22")
 dates.first.fill("2026-12-20")
 assert dates.last.input_value() == "2026-12-22"
 t.get_by_role("button", name="建立新活動").click()
-t.wait_for_url("**/event-detail.html?id=c*")
+t.wait_for_url("**/event-detail?id=c*")
 copy = t.evaluate('findClass(new URLSearchParams(location.search).get("id"))')
 assert copy["fee"] == original["fee"]
 assert t.evaluate('findClass("gingerbread")') == original

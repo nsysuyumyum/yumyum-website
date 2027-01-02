@@ -1014,7 +1014,7 @@ input:is([type=date],[type=time],[type=datetime-local]) { cursor:pointer }
   .hero-actions { gap: 8px; margin-top: 14px; }
   .hero-actions .btn { padding: 10px 14px; font-size: .9rem; min-height: 46px; }
   [data-page="home"] .section { padding: 32px 0; }
-  #signup-shortcut, #reg-submit, #action-box a[href^="login.html"] { border-radius:999px; }
+  #signup-shortcut, #reg-submit, #action-box a[href^="login"] { border-radius:999px; }
   #signup-shortcut:not([hidden]) {
     position: fixed; z-index: 40; left: 5%; bottom: calc(12px + env(safe-area-inset-bottom));
     display: flex; justify-content: center; width: 90%; min-height: 48px;

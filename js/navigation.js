@@ -1,5 +1,10 @@
 // 在其他腳本和遠端資料就緒前，先讓手機選單可用。
 (() => {
+  // 舊書籤仍可開啟，保留登入參數和頁內定位。
+  if (/^https?:$/.test(location.protocol) && location.pathname.endsWith(".html")) {
+    const path = location.pathname.replace(/\/index\.html$/, "/home").replace(/\.html$/, "");
+    history.replaceState(history.state, "", path + location.search + location.hash);
+  }
   const fonts = document.querySelector("#site-fonts");
   if (fonts) {
     if (fonts.sheet) fonts.media = "all";

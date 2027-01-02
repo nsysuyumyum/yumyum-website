@@ -98,7 +98,7 @@ t.click('.rich-tools [data-cmd="bold"]')
 t.select_option('.rich-tools select[aria-label="字色"]','#526629')
 assert t.input_value(".modal-box [name=body]").startswith("YY1:")
 t.click(".modal-box [type=submit]")
-t.wait_for_url("**/news-detail.html?id=*")
+t.wait_for_url("**/news-detail?id=*")
 assert t.inner_text(".article-head .badge.event")=="活動"
 assert t.locator(".rich-view").inner_text()=="活動資訊"
 assert t.locator(".rich-view").evaluate("e=>Array.from(e.querySelectorAll('*')).some(el=>getComputedStyle(el).color==='rgb(82, 102, 41)' && +getComputedStyle(el).fontWeight>=600)")

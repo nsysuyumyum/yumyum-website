@@ -18,7 +18,7 @@ def asset(path):
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 
 # 正式網址（之後若換成自己的網域，改這裡）
-BASE_URL = "https://nsysuyumyum.github.io/yumyum-website/"
+BASE_URL = "https://nsysuyumyum.github.io/"
 # Google Search Console 驗證碼：選「HTML 標記」驗證方式，把 content="..." 裡的值貼在這裡
 GOOGLE_VERIFICATION = ""
 
@@ -49,7 +49,7 @@ ORG_JSONLD = json.dumps({
 
 def seo_tags(name, title):
     desc = DESC.get(name, DEFAULT_DESC)
-    url = BASE_URL if name == "index" else f"{BASE_URL}{name}.html"
+    url = BASE_URL + ("home" if name == "index" else name)
     tags = [f'<meta name="description" content="{desc}">']
     if name in NOINDEX:
         tags.append('<meta name="robots" content="noindex">')
@@ -100,7 +100,7 @@ FOOT = """
 """
 
 def page_hero(en, zh, crumb=None):
-    trail = f'<p class="breadcrumb"><a href="index.html">HOME</a> ／ {crumb}</p>' if crumb else ""
+    trail = f'<p class="breadcrumb"><a href="home">HOME</a> ／ {crumb}</p>' if crumb else ""
     return f"""<section class="page-hero container">
   <h1 class="en">{en}</h1>
   <p class="zh">{zh}</p>
@@ -126,7 +126,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
       <h2>中山大學 甜點研究社</h2>
       <p class="hero-en">NSYSU BAKING CLUB</p>
       <div class="hero-actions">
-        <a href="login.html" class="btn" id="hero-primary">Login</a>
+        <a href="login" class="btn" id="hero-primary">Login</a>
       </div>
     </div>
     <div aria-hidden="true" class="art-wrap" style="color:var(--choco)"><div class="art" data-art="cupcake"></div></div>
@@ -137,7 +137,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">EVENT</span><span class="zh">近期活動報名</span></h2>
-      <a class="view-more" href="event.html">全部活動 →</a>
+      <a class="view-more" href="event">全部活動 →</a>
     </div>
     <div class="event-list" id="home-events"></div>
   </div>
@@ -147,7 +147,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">NEWS</span><span class="zh">最新公告</span></h2>
-      <a class="view-more" href="news.html">全部公告 →</a>
+      <a class="view-more" href="news">全部公告 →</a>
     </div>
     <ul class="news-list" id="home-news"></ul>
   </div>
@@ -157,7 +157,7 @@ pages["index"] = ("中山大學 甜點研究社 YUMYUM｜NSYSU Baking Club", "ho
   <div class="container">
     <div class="section-head">
       <h2 class="section-title"><span class="en">GALLERY</span><span class="zh">活動相簿</span></h2>
-      <a class="view-more" href="gallery.html">全部相簿 →</a>
+      <a class="view-more" href="gallery">全部相簿 →</a>
     </div>
     <div class="grid grid-4" id="home-gallery"></div>
   </div>
@@ -171,7 +171,7 @@ pages["news"] = (f"NEWS 最新公告｜{SITE}", "news", page_hero("NEWS", "最�
   <ul class="news-list" id="news-list"></ul>
 </section>""")
 
-pages["news-detail"] = (f"NEWS｜{SITE}", "news-detail", detail("news", "NEWS", "最新公告", "news.html", "公告列表"))
+pages["news-detail"] = (f"NEWS｜{SITE}", "news-detail", detail("news", "NEWS", "最新公告", "news", "公告列表"))
 
 pages["event"] = (f"EVENT 活動報名｜{SITE}", "event", page_hero("EVENT", "活動報名") + """
 <section class="container">
@@ -186,21 +186,21 @@ pages["gallery"] = (f"GALLERY 活動相簿｜{SITE}", "gallery", page_hero("GALL
   <div class="grid grid-4" id="gallery-grid"></div>
 </section>""")
 
-pages["gallery-detail"] = (f"GALLERY｜{SITE}", "gallery-detail", detail("gallery", "GALLERY", "活動相簿", "gallery.html", "相簿列表"))
+pages["gallery-detail"] = (f"GALLERY｜{SITE}", "gallery-detail", detail("gallery", "GALLERY", "活動相簿", "gallery", "相簿列表"))
 
 pages["recipe"] = (f"RECIPE 食譜｜{SITE}", "recipe", page_hero("RECIPE", "社課食譜") + """
 <section class="container">
   <div class="grid grid-4" id="recipe-grid"></div>
 </section>""")
 
-pages["recipe-detail"] = (f"RECIPE｜{SITE}", "recipe-detail", detail("recipe", "RECIPE", "社課食譜", "recipe.html", "食譜列表"))
+pages["recipe-detail"] = (f"RECIPE｜{SITE}", "recipe-detail", detail("recipe", "RECIPE", "社課食譜", "recipe", "食譜列表"))
 
 pages["about"] = (f"ABOUT 關於我們｜{SITE}", "about", page_hero("ABOUT", "關於我們") + """
 <section class="container">
   <article class="article" id="about"></article>
 </section>""")
 
-pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVENT", "活動報名", "event.html", "活動報名"))
+pages["event-detail"] = (f"EVENT｜{SITE}", "event-detail", detail("event", "EVENT", "活動報名", "event", "活動報名"))
 
 pages["membership"] = (f"MEMBERSHIP 成為社員｜{SITE}", "membership", page_hero("MEMBERSHIP", "成為社員") + """
 <section class="container">
@@ -223,7 +223,7 @@ pages["login"] = (f"LOGIN 登入｜{SITE}", "login", page_hero("LOGIN", "登入"
       <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
       <span>使用 Google 帳號登入</span>
     </button>
-    <p class="form-hint" style="margin-top:18px">登入即表示同意 <a href="faq.html#privacy" style="text-decoration:underline">隱私權政策</a></p>
+    <p class="form-hint" style="margin-top:18px">登入即表示同意 <a href="faq#privacy" style="text-decoration:underline">隱私權政策</a></p>
   </div>
   <div class="form-card" id="profile-step" hidden>
     <h3 style="font-family:var(--font-hand);font-size:1.3rem;margin-bottom:18px">第一次登入：完成基本資料</h3>
@@ -308,6 +308,9 @@ shell = json.loads(subprocess.check_output(
     encoding="utf-8",
 ))
 
+# 保留已分享的專案網址，包含報名連結、登入回跳與頁內定位。
+legacy = out / "yumyum-website"
+legacy.mkdir(exist_ok=True)
 for name, (title, page, body) in pages.items():
     modules = ["navigation", "scrollbars", "data", "store", "media", "main", "member", "api", "backend", "pickers"]
     if page == "event-detail":
@@ -333,4 +336,12 @@ for name, (title, page, body) in pages.items():
     body = body.replace('data-art="cupcake"></div>', 'data-art="cupcake">' + shell["cupcake"] + '</div>')
     html = head + body + FOOT.format(footer=shell["footer"])
     (out / f"{name}.html").write_text(html, encoding="utf-8")
+    if name == "index":
+        (out / "home.html").write_text(html, encoding="utf-8")
+    target = "/home" if name == "index" else "/" + name
+    (legacy / f"{name}.html").write_text(
+        f'<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>YUMYUM</title>\n'
+        f'<meta name="robots" content="noindex">\n'
+        f'<script>location.replace("{target}" + location.search + location.hash)</script>\n'
+        f'<a href="{target}">前往新網址</a></html>\n', encoding="utf-8")
     print("wrote", name)

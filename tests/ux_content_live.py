@@ -45,12 +45,12 @@ for scope,count in [('unassigned',0),('content',0),('operations',0),('both',3)]:
    };
  })()""".replace('SCOPE',scope))
  if scope=='unassigned':
-  go(t,'index.html?live=1&code=mock')
+  go(t,'home?live=1&code=mock')
   t.wait_for_function('document.querySelector("#hero-primary").textContent === "My Profile"')
   # The home page badge needs registrations scoped to this account.
   assert t.evaluate("new URLSearchParams(window.registrationQuery).get('user_id')") == "eq.test-user"
-  assert t.get_attribute("#hero-primary","href")=="profile.html"
- go(t,'content.html?live=1&code=mock')
+  assert t.get_attribute("#hero-primary","href")=="profile"
+ go(t,'content?live=1&code=mock')
  t.wait_for_function('Store.live && document.querySelector("#cms").textContent.length>0')
  assert t.locator('[data-section]').count()==count,(scope,body(t))
  assert t.locator('header .logo-text strong').inner_text()!='TEST'
@@ -64,11 +64,11 @@ for scope,count in [('unassigned',0),('content',0),('operations',0),('both',3)]:
  assert not t.locator("#cms-history,.media-cleanup,[data-scan],[data-clean]").count()
  if scope=="both":
   t.on("dialog",lambda dialog: dialog.accept())
-  go(t,'news.html?live=1&code=mock')
+  go(t,'news?live=1&code=mock')
   t.wait_for_selector('#news-list .badge.event')
   assert t.inner_text('#news-list .badge.event')=='活動'
   for club in ('no','yes'):
-   go(t,'members.html?live=1&code=mock&club='+club)
+   go(t,'members?live=1&code=mock&club='+club)
    t.wait_for_selector("#members table")
    assert "other@example.org" in t.inner_text("#members") and "總務" in t.inner_text("#members")
    assert not t.locator('#members [data-k=email],#members [data-k=staffTitle]').count()
@@ -77,11 +77,11 @@ for scope,count in [('unassigned',0),('content',0),('operations',0),('both',3)]:
     t.click('[data-job=other]')
     assert t.input_value('.modal-box [name=title]')=="總務"
     t.click('.modal-box [data-close]')
-  go(t,'profile.html?live=1&code=mock')
+  go(t,'profile?live=1&code=mock')
   t.wait_for_selector('#logout')
   before=t.evaluate("history.length")
   t.click('#logout')
-  t.wait_for_url('**/index.html')
+  t.wait_for_url('**/home')
   assert t.evaluate("history.length")==before
  t.close()
 assert not errors, errors

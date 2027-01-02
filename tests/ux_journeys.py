@@ -30,7 +30,7 @@ for width in (320, 360, 1366):
     assert "NT$300" in t.inner_text("#article .event-fee")
     go(t, "index")
     t.click("#hero-primary")
-    t.wait_for_url("**/login.html")
+    t.wait_for_url("**/login")
     t.wait_for_selector("#google-login")
     assert t.locator("#google-login > svg").is_visible()
     assert t.inner_text("#google-login > span").strip()
@@ -39,18 +39,18 @@ for width in (320, 360, 1366):
     system = t.locator("#membership-system").bounding_box()
     assert t.locator("#membership-status").bounding_box()["y"] >= system["y"] + system["height"]
     assert not t.locator("#membership-status .next-step").count()
-    go(t,"event.html?audience=general")
+    go(t,"event?audience=general")
     t.wait_for_selector("#event-upcoming .event-card")
     assert "聖誕薑餅屋" in t.inner_text("#event-upcoming")
     assert "交換禮物" not in t.inner_text("#event-upcoming")
     t.click("#event-upcoming .view-more")
-    t.wait_for_url("**/event.html")
+    t.wait_for_url("**/event")
     assert "交換禮物" in t.inner_text("#event-upcoming")
     t.close()
 
 t = new("guest", 390, "2026-12-29T12:00:00+08:00")
 go(t, "index")
-assert t.get_attribute("#hero-primary", "href") == "login.html"
+assert t.get_attribute("#hero-primary", "href") == "login"
 assert t.locator("#home-events .empty").count() == 1
 assert not t.locator("#home-events a").count()
 for page in ("gallery", "recipe"):

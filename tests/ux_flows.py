@@ -34,7 +34,7 @@ for role in ['general','member','single','staff']:
   snap(t,'restored')
   go(t,'profile')
   t.click('#logout')
-  t.wait_for_url('**/index.html')
+  t.wait_for_url('**/home')
   assert not t.evaluate('Object.keys(sessionStorage).some(k=>k.startsWith("ym-companions:"))')
   continue
  t.click('#done-submit')
@@ -78,7 +78,7 @@ if t.locator('#apply-submit').count():
  assert '已收到你的申請' in body(t) and '12:00:。' not in body(t)
 t=new('guest')
 go(t,detail)
-t.click('a.btn[href^="login.html?"]')
+t.click('a.btn[href^="login?"]')
 t.click('#google-login')
 for k,v in [('name','測試同學'),('sid','b123456789'),('dept','測試系115')]:t.fill('#o-'+k,v)
 t.click('#onboard-form button')
@@ -92,9 +92,9 @@ for name in ['news','gallery','recipe','event']:
   assert t.locator('#recipe-grid .empty').count()==1
   seed_recipe(t)
   t.reload()
- t.locator('a[href*="'+name+'-detail.html?"]').first.click()
+ t.locator('a[href*="'+name+'-detail?"]').first.click()
  t.wait_for_timeout(500)
- assert name+'-detail.html?id=' in t.url
+ assert name+'-detail?id=' in t.url
  if name=='gallery':assert '整理中' in body(t)
  if name=='recipe':
   assert t.locator('.pdf-page img').count()==1
@@ -119,7 +119,7 @@ for day in ['11-29','11-30','12-02','12-03','12-10']:
 for role in ['guest','general','staff']:
  t=new(role,360,bank=False)
  for name in ['news','event','gallery','recipe']:
-  for url in [name+'-detail',name+'-detail.html?id=missing']:
+  for url in [name+'-detail',name+'-detail?id=missing']:
    go(t,url)
    assert not t.locator('#reg-submit,#staff-class,[data-edit],#done-form').count(),(role,url)
    assert any(w in body(t) for w in ['找不到','不存在']),(role,url,body(t))
@@ -168,11 +168,11 @@ t.click('#membership-status a.btn')
 t.click('#google-login')
 for k,v in [('name','測試同學'),('sid','b123456789'),('dept','測試系115')]:t.fill('#o-'+k,v)
 t.click('#onboard-form button')
-t.wait_for_url('**/membership.html')
+t.wait_for_url('**/membership')
 t.click('#apply-toggle')
 t.wait_for_selector('#apply-form')
-go(t,'login.html?next=https://example.org/')
-t.wait_for_url('**/profile.html')
+go(t,'login?next=https://example.org/')
+t.wait_for_url('**/profile')
 t.close()
 print('errors',errors)
 assert not errors

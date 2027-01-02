@@ -32,7 +32,7 @@ function mountContentEditor(root, faqOnly) {
   if (root.dataset.ready === ids.join(",") && ids.length) return;
   if (!ids.length) {
     delete root.dataset.ready;
-    root.innerHTML='<div class="notice-box">請以有管理權限的幹部帳號登入。<p><a class="btn" href="profile.html">前往個人頁 →</a></p></div>';
+    root.innerHTML='<div class="notice-box">請以有管理權限的幹部帳號登入。<p><a class="btn" href="profile">前往個人頁 →</a></p></div>';
     return;
   }
   root.dataset.ready=ids.join(",");

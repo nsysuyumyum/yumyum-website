@@ -133,7 +133,7 @@ t.click('#onboard-form button')
 assert t.input_value('#o-dept')==''
 t.fill('#o-dept','測試系')
 t.click('#onboard-form button')
-t.wait_for_url('**/profile.html')
+t.wait_for_url('**/profile')
 print('whitespace OK')
 
 t=page('staff',detail)

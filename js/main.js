@@ -27,22 +27,23 @@ function art(name) { return ART[name] || ART.cupcake; }
 // 只接受固定的站內目的地。OAuth 回來時沿用同一分頁的紀錄。
 function loginLink() {
   const page = document.body.dataset.page;
-  const target = page === "membership" ? "membership.html"
-    : page === "event-detail" && getParam("id") ? "event-detail.html?id=" + encodeURIComponent(getParam("id")) : "";
-  return target ? "login.html?next=" + encodeURIComponent(target) : "login.html";
+  const target = page === "membership" ? "membership"
+    : page === "event-detail" && getParam("id") ? "event-detail?id=" + encodeURIComponent(getParam("id")) : "";
+  return target ? "login?next=" + encodeURIComponent(target) : "login";
 }
 function loginTarget(value) {
-  if (value === "membership.html") return value;
-  if (typeof value === "string" && value.startsWith("event-detail.html?id=")) {
+  if (typeof value === "string") value = value.replace(/^(membership|event-detail)\.html(?=\?|$)/, "$1");
+  if (value === "membership") return value;
+  if (typeof value === "string" && value.startsWith("event-detail?id=")) {
     const id = new URLSearchParams(value.split("?")[1]).get("id");
-    if (id) return "event-detail.html?id=" + encodeURIComponent(id);
+    if (id) return "event-detail?id=" + encodeURIComponent(id);
   }
-  return "profile.html";
+  return "profile";
 }
 function accountLinks() {
   const u = typeof currentUser === "function" ? currentUser() : null;
   if (!u) return `<a href="${loginLink()}" class="btn-pill solid">Login</a>`;
-  return `<a href="profile.html" class="btn-pill solid user-pill">Profile</a>`;
+  return `<a href="profile" class="btn-pill solid user-pill">Profile</a>`;
 }
 
 function updateAccount() {
@@ -60,7 +61,7 @@ function newsItem(n) {
   const category = newsCategory(n);
   const label = NEWS_TYPE[category];
   const title = n.title?.replace(/^【(公告|社課|活動)】\s*/, (prefix, tag) => tag === label ? "" : prefix) || n.title;
-  return `<li class="news-item"><a href="news-detail.html?id=${esc(n.id)}">
+  return `<li class="news-item"><a href="news-detail?id=${esc(n.id)}">
     <span class="news-date">${esc(n.date)}</span>
     <span class="badge ${category}">${label}</span>
     <span class="news-title">${esc(title)}</span>
@@ -87,7 +88,7 @@ function albumList(items) {
 }
 function albumCard(a) {
   const count = a.photoCount ?? a.photos?.length ?? 0;
-  return `<a class="card" href="gallery-detail.html?id=${esc(a.id)}">
+  return `<a class="card" href="gallery-detail?id=${esc(a.id)}">
     <div class="card-cover">${coverHTML(a)}${count ? `<span class="photo-count">${count} 張</span>` : ""}</div>
     <div class="card-body">
       <div class="card-meta"><span>${esc(a.date)}</span>${a.membersOnly ? " 🔒 活動限定" : ""}</div>
@@ -96,14 +97,14 @@ function albumCard(a) {
 }
 
 function recipeCard(r) {
-  return `<a class="card" href="recipe-detail.html?id=${esc(r.id)}">
+  return `<a class="card" href="recipe-detail?id=${esc(r.id)}">
     <div class="card-cover">${coverHTML(r, "recipe")}</div>
     <div class="card-body"><h3 class="card-title">${esc(r.title)}</h3></div></a>`;
 }
 
 function blogCard(b) {
   const body = Array.isArray(b.body) ? b.body[0] : String(b.body || "").split("\n")[0];
-  return `<a class="card" href="blog-detail.html?id=${esc(b.id)}">
+  return `<a class="card" href="blog-detail?id=${esc(b.id)}">
     <div class="card-cover">${coverHTML(b)}</div>
     <div class="card-body">
       <div class="card-meta"><span>${esc(b.date)}</span><span>by ${esc(b.author)}</span></div>
@@ -147,7 +148,7 @@ function aboutText(a) {
   const v = a || {};
   return ["# 中山大學 甜點研究社", ...lines(v.intro),
     "## 🧁 我們在做什麼", ...lines(v.activities).map(l => { const [h, ...r] = l.split(/[:：]/); return r.length ? `- **${h}**：${r.join("：")}` : `- ${l}`; }),
-    "## 🎫 社員制度", "學期社員、單堂社員、非社員的差別和申請方式，請見 [成為社員](membership.html)。",
+    "## 🎫 社員制度", "學期社員、單堂社員、非社員的差別和申請方式，請見 [成為社員](membership)。",
     "## 👩‍🍳 幹部介紹", ...lines(v.staff).map(l => `- ${l}`),
     "## 📍 社課地點", ...lines(v.place)].join("\n");
 }
@@ -163,10 +164,10 @@ function articleHTML(value) {
   const bold = part => esc(part).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
   function inline(line) {
     let html = "", last = 0;
-    const links = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+\.html(?:[?#][^\s<>"'()]*)?)\)/gi;
+    const links = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+|[\w-]+(?:\.html)?(?:[?#][^\s<>"'()]*)?)\)/gi;
     for (const m of line.matchAll(links)) {
       html += bold(line.slice(last,m.index));
-      html += `<a href="${esc(m[2])}" rel="noopener noreferrer">${bold(m[1])}</a>`;
+      html += `<a href="${esc(/^https?:/i.test(m[2]) ? m[2] : m[2].replace(/\.html(?=[?#]|$)/, ""))}" rel="noopener noreferrer">${bold(m[1])}</a>`;
       last=m.index+m[0].length;
     }
     return html+bold(line.slice(last));
@@ -190,11 +191,11 @@ function plainArticle(value) {
   const rich = renderRich(String(value || ""), true);
   if (rich !== null) return rich;
   return String(value || "").replace(/^#{1,2}\s+/gm,"").replace(/\*\*(.+?)\*\*/g,"$1")
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|[\w-]+\.html(?:[?#][^\s)]*)?)\)/gi,"$1 ($2)");
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|[\w-]+(?:\.html)?(?:[?#][^\s)]*)?)\)/gi,"$1 ($2)");
 }
 // 儲存文字和格式，不直接使用貼上或資料庫提供的 HTML。
 function richURL(value) {
-  return typeof value==="string" && /^(?:https?:\/\/[^\s<>"']+|[\w-]+\.html(?:[?#][^\s<>"']*)?)$/i.test(value);
+  return typeof value==="string" && /^(?:https?:\/\/[^\s<>"']+|[\w-]+(?:\.html)?(?:[?#][^\s<>"']*)?)$/i.test(value);
 }
 function renderRich(value, plain, base="") {
   if (!value.startsWith("YY1:[")) return null;
@@ -214,7 +215,7 @@ function renderRich(value, plain, base="") {
     if (!["p","div","h2","h3","b","strong","i","em","u","ol","ul","li","a","span","font","s","strike","blockquote"].includes(tag)) throw new Error();
     const body = children.map(child=>node(child,depth+1)).join("");
     if (tag==="a" && richURL(attr)) {
-      const url = /^https?:/i.test(attr) ? attr : base+attr;
+      const url = /^https?:/i.test(attr) ? attr : base+attr.replace(/\.html(?=[?#]|$)/, "");
       return plain ? body+" ("+url+")" : '<a href="'+escape(url)+'" rel="noopener noreferrer">'+body+'</a>';
     }
     if (plain) return (tag==="li"?"• ":"")+body+(/^(div|p|h2|h3|li|blockquote)$/.test(tag)?"\n":"");
@@ -577,7 +578,7 @@ const PAGES = {
     $("#home-events").innerHTML = upcoming.slice(0, 3).map(classCard).join("") || emptyEvents();
     const user = currentUser();
     const link = $("#hero-primary");
-    link.href = user ? "profile.html" : "login.html";
+    link.href = user ? "profile" : "login";
     link.textContent = user ? "My Profile" : "Login";
   },
   news() {
@@ -760,7 +761,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof Backend !== "undefined" && Backend.live) {
     if (Backend.auth.user) {
       const account = document.querySelector("#site-header .account-links > a");
-      account.href = "profile.html";
+      account.href = "profile";
       account.textContent = "Profile";
     }
     try { await Backend.init(); }

@@ -104,7 +104,7 @@ function roundOverview(r, stage) {
       ${stage>0 ? '<button type="button" data-times aria-controls="round-dates" aria-expanded="false">完整時程</button>' : ""}
       <button type="button" class="btn-sm ${stage===0 ? "dark" : ""}" data-edit-round>${roundIcon("edit")}編輯申請設定</button>
     </div>
-    ${r.semesterFee && !bankReady() && !r.finalized ? `<p class="round-warning" role="status">收款資料尚未設定，請在${r.published?"遞補":"公布結果"}前完成<a href="content.html#bank">匯款與繳費設定</a>。</p>` : ""}
+    ${r.semesterFee && !bankReady() && !r.finalized ? `<p class="round-warning" role="status">收款資料尚未設定，請在${r.published?"遞補":"公布結果"}前完成<a href="content#bank">匯款與繳費設定</a>。</p>` : ""}
   </div>`;
 }
 

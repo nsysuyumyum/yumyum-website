@@ -3,10 +3,10 @@ from ux_common import b, new, go, errors, out, datetime
 
 t = new("staff", 390)
 go(t, "profile")
-t.wait_for_selector('#profile a[href="members.html"]')
+t.wait_for_selector('#profile a[href="members"]')
 assert not t.locator('#profile a', has_text="社員申請管理").count()
-t.click('#profile a[href="members.html"]')
-t.click('.admin-toolbar a[href="membership.html"]')
+t.click('#profile a[href="members"]')
+t.click('.admin-toolbar a[href="membership"]')
 t.wait_for_selector('[data-current-round]')
 assert not t.evaluate("Store.live")
 
@@ -27,7 +27,7 @@ def review(name):
 
 
 def stage(n):
-    assert not t.locator('#membership-staff a[href="members.html"]').count()
+    assert not t.locator('#membership-staff a[href="members"]').count()
     assert t.get_attribute("[data-current-round]", "data-stage") == str(n)
     assert t.locator('.round-steps [aria-current=step]').count() == 1
 

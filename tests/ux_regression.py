@@ -74,7 +74,7 @@ assert t.input_value("#friends") == "同伴甲"
 go(t, "index")
 assert t.inner_text("#hero-primary") == "My Profile"
 t.click("#hero-primary")
-t.wait_for_url("**/profile.html")
+t.wait_for_url("**/profile")
 t.locator(f'.session-row[href="{detail}"]').click()
 t.once("dialog", lambda dialog: dialog.accept())
 t.click("#cancel-hold")

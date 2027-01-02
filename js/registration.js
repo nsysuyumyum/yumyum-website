@@ -209,7 +209,7 @@ function setupSignupShortcut() {
   $("#signup-shortcut")?.remove();
   if (!("IntersectionObserver" in window)) return;
   const label = $("#done-form") ? "繼續完成報名" : $("#reg-form") ? "立即報名"
-    : $("#wait-form") ? "查看候補場次" : $('#action-box a[href^="login.html"]') ? "立即報名" : "";
+    : $("#wait-form") ? "查看候補場次" : $('#action-box a[href^="login"]') ? "立即報名" : "";
   if (!label) return;
   const btn = document.createElement("button");
   btn.id = "signup-shortcut";

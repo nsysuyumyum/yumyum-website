@@ -12,14 +12,14 @@ for role in ['guest','general','single','member','staff']:
     go(t,url[:-7])
     url=t.locator('a[href*="'+url+'.html?"]').first.get_attribute('href')
    go(t,url)
-   if url=="login" and role!="guest":t.wait_for_url("**/profile.html")
+   if url=="login" and role!="guest":t.wait_for_url("**/profile")
    t.wait_for_timeout(130)
    assert body(t).strip()
-   if "-detail.html" in url:assert t.locator("#article h1, #staff-class h3").count(),(role,url)
+   if "-detail" in url:assert t.locator("#article h1, #staff-class h3").count(),(role,url)
    if url=="index":
     hero = t.locator('#hero-primary')
     assert hero.count() == 1
-    assert hero.get_attribute('href') == ('login.html' if role=='guest' else 'profile.html')
+    assert hero.get_attribute('href') == ('login' if role=='guest' else 'profile')
     assert hero.inner_text() == ('Login' if role=='guest' else 'My Profile')
     assert t.locator('.hero-actions a').count() == 1
     assert not t.locator('.hero-intro').count()

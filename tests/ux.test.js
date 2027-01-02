@@ -7,12 +7,14 @@ const read = file => fs.readFileSync("js/" + file + ".js", "utf8");
 test("登入後僅返回站內活動或入社頁", () => {
   const main = read("main");
   const target = vm.runInNewContext(main.slice(main.indexOf("function loginTarget"), main.indexOf("function accountLinks")) + "\nloginTarget", { URLSearchParams });
-  for (const bad of [null, "", "https://example.org/", "//example.org", "event-detail.html?id=", "members.html"]) {
-    assert.equal(target(bad), "profile.html");
+  for (const bad of [null, "", "https://example.org/", "//example.org", "event-detail?id=", "members"]) {
+    assert.equal(target(bad), "profile");
   }
-  assert.equal(target("membership.html"), "membership.html");
-  assert.equal(target("event-detail.html?id=x&other=y"), "event-detail.html?id=x");
-  assert.equal(target("event-detail.html?id=a%26b"), "event-detail.html?id=a%26b");
+  assert.equal(target("membership.html"), "membership");
+  assert.equal(target("event-detail.html?id=a%26b"), "event-detail?id=a%26b");
+  assert.equal(target("membership"), "membership");
+  assert.equal(target("event-detail?id=x&other=y"), "event-detail?id=x");
+  assert.equal(target("event-detail?id=a%26b"), "event-detail?id=a%26b");
 });
 
 test("入社申請不收集手機，也不匯出電話欄位", () => {
