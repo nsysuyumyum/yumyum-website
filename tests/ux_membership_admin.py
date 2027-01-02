@@ -3,7 +3,10 @@ from ux_common import b, new, go, errors, out, datetime
 
 t = new("staff", 390)
 go(t, "profile")
-t.click('#profile a[href="membership.html"]')
+t.wait_for_selector('#profile a[href="members.html"]')
+assert not t.locator('#profile a', has_text="社員申請管理").count()
+t.click('#profile a[href="members.html"]')
+t.click('.admin-toolbar a[href="membership.html"]')
 t.wait_for_selector('[data-current-round]')
 assert not t.evaluate("Store.live")
 

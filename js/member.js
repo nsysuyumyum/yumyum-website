@@ -549,7 +549,6 @@ Object.assign(PAGES, {
         ${isStaff ? `<div class="article" style="max-width:none">
           <h3 class="sub-h" style="margin-top:0">幹部功能</h3>
           ${!Store.live || Backend.canManage("content") ? '<p><a class="btn" href="content.html">網站內容管理 →</a></p>' : ""}
-          ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="membership.html">社員申請管理 →</a></p>' : ""}
           ${!Store.live || Backend.canManage("operations") ? '<p style="margin-top:12px"><a class="btn outline" href="members.html">會員名單 →</a></p>' : ""}
         </div>` : ""}
         ${isStaff ? "" : `<div class="article" style="max-width:none">
